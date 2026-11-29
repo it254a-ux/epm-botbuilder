@@ -74,7 +74,7 @@ export function AutomatedPanel({
 
       <div className="flex items-center justify-between">
         <Label htmlFor="allow-equals-auto" className="text-[10px] cursor-pointer">
-          Allow equals
+          Equals
         </Label>
         <Switch
           id="allow-equals-auto"

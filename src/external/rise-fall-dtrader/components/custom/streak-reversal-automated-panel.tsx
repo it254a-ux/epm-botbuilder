@@ -117,7 +117,7 @@ export function StreakReversalAutomatedPanel({
 
       <div className="flex items-center justify-between">
         <Label htmlFor="allow-equals-streak" className="text-[10px] cursor-pointer">
-          Allow equals
+          Equals
         </Label>
         <Switch
           id="allow-equals-streak"
