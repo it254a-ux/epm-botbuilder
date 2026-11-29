@@ -943,3 +943,10 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
     padding: 6px 10px !important;
     background: transparent !important;
 }
+/* the USD / x text at the right of a box is small, like the label (Deriv's own class gives it 14px) */
+#epm-auto-pane .epm-auto-pane__body .epm-nf.epm-nf span[class*='text-neutral'],
+#epm-auto-pane .epm-auto-pane__body .epm-nf.epm-nf span[class*='text-[14px]'],
+#epm-auto-pane .epm-auto-pane__body .epm-nf.epm-nf .absolute.right-3 {
+    font-size: 10px !important;
+    line-height: 12px !important;
+}
