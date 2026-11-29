@@ -1156,3 +1156,13 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
 #epm-auto-pane .epm-auto-pane__body [role='switch'][data-state='checked'] {
     border-color: var(--epm-acc) !important;
 }
+
+/* no sideways scroll in the Auto panel: only up and down */
+#epm-auto-pane,
+#epm-auto-pane .epm-auto-pane__body {
+    overflow-x: hidden !important;
+}
+#epm-auto-pane .epm-auto-pane__body * {
+    max-width: 100%;
+    box-sizing: border-box;
+}
