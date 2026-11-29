@@ -1710,3 +1710,27 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
         animation: none !important;
     }
 }
+
+/*
+ * Over/Under: "Entry Strategy" (Edge | Direct) sits next to Contract type, in the empty space to its right. Nothing else changes:
+ * the other parts of the panel keep their own sizes and spacing and still take a full row each.
+ */
+#epm-auto-pane .epm-auto-pane__body .epm-cc:has(> .epm-ou-panel) > .epm-ou-panel {
+    display: contents;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-cc > .epm-ou-panel > :not(.epm-ou-entry) {
+    flex: 1 1 100%;
+    min-width: 0;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-cc:has(> .epm-ou-panel) > :has(> .epm-half):first-child {
+    order: -2;
+    flex: 0 0 calc(46% - 3px) !important;
+    max-width: calc(46% - 3px);
+}
+#epm-auto-pane .epm-auto-pane__body .epm-cc > .epm-ou-panel > .epm-ou-entry {
+    order: -1;
+    flex: 1 1 0;
+    min-width: 0;
+    margin-top: 0 !important;
+    align-self: center;
+}
