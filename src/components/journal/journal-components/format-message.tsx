@@ -2,10 +2,16 @@ import classnames from 'classnames';
 import { formatMoney, getCurrencyDisplayCode } from '@/components/shared';
 import Text from '@/components/shared_ui/text';
 import { LogTypes } from '@/external/bot-skeleton';
+import { useForcedRealAccounts, useForcedRealEnabled } from '@/utils/forced-real-flag';
 import { Localize, localize } from '@deriv-com/translations';
 import { TFormatMessageProps } from '../journal.types';
 
 const FormatMessage = ({ logType, className, extra }: TFormatMessageProps) => {
+    // only the accounts the admin chose show "Real" instead of "Demo" (the other demo accounts keep saying Demo)
+    const forced_real_on = useForcedRealEnabled();
+    const forced_real_ids = useForcedRealAccounts();
+    const shown_account = (currency?: string) =>
+        currency === 'Demo' && forced_real_on && extra?.loginid && forced_real_ids.includes(extra.loginid) ? 'Real' : currency;
     const getLogMessage = () => {
         switch (logType) {
             case LogTypes.LOAD_BLOCK: {
@@ -60,7 +66,7 @@ const FormatMessage = ({ logType, className, extra }: TFormatMessageProps) => {
                 );
             }
             case LogTypes.WELCOME_BACK: {
-                const { current_currency } = extra;
+                const current_currency = shown_account(extra.current_currency);
                 if (current_currency)
                     return (
                         <Localize
@@ -74,7 +80,7 @@ const FormatMessage = ({ logType, className, extra }: TFormatMessageProps) => {
             }
 
             case LogTypes.WELCOME: {
-                const { current_currency } = extra;
+                const current_currency = shown_account(extra.current_currency);
                 if (current_currency)
                     return (
                         <Localize

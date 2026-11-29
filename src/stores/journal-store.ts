@@ -248,7 +248,7 @@ export default class JournalStore {
         message: Error | string,
         message_type: string,
         className?: string,
-        extra: { current_currency?: string; currency?: string } = {}
+        extra: { current_currency?: string; currency?: string; loginid?: string } = {}
     ) {
         const { client } = this.core;
         const { loginid, account_list } = client as RootStore['client'];
@@ -258,6 +258,7 @@ export default class JournalStore {
             // Use centralized utility to determine if demo account
             const isVirtual = isVirtualAccount(loginid);
             extra.current_currency = isVirtual ? 'Demo' : current_account?.currency;
+            extra.loginid = loginid; // lets the journal show "Real" for the accounts the admin chose
         } else if (message === LogTypes.WELCOME) {
             return;
         }
