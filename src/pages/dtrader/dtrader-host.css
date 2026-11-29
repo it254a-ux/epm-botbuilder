@@ -1405,3 +1405,17 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
 #epm-auto-pane .epm-auto-pane__body .grid-cols-10 {
     gap: 3px !important;
 }
+
+/* pop-up lists: smaller writing so the names fit; the Bot list opens towards the left so it is never cut at the right wall */
+#epm-auto-pane .epm-auto-pane__body .epm-sel__list .epm-sel__opt,
+#epm-auto-pane .epm-auto-pane__body .epm-nf .epm-sel__list .epm-sel__opt {
+    font-size: 11px !important;
+    min-height: 28px !important;
+    padding: 5px 8px 5px 12px !important;
+    gap: 10px;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-bot-wrap > .epm-half .epm-sel__list {
+    left: auto;
+    right: -3px;
+    transform-origin: top right;
+}
