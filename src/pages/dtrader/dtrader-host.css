@@ -1573,3 +1573,15 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
 #epm-auto-pane .dtrader-app main:has(.epm-acc-panel) > div {
     overflow: visible !important;
 }
+
+/* the growth graph takes a full row under the cards and fills the free space */
+#epm-auto-pane .epm-auto-pane__body .epm-acc-panel > .epm-growth {
+    grid-column: 1 / -1;
+    padding: 6px 8px !important;
+    border-radius: 12px;
+    background: linear-gradient(160deg, rgba(34, 44, 66, 0.5), rgba(16, 22, 36, 0.5)) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-growth svg {
+    height: 130px;
+}
