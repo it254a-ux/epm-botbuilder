@@ -792,3 +792,76 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
     background-color: var(--component-divider-default, rgba(128, 128, 128, 0.5));
     border-radius: 6px;
 }
+
+/*
+ * Auto panel, compact: smaller text, shorter and narrower boxes, and the fields sit 2 to 3 side by side (as many as fit).
+ * Headings, the Rise/Fall switch, Allow equals, buttons and the bot status stay full width on their own row.
+ */
+#epm-auto-pane {
+    padding-left: 0 !important;
+}
+#epm-auto-pane .epm-mode--pane {
+    margin-left: 6px;
+}
+#epm-auto-pane .epm-auto-pane__body {
+    padding-left: 6px !important;
+    padding-right: 4px !important;
+    /* the standard properties win in current Chrome and Firefox: thin, no arrow buttons */
+    scrollbar-width: thin;
+    scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
+}
+#epm-auto-pane .epm-auto-pane__body div:has(> .epm-nf):not(.epm-cc) {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 5px !important;
+    align-items: stretch;
+}
+#epm-auto-pane .epm-auto-pane__body div:has(> .epm-nf):not(.epm-cc) > * {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
+#epm-auto-pane .epm-auto-pane__body div:has(> .epm-nf):not(.epm-cc) > :not(.epm-nf):not(.epm-half) {
+    grid-column: 1 / -1;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-nf,
+#epm-auto-pane .epm-auto-pane__body .epm-half {
+    min-height: 34px !important;
+    padding: 3px 8px !important;
+    border-radius: 8px !important;
+    min-width: 0;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-nf label,
+#epm-auto-pane .epm-auto-pane__body .epm-nf [class*='text-muted'],
+#epm-auto-pane .epm-auto-pane__body .epm-half > span {
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-nf input,
+#epm-auto-pane .epm-auto-pane__body .epm-half select,
+#epm-auto-pane .epm-auto-pane__body .epm-nf button,
+#epm-auto-pane .epm-auto-pane__body .epm-nf button * {
+    font-size: 12px !important;
+    line-height: 1.2 !important;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-nf input {
+    height: 20px !important;
+    padding-inline: 0 !important;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-nf button[type='button'] {
+    height: 20px !important;
+    padding-inline: 0 !important;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-nf.relative > .absolute {
+    width: max-content;
+    min-width: 100%;
+    max-width: 240px;
+}
+#epm-auto-pane .epm-auto-pane__body p.font-semibold,
+#epm-auto-pane .epm-auto-pane__body p[class*='font-semibold'] {
+    font-size: 11px !important;
+    line-height: 1.2 !important;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-cc {
+    gap: 4px 5px !important;
+    padding-top: 2px !important;
+}
