@@ -1532,3 +1532,26 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
     flex: 1 1 calc(30% - 5px);
     min-width: 104px;
 }
+
+/*
+ * Accumulators (Auto) only: the cards (Growth rate, Take profit, Initial stake, Ticks to hold, Max trades, Profit target) were squeezed
+ * into the half of the row beside Contract type, one per row. The panel now takes its own full-width row under Contract type, and the
+ * cards sit two across; the Start button and the status boxes take a full row.
+ */
+#epm-auto-pane .epm-auto-pane__body .epm-cc > div.epm-acc-panel.epm-acc-panel.epm-acc-panel.epm-acc-panel {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px !important;
+    flex: 0 0 100% !important;
+    width: 100% !important;
+    max-width: none !important;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-acc-panel.epm-acc-panel > * {
+    margin: 0 !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    width: auto !important;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-acc-panel.epm-acc-panel > :not(.epm-nf):not(.epm-half) {
+    grid-column: 1 / -1;
+}

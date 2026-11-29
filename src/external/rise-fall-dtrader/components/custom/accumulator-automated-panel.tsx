@@ -62,7 +62,7 @@ export function AccumulatorAutomatedPanel({
     : 'Start';
 
   return (
-    <div className="w-full space-y-1.5 lg:space-y-2">
+    <div className="epm-acc-panel w-full space-y-1.5 lg:space-y-2">
       <CompactSelect
         label="Growth rate"
         value={String(growthRate)}
