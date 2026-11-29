@@ -1449,13 +1449,13 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
 }
 
 /* Matches / Differs (and Over / Under, Even / Odd): smaller, with a gap between the two. First one green, second one red. */
-#epm-auto-pane .epm-auto-pane__body div[role='group'].rounded-full.w-full {
+#epm-auto-pane .epm-auto-pane__body div.w-full:has(> button.rounded-full[data-state]) {
     gap: 16px !important;
     padding: 2px 14px !important;
     background: none !important;
     border: 0 !important;
 }
-#epm-auto-pane .epm-auto-pane__body div[role='group'].rounded-full.w-full > button.rounded-full {
+#epm-auto-pane .epm-auto-pane__body div.w-full > button.rounded-full[data-state] {
     height: 28px !important;
     min-height: 0 !important;
     font-size: 11px !important;
@@ -1466,23 +1466,23 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
     transform: none;
 }
 /* chosen side: filled; the other side: softly outlined in its own colour */
-#epm-auto-pane .epm-auto-pane__body div[role='group'].rounded-full.w-full > button.rounded-full:first-child {
+#epm-auto-pane .epm-auto-pane__body div.w-full > button.rounded-full[data-state]:first-child {
     background: rgba(0, 195, 144, 0.1) !important;
     border: 1px solid rgba(0, 195, 144, 0.5) !important;
     color: #2fd9ae !important;
 }
-#epm-auto-pane .epm-auto-pane__body div[role='group'].rounded-full.w-full > button.rounded-full:last-child {
+#epm-auto-pane .epm-auto-pane__body div.w-full > button.rounded-full[data-state]:last-child {
     background: rgba(255, 68, 79, 0.1) !important;
     border: 1px solid rgba(255, 68, 79, 0.5) !important;
     color: #ff6b74 !important;
 }
-#epm-auto-pane .epm-auto-pane__body div[role='group'].rounded-full.w-full > button.rounded-full:first-child[data-state='on'] {
+#epm-auto-pane .epm-auto-pane__body div.w-full > button.rounded-full[data-state]:first-child[data-state='on'] {
     background: linear-gradient(135deg, #00c390, #00a07a) !important;
     border-color: transparent !important;
     color: #fff !important;
     box-shadow: 0 0 10px rgba(0, 195, 144, 0.4);
 }
-#epm-auto-pane .epm-auto-pane__body div[role='group'].rounded-full.w-full > button.rounded-full:last-child[data-state='on'] {
+#epm-auto-pane .epm-auto-pane__body div.w-full > button.rounded-full[data-state]:last-child[data-state='on'] {
     background: linear-gradient(135deg, #ff444f, #d62f3a) !important;
     border-color: transparent !important;
     color: #fff !important;
