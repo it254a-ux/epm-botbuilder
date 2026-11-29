@@ -1488,3 +1488,17 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
     color: #fff !important;
     box-shadow: 0 0 10px rgba(255, 68, 79, 0.4);
 }
+
+/*
+ * Rise/Fall, Accumulators and the other panels without a Bot card: Contract type is wider (54%) and Entry mode takes all the
+ * rest of the row, so its right edge lines up with the Rise/Fall bar and the other boxes under it (it stopped short before,
+ * because both boxes were held to 44%). Matches/Differs keeps its own sizes above.
+ */
+#epm-auto-pane .epm-auto-pane__body .epm-cc:not(:has(.epm-bot-wrap)) > :has(> .epm-half):first-child {
+    flex: 0 0 calc(54% - 3px) !important;
+    max-width: calc(54% - 3px);
+}
+#epm-auto-pane .epm-auto-pane__body .epm-cc:not(:has(.epm-bot-wrap)) > :has(> .epm-half):not(:first-child) {
+    flex: 1 1 0 !important;
+    max-width: none;
+}
