@@ -305,6 +305,7 @@ const slugOf = (text: string) =>
     .replace(/^-+|-+$/g, '');
 
 let pendingSlug: string | null = null;
+let announcedSlug = '';
 let urlSyncing = false;
 const TYPES_SELECTOR = '.derivatives-trader .trade__trade-types';
 
@@ -352,6 +353,12 @@ export function startUrlSync(): void {
     if (!selected) return;
     const slug = slugOf(selected.textContent || '');
     if (!slug) return;
+    if (slug !== announcedSlug) {
+      // tell the Auto bots which contract type Dtrader's own list has selected, so one list drives both Manual and Auto
+      announcedSlug = slug;
+      (window as unknown as { __epmTradeType?: string }).__epmTradeType = slug;
+      window.dispatchEvent(new CustomEvent('epm-trade-type', { detail: slug }));
+    }
     if (window.location.pathname.startsWith('/dtrader')) {
       const target = `/dtrader/${slug}`;
       if (window.location.pathname !== target || window.location.search || window.location.hash) {

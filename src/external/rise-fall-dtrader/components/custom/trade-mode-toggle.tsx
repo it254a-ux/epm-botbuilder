@@ -28,7 +28,7 @@ const TYPES = [
 
 export function TradeModeToggle({ label = 'Rise/Fall', activeTradeType, onSelectTradeType }: TradeModeToggleProps) {
   return (
-    <div className="mb-2">
+    <div className="epm-contract-type mb-2">
       {onSelectTradeType ? (
         <CompactSelect
           label="Contract type"

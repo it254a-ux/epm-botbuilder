@@ -1555,3 +1555,8 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
 #epm-auto-pane .epm-auto-pane__body .epm-acc-panel.epm-acc-panel > :not(.epm-nf):not(.epm-half) {
     grid-column: 1 / -1;
 }
+
+/* Auto: the contract type is chosen in Dtrader's own list (left of the screen), so our own Contract type box is gone */
+#epm-auto-pane .epm-contract-type {
+    display: none !important;
+}

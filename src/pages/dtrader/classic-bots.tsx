@@ -13,6 +13,8 @@ import { Toaster } from '@/external/rise-fall-dtrader/components/ui/sonner';
 import { NoChartContext } from '@/external/rise-fall-dtrader/components/trade-body';
 import '../../styles/dtrader-globals.css';
 
+const BOT_TYPES = ['rise-fall', 'matches-differs', 'over-under', 'even-odd', 'accumulators'];
+
 /** The old DTrader's automated bots (Rise/Fall, Digits, Accumulators), shown without a chart inside the site's DTrader tab. */
 export default function ClassicBots() {
   return (
@@ -34,7 +36,19 @@ function RiseFallPage() {
   const { authState, logout } = auth;
   const isAuthenticated = !!auth.wsUrl;
 
-  const [activeTradeType, setActiveTradeType] = useState<string>('rise-fall');
+  const [activeTradeType, setActiveTradeType] = useState<string>(
+    () => (window as unknown as { __epmTradeType?: string }).__epmTradeType || 'rise-fall'
+  );
+
+  // Dtrader's own contract list (left of the screen) chooses the type for Auto too: native-host.ts announces every change.
+  useEffect(() => {
+    const onType = (e: Event) => {
+      const slug = (e as CustomEvent<string>).detail;
+      if (slug) setActiveTradeType(slug);
+    };
+    window.addEventListener('epm-trade-type', onType);
+    return () => window.removeEventListener('epm-trade-type', onType);
+  }, []);
 
   // Trade-type switching lives inside each Body's own "Market contracts"
   // menu (ModeRail, via TradeModeToggle/TradeBody) — no separate header
@@ -124,6 +138,15 @@ function RiseFallPage() {
       setDigitsTradeType(activeTradeType as typeof digitsTradeType);
     }
   }, [isDigitsTab, digitsTradeType, activeTradeType, setDigitsTradeType]);
+
+  if (!BOT_TYPES.includes(activeTradeType)) {
+    // a contract type that has no Auto bot yet (Multipliers, Turbos, Vanillas, ...)
+    return (
+      <main className="flex h-full items-center justify-center p-6 text-center text-[12px] text-muted-foreground">
+        Coming soon
+      </main>
+    );
+  }
 
   if (activeTradeType === 'accumulators') {
     return (
