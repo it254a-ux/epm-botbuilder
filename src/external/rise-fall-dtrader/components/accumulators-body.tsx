@@ -166,7 +166,9 @@ export function AccumulatorsBody({
       : [];
 
   return (
-    <div className="flex w-full flex-col px-3 py-2 sm:px-4 sm:py-4 gap-2 sm:gap-3 max-lg:pb-16 lg:pb-2 lg:px-3 flex-1 min-h-0 lg:overflow-hidden">
+    <div
+      className={`flex w-full flex-col px-3 py-2 sm:px-4 sm:py-4 gap-2 sm:gap-3 max-lg:pb-16 lg:pb-2 lg:px-3 flex-1 min-h-0 ${noChart ? '' : 'lg:overflow-hidden'}`}
+    >
       <div className={noChart ? 'flex flex-col flex-1 min-h-0' : 'flex flex-col lg:grid lg:grid-cols-[1fr_240px] lg:gap-3 flex-1 min-h-0 lg:h-full'}>
         {!noChart && (
         <div className="flex flex-col gap-2 px-0 pt-2 lg:py-0 lg:h-full lg:min-h-0">
