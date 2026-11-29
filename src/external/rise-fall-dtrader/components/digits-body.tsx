@@ -514,7 +514,7 @@ export function DigitsBody({
           automation={overUnderAutomation}
         />
       ) : isMatchesDiffers ? (
-        <div className="w-full space-y-1.5 lg:space-y-2">
+        <div className="epm-bot-wrap w-full space-y-1.5 lg:space-y-2">
           {matchDiffBotToggle}
           {matchDiffBotType === 'watcher' ? (
             <DigitMatchDiffEntryAutomatedPanel

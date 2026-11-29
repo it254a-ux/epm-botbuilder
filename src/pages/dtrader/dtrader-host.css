@@ -1370,3 +1370,38 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
     background: rgba(75, 180, 179, 0.16);
     color: var(--epm-acc-2);
 }
+
+/*
+ * Auto panel, Matches/Differs: the Bot card and the bot's own panel sat inside one box that was only half as wide, so the whole
+ * panel was squeezed into the right half and the left half stayed empty. That box now disappears (its children join the main
+ * rows): Contract type and Bot sit side by side, and everything under them uses the full width.
+ */
+#epm-auto-pane .epm-bot-wrap {
+    display: contents !important;
+}
+#epm-auto-pane .epm-cc > .epm-bot-wrap > :not(.epm-half) {
+    flex: 1 1 100%;
+    min-width: 0;
+}
+/* the Rounds numbers (3 5 10 20 50 100) share the row evenly, so "100" is no longer cut off */
+#epm-auto-pane .epm-auto-pane__body [role='group']:has(> button[class*='!w-5']) {
+    display: flex;
+    gap: 4px !important;
+    width: 100%;
+}
+#epm-auto-pane .epm-auto-pane__body [role='group'] > button[class*='!w-5'] {
+    flex: 1 1 0 !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: 24px !important;
+    font-size: 10px !important;
+    border-radius: 8px !important;
+}
+/* the percentages under the ten digits stay readable in their small boxes */
+#epm-auto-pane .epm-auto-pane__body .grid-cols-10 span {
+    font-size: 8px !important;
+    letter-spacing: 0;
+}
+#epm-auto-pane .epm-auto-pane__body .grid-cols-10 {
+    gap: 3px !important;
+}
