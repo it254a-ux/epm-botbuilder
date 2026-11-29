@@ -101,6 +101,51 @@ function ensurePane(): HTMLElement | null {
   return pane;
 }
 
+/** Builds the bots view inside the (hidden or shown) Auto pane, once. */
+function mountBots(p: HTMLElement) {
+  if (mounted) return;
+  mounted = true;
+  const body = p.querySelector('.epm-auto-pane__body') as HTMLElement;
+  body.innerHTML = '<div class="epm-auto-pane__load">Loading bots&hellip;</div>';
+  void import('./classic-bots')
+    .then(m => {
+      body.innerHTML = '';
+      createRoot(body).render(createElement(m.default));
+    })
+    .catch(() => {
+      mounted = false;
+      body.innerHTML = '<div class="epm-auto-pane__load">Could not load the bots. Press Auto again.</div>';
+    });
+}
+
+/**
+ * Builds the bots view in the background (hidden) as soon as the Dtrader screen is there and the browser is idle, so pressing Auto
+ * only shows it: nothing to download and nothing to build at that moment.
+ */
+function prebuildBots() {
+  let tries = 0;
+  const timer = window.setInterval(() => {
+    tries++;
+    if (mounted || tries > 60) {
+      window.clearInterval(timer);
+      return;
+    }
+    const col = document.querySelector(COLUMN) as HTMLElement | null;
+    if (!col || col.getBoundingClientRect().width === 0) return; // Dtrader is not on screen yet
+    window.clearInterval(timer);
+    const build = () => {
+      const p = ensurePane();
+      if (p && !mounted) {
+        p.style.display = 'none';
+        mountBots(p);
+      }
+    };
+    const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+    if (idle) idle(build, { timeout: 3000 });
+    else window.setTimeout(build, 1500);
+  }, 1000);
+}
+
 function setMode(next: 'manual' | 'auto') {
   mode = next;
   if (next === 'auto') {
@@ -108,20 +153,7 @@ function setMode(next: 'manual' | 'auto') {
     if (!p) return;
     sampleManual(p);
     p.style.display = 'flex';
-    if (!mounted) {
-      mounted = true;
-      const body = p.querySelector('.epm-auto-pane__body') as HTMLElement;
-      body.innerHTML = '<div class="epm-auto-pane__load">Loading bots&hellip;</div>';
-      void import('./classic-bots')
-        .then(m => {
-          body.innerHTML = '';
-          createRoot(body).render(createElement(m.default));
-        })
-        .catch(() => {
-          mounted = false;
-          body.innerHTML = '<div class="epm-auto-pane__load">Could not load the bots. Press Auto again.</div>';
-        });
-    }
+    mountBots(p);
   } else if (pane) {
     pane.style.display = 'none';
   }
@@ -242,7 +274,10 @@ export function startAutoSwitch(): void {
   if (started) return;
   started = true;
   // load the bots screen in the background so the first press of Auto opens instantly
-  window.setTimeout(() => void import('./classic-bots').catch(() => undefined), 4000);
+  window.setTimeout(() => {
+    void import('./classic-bots').catch(() => undefined);
+    prebuildBots();
+  }, 4000);
   document.addEventListener('scroll', e => (e.target === document ? holdPageStill() : holdPageStill(e)), true);
   window.addEventListener('resize', fitPane);
   window.setInterval(fitPane, 1500);
