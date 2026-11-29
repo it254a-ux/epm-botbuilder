@@ -1,4 +1,5 @@
 
+import { CompactSelect } from '@/external/rise-fall-dtrader/components/custom/compact-select';
 import { ToggleGroup, ToggleGroupItem } from '@/external/rise-fall-dtrader/components/ui/toggle-group';
 import { Button } from '@/external/rise-fall-dtrader/components/ui/button';
 import { Switch } from '@/external/rise-fall-dtrader/components/ui/switch';
@@ -161,27 +162,14 @@ export function DigitEntryAutomatedPanel({
           Direct waits for the barrier digit itself. Combinable with
           Hybrid Mode below. Disabled while running, same as Stake/Duration
           above, since it's a Start-time setting. */}
-      <div className="epm-ou-entry space-y-1">
-        <p className="text-[10px] text-muted-foreground">Entry Strategy</p>
-        <ToggleGroup
-          type="single"
+      <div className="epm-ou-entry">
+        <CompactSelect
+          label="Entry Strategy"
           value={settings.entryStrategy}
           disabled={isRunning}
-          onValueChange={(value) => {
-            if (value) setSettings({ ...settings, entryStrategy: value as EntryStrategy });
-          }}
-          className="w-full gap-1"
-        >
-          {ENTRY_STRATEGY_OPTIONS.map((opt) => (
-            <ToggleGroupItem
-              key={opt.value}
-              value={opt.value}
-              className="flex-1 h-6 rounded-md border border-border text-[10px] font-medium text-muted-foreground data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary data-[state=on]:font-bold hover:text-foreground"
-            >
-              {opt.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+          options={ENTRY_STRATEGY_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+          onChange={(value) => setSettings({ ...settings, entryStrategy: value as EntryStrategy })}
+        />
       </div>
 
       {/* Hybrid Mode toggle. Off by default (matches existing behavior
