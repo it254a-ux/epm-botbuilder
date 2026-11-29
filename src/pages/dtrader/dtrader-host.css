@@ -763,16 +763,16 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
 
 /*
  * Auto panel scroll strip: half as thick (6px instead of about 12px), no arrow buttons, and it sits against the
- * right wall of the panel. The right gap moves from the pane to the body so the fields keep exactly the same width.
+ * right wall of the panel. The old right gap is gone: the fields grow into the freed space and stop 4px before the strip.
  */
 #epm-auto-pane {
     padding-right: 0 !important;
 }
 #epm-auto-pane .epm-mode--pane {
-    margin-right: var(--epm-pad-r, 0);
+    margin-right: 6px;
 }
 #epm-auto-pane .epm-auto-pane__body {
-    padding-right: var(--epm-pad-r, 0) !important;
+    padding-right: 4px !important;
     box-sizing: border-box;
 }
 #epm-auto-pane .epm-auto-pane__body::-webkit-scrollbar {
