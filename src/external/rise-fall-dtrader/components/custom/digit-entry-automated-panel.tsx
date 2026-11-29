@@ -89,7 +89,7 @@ export function DigitEntryAutomatedPanel({
   const isOver = contractMode === 'DIGITOVER';
 
   return (
-    <div className="epm-ou-panel w-full space-y-1.5 lg:space-y-2">
+    <div className="w-full space-y-1.5 lg:space-y-2">
       <ToggleGroup
         type="single"
         value={contractMode}
@@ -161,7 +161,7 @@ export function DigitEntryAutomatedPanel({
           Direct waits for the barrier digit itself. Combinable with
           Hybrid Mode below. Disabled while running, same as Stake/Duration
           above, since it's a Start-time setting. */}
-      <div className="epm-ou-entry space-y-1">
+      <div className="space-y-1">
         <p className="text-[10px] text-muted-foreground">Entry Strategy</p>
         <ToggleGroup
           type="single"
