@@ -760,3 +760,35 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
 #epm-auto-pane [class*='grid-cols-10'] {
     gap: 2px !important;
 }
+
+/*
+ * Auto panel scroll strip: half as thick (6px instead of about 12px), no arrow buttons, and it sits against the
+ * right wall of the panel. The right gap moves from the pane to the body so the fields keep exactly the same width.
+ */
+#epm-auto-pane {
+    padding-right: 0 !important;
+}
+#epm-auto-pane .epm-mode--pane {
+    margin-right: var(--epm-pad-r, 0);
+}
+#epm-auto-pane .epm-auto-pane__body {
+    padding-right: var(--epm-pad-r, 0) !important;
+    box-sizing: border-box;
+}
+#epm-auto-pane .epm-auto-pane__body::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+    background: transparent;
+}
+#epm-auto-pane .epm-auto-pane__body::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+}
+#epm-auto-pane .epm-auto-pane__body::-webkit-scrollbar-track {
+    background: transparent;
+}
+#epm-auto-pane .epm-auto-pane__body::-webkit-scrollbar-thumb {
+    background-color: var(--component-divider-default, rgba(128, 128, 128, 0.5));
+    border-radius: 6px;
+}
