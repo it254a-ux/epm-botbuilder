@@ -1,7 +1,6 @@
 
-import { Label } from '@/external/rise-fall-dtrader/components/ui/label';
 import { Button } from '@/external/rise-fall-dtrader/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/external/rise-fall-dtrader/components/ui/select';
+import { CompactSelect } from '@/external/rise-fall-dtrader/components/custom/compact-select';
 import { NumberField } from '@/external/rise-fall-dtrader/components/custom/automation-controls';
 import type { UseAccumulatorAutomationReturn } from '@/external/rise-fall-dtrader/hooks/use-accumulator-automation';
 import type { GrowthRate } from '@/external/rise-fall-dtrader/lib/accumulator-types';
@@ -63,46 +62,23 @@ export function AccumulatorAutomatedPanel({
     : 'Start';
 
   return (
-    <div className="w-full max-w-[200px] mx-auto space-y-1.5 lg:space-y-2">
-      <div className="space-y-0.5">
-        <Label className="text-[10px] text-muted-foreground">Growth rate</Label>
-        <Select
-          value={String(growthRate)}
-          disabled={isRunning}
-          onValueChange={(value) => onGrowthRateChange(parseFloat(value))}
-        >
-          <SelectTrigger className="h-7 text-xs px-2">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {growthRateOptions.map((opt) => (
-              <SelectItem key={opt.value} value={String(opt.value)} className="text-xs">
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+    <div className="w-full space-y-1.5 lg:space-y-2">
+      <CompactSelect
+        label="Growth rate"
+        value={String(growthRate)}
+        disabled={isRunning}
+        options={growthRateOptions.map((opt) => ({ value: String(opt.value), label: opt.label }))}
+        onChange={(value) => onGrowthRateChange(parseFloat(value))}
+      />
 
-      <div className="space-y-0.5">
-        <Label htmlFor="accu-auto-take-profit" className="text-[10px] text-muted-foreground">
-          Take profit (per round)
-        </Label>
-        <input
-          id="accu-auto-take-profit"
-          type="number"
-          value={takeProfit}
-          disabled={isRunning}
-          onChange={(e) => onTakeProfitChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
-          }}
-          min={0}
-          step="0.01"
-          placeholder="-"
-          className="flex h-7 w-full rounded-md border border-input bg-background px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-50"
-        />
-      </div>
+      <NumberField
+        label="Take profit"
+        value={takeProfit === '' || Number.isNaN(parseFloat(takeProfit)) ? null : parseFloat(takeProfit)}
+        onChange={(value) => onTakeProfitChange(value === null ? '' : String(Math.max(0, value)))}
+        suffix="USD"
+        disabled={isRunning}
+        step={0.01}
+      />
 
       <NumberField
         label="Initial stake"
