@@ -1,0 +1,60 @@
+// Posts your signals into a WhatsApp group. Runs on a server that stays on (not on Cloudflare).
+// Settings (environment): RELAY_SECRET, GROUP_NAME, PORT (default 3000)
+import http from 'node:http';
+import makeWASocket, { useMultiFileAuthState, fetchLatestBaileysVersion, DisconnectReason } from '@whiskeysockets/baileys';
+import qrcode from 'qrcode-terminal';
+import pino from 'pino';
+
+const SECRET = process.env.RELAY_SECRET || '';
+const GROUP_NAME = (process.env.GROUP_NAME || '').trim().toLowerCase();
+const PORT = Number(process.env.PORT || 3000);
+if (!SECRET || !GROUP_NAME) { console.error('Set RELAY_SECRET and GROUP_NAME first.'); process.exit(1); }
+
+let sock = null;
+let ready = false;
+let groupId = null;
+
+async function findGroup() {
+  const all = await sock.groupFetchAllParticipating();
+  const hit = Object.values(all).find(g => (g.subject || '').trim().toLowerCase() === GROUP_NAME);
+  groupId = hit ? hit.id : null;
+  console.log(groupId ? `Group found: ${hit.subject}` : `Group "${process.env.GROUP_NAME}" not found. Check the name.`);
+}
+
+async function connect() {
+  const { state, saveCreds } = await useMultiFileAuthState('auth');
+  const { version } = await fetchLatestBaileysVersion();
+  sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: ['EPM Signals', 'Chrome', '1.0'] });
+  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+    if (qr) { console.log('Scan this with WhatsApp > Linked devices > Link a device:'); qrcode.generate(qr, { small: true }); }
+    if (connection === 'open') { ready = true; console.log('WhatsApp connected'); await findGroup().catch(e => console.error(e.message)); }
+    if (connection === 'close') {
+      ready = false;
+      const code = lastDisconnect?.error?.output?.statusCode;
+      if (code === DisconnectReason.loggedOut) { console.log('Logged out. Delete the "auth" folder and start again.'); process.exit(1); }
+      setTimeout(connect, 3000);
+    }
+  });
+}
+
+http.createServer((req, res) => {
+  if (req.method === 'GET' && req.url === '/health') { res.end(ready ? 'ok' : 'not connected'); return; }
+  if (req.method !== 'POST' || req.url !== '/send') { res.statusCode = 404; res.end(); return; }
+  if (req.headers['x-relay-secret'] !== SECRET) { res.statusCode = 401; res.end(); return; }
+  let body = '';
+  req.on('data', c => { body += c; if (body.length > 8e6) req.destroy(); });
+  req.on('end', async () => {
+    try {
+      const { text, image } = JSON.parse(body || '{}');
+      if (!ready) throw new Error('WhatsApp not connected');
+      if (!groupId) await findGroup();
+      if (!groupId) throw new Error('group not found');
+      if (image) await sock.sendMessage(groupId, { image: Buffer.from(image, 'base64'), caption: text || '' });
+      else await sock.sendMessage(groupId, { text: text || '' });
+      res.end('sent');
+    } catch (e) { res.statusCode = 500; res.end(e.message); }
+  });
+}).listen(PORT, () => console.log('Relay listening on', PORT));
+
+connect();

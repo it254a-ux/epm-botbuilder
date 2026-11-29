@@ -1,4 +1,5 @@
 // Sends a message to your Telegram channel/group through the Bot API.
+const { relayToWhatsApp } = require('./whatsapp-relay');
 // TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID live only in Vercel environment variables.
 
 async function sendTelegram(text, { token = process.env.TELEGRAM_BOT_TOKEN, chatId = process.env.TELEGRAM_CHAT_ID, replyTo = null } = {}) {
@@ -21,6 +22,8 @@ async function sendTelegram(text, { token = process.env.TELEGRAM_BOT_TOKEN, chat
         // Never include the token in an error message.
         throw new Error(`Telegram refused the message (${res.status}): ${(data && data.description) || 'no details'}`);
     }
+    // Same signal also goes to the WhatsApp group (replies to old signals are not copied).
+    if (!replyTo) await relayToWhatsApp(text);
     return { messageId: data.result && data.result.message_id };
 }
 
@@ -41,6 +44,7 @@ async function sendTelegramPhoto(png, caption, { token = process.env.TELEGRAM_BO
     if (!res.ok || !data || !data.ok) {
         throw new Error(`Telegram refused the picture (${res.status}): ${(data && data.description) || 'no details'}`);
     }
+    await relayToWhatsApp(caption, png);
     return { messageId: data.result && data.result.message_id };
 }
 
