@@ -1560,3 +1560,10 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
 #epm-auto-pane .epm-contract-type {
     display: none !important;
 }
+
+/* Accumulators (Auto) only: the card must not cut off the Growth rate pop-up list (the panel scrolls as a whole instead) */
+#epm-auto-pane .epm-auto-pane__body :has(> .epm-cc > .epm-acc-panel) {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+}
