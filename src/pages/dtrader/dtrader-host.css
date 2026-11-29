@@ -1437,3 +1437,13 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
     white-space: nowrap;
     min-width: 0;
 }
+
+/* Contract type a little narrower than Bot, so the Bot name ("Watcher") is never cut */
+#epm-auto-pane .epm-auto-pane__body .epm-cc > :has(> .epm-half):not(.epm-bot-wrap) {
+    flex: 0 0 calc(44% - 3px) !important;
+    max-width: calc(44% - 3px);
+}
+#epm-auto-pane .epm-auto-pane__body .epm-cc > .epm-bot-wrap > .epm-half {
+    flex: 1 1 0 !important;
+    max-width: none;
+}
