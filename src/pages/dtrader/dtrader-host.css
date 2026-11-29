@@ -1311,3 +1311,62 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
         animation: none;
     }
 }
+
+/* the Strategy drop-down uses the same premium list; these repeat the key sizes so the field rules above cannot squash it */
+#epm-auto-pane .epm-auto-pane__body .epm-nf .epm-sel__btn {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: center;
+    height: 18px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-nf .epm-sel__list {
+    padding: 6px !important;
+    left: -3px;
+    top: calc(100% + 6px);
+    background: linear-gradient(165deg, rgba(34, 44, 66, 0.98) 0%, rgba(16, 22, 36, 0.98) 100%) !important;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-nf .epm-sel__list .epm-sel__opt {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    height: auto !important;
+    min-height: 34px !important;
+    padding: 7px 10px 7px 14px !important;
+    border: 0 !important;
+    background: transparent !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    line-height: 1.2 !important;
+    color: rgba(255, 255, 255, 0.86) !important;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-nf .epm-sel__list .epm-sel__opt:hover {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--epm-opt) 26%, transparent), rgba(255, 255, 255, 0.03)) !important;
+    color: #fff !important;
+    transform: translateX(2px);
+}
+#epm-auto-pane .epm-auto-pane__body .epm-nf .epm-sel__list .epm-sel__opt:hover::before {
+    opacity: 1;
+    top: 6px;
+    bottom: 6px;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-nf .epm-sel__list .epm-sel__opt[aria-selected='true'] {
+    color: #fff !important;
+    font-weight: 700 !important;
+}
+/* an open list sits above the cards under it; the card that owns it rises above its neighbours */
+#epm-auto-pane .epm-auto-pane__body .epm-nf:has(.epm-sel__list),
+#epm-auto-pane .epm-auto-pane__body .epm-half:has(.epm-sel__list) {
+    z-index: 70;
+    position: relative;
+}
+/* every drop-down card shows the arrow icon, so it is clear it opens a list */
+#epm-auto-pane .epm-auto-pane__body .epm-sel__btn .epm-sel__chev {
+    width: 14px;
+    height: 14px;
+    padding: 2px;
+    border-radius: 50%;
+    background: rgba(75, 180, 179, 0.16);
+    color: var(--epm-acc-2);
+}

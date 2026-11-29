@@ -88,14 +88,18 @@ function StrategySelect({
         type="button"
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center justify-between w-full h-6 rounded-md border border-input bg-background px-2 py-1 text-[10px] font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className="epm-sel__btn flex items-center justify-between w-full h-6 rounded-md border border-input bg-background px-2 py-1 text-[10px] font-medium disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        {active.label}
-        <span className="text-muted-foreground">›</span>
+        <span className="epm-sel__value">{active.label}</span>
+        <svg className="epm-sel__chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
 
       {open && (
-        <div className="absolute top-full left-0 mt-1 w-full rounded-md border border-border bg-popover shadow-lg z-20 overflow-hidden">
+        <div className="epm-sel__list" role="listbox" aria-label="Strategy">
           {STRATEGIES.map((s) => (
             <button
               key={s.id}
@@ -104,11 +108,14 @@ function StrategySelect({
                 onChange(s.id);
                 setOpen(false);
               }}
-              className={`w-full text-left px-3 py-1 text-[10px] font-medium transition-colors ${
-                s.id === value ? 'bg-foreground text-background' : 'hover:bg-foreground/5 text-foreground'
-              }`}
+              role="option"
+              aria-selected={s.id === value}
+              className="epm-sel__opt"
             >
-              {s.label}
+              <span className="epm-sel__text">{s.label}</span>
+              <svg className="epm-sel__tick" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M2.5 6.4 5 8.9l4.5-5.3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </button>
           ))}
         </div>
