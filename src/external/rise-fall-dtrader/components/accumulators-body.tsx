@@ -1,8 +1,9 @@
 
-import { useEffect, lazy, Suspense } from 'react';
+import { useContext, useEffect, lazy, Suspense } from 'react';
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/external/rise-fall-dtrader/components/ui/card';
 import { Skeleton } from '@/external/rise-fall-dtrader/components/ui/skeleton';
+import { NoChartContext } from '@/external/rise-fall-dtrader/components/trade-body';
 import { AccumulatorAutomatedPanel } from '@/external/rise-fall-dtrader/components/custom/accumulator-automated-panel';
 import { TradeModeToggle } from '@/external/rise-fall-dtrader/components/custom/trade-mode-toggle';
 import { useAccumulatorAutomation } from '@/external/rise-fall-dtrader/hooks/use-accumulator-automation';
@@ -140,6 +141,9 @@ export function AccumulatorsBody({
     }
   }, [buyResult, clearBuyResult]);
 
+  // Inside the site's Dtrader tab (Auto) the real Dtrader chart is already on screen: draw no second chart here
+  const noChart = useContext(NoChartContext);
+
   const barrierColor = proposal?.hasCrossedBarrier ? '#cc2e3d' : '#008832';
 
   const chartBarriers: ChartBarrier[] =
@@ -163,7 +167,8 @@ export function AccumulatorsBody({
 
   return (
     <div className="flex w-full flex-col px-3 py-2 sm:px-4 sm:py-4 gap-2 sm:gap-3 max-lg:pb-16 lg:pb-2 lg:px-3 flex-1 min-h-0 lg:overflow-hidden">
-      <div className="flex flex-col lg:grid lg:grid-cols-[1fr_240px] lg:gap-3 flex-1 min-h-0 lg:h-full">
+      <div className={noChart ? 'flex flex-col flex-1 min-h-0' : 'flex flex-col lg:grid lg:grid-cols-[1fr_240px] lg:gap-3 flex-1 min-h-0 lg:h-full'}>
+        {!noChart && (
         <div className="flex flex-col gap-2 px-0 pt-2 lg:py-0 lg:h-full lg:min-h-0">
           <div
             className="lg:h-full lg:min-h-0"
@@ -193,6 +198,7 @@ export function AccumulatorsBody({
             )}
           </div>
         </div>
+        )}
 
         {/* Trade panel — the Automated-trading badge and Market-contracts
             icon render inline at the top of the card via TradeModeToggle. */}
