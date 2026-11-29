@@ -1419,3 +1419,21 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
     right: -3px;
     transform-origin: top right;
 }
+
+/* Contract type and Bot share the top row evenly: neither one pushes the other */
+#epm-auto-pane .epm-auto-pane__body .epm-cc > :has(> .epm-half):not(.epm-bot-wrap),
+#epm-auto-pane .epm-auto-pane__body .epm-cc > .epm-bot-wrap > .epm-half {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    max-width: 50%;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-cc > :has(> .epm-half):not(.epm-bot-wrap) > .epm-half {
+    min-width: 0 !important;
+    width: 100%;
+}
+#epm-auto-pane .epm-auto-pane__body .epm-half .epm-sel__value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
