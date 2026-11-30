@@ -27,12 +27,25 @@ async function ensureTable(sql) {
     ready = true;
 }
 
-/** Remember a trade whose alert was just sent. */
+/** Remember a trade whose alert was just sent (and, when given, the setup behind it, so the result picture can match the alert picture). */
 async function recordTrade(sql, t) {
     await ensureTable(sql);
     await sql`INSERT INTO smc_trades (key, symbol, symbol_name, side, tf, entry, take_profit, multiplier, tp_multiple, entry_time)
               VALUES (${t.key}, ${t.symbol}, ${t.symbolName}, ${t.side}, ${t.tf}, ${t.entry}, ${t.takeProfit}, ${t.multiplier}, ${t.tpMultiple}, ${t.entryTime})
               ON CONFLICT (key) DO NOTHING`;
+    if (t.plan) {
+        try {
+            await sql`CREATE TABLE IF NOT EXISTS smc_trade_plans (key TEXT PRIMARY KEY, plan TEXT NOT NULL)`;
+            await sql`INSERT INTO smc_trade_plans (key, plan) VALUES (${t.key}, ${JSON.stringify(t.plan)}) ON CONFLICT (key) DO NOTHING`;
+        } catch (err) { console.error('smc-result: could not save the setup for the result picture:', err.message); }
+    }
+}
+
+async function loadPlan(sql, key) {
+    try {
+        const rows = await sql`SELECT plan FROM smc_trade_plans WHERE key = ${key}`;
+        return rows && rows[0] ? JSON.parse(rows[0].plan) : null;
+    } catch (e) { return null; }
 }
 
 /** Looks at the 1-minute candles after the entry. Returns { status: 'hit_tp'|'stopped'|'expired', time } or null (still open). */
@@ -85,7 +98,7 @@ async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySecon
     for (const row of toResend) {
         const t = map(row);
         try {
-            await send(formatTpHit(t, t.hitTime, { stakes, siteUrl }), picture(t, null, t.hitTime));
+            await send(formatTpHit(t, t.hitTime, { stakes, siteUrl }), await picture(t, null, t.hitTime));
             await sql`UPDATE smc_trades SET result_sent = true WHERE key = ${t.key}`;
             report.sent++;
         } catch (err) {
@@ -93,9 +106,9 @@ async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySecon
         }
     }
     // the picture is a bonus: if it cannot be drawn the text message still goes out
-    const picture = (t, candles, hitTime) => {
+    const picture = async (t, candles, hitTime) => {
         if (!makePicture) return undefined;
-        try { return makePicture(t, candles, hitTime); } catch (err) { console.error('smc-result: picture failed:', err.message); return undefined; }
+        try { return await makePicture(t, candles, hitTime, await loadPlan(sql, t.key)); } catch (err) { console.error('smc-result: picture failed:', err.message); return undefined; }
     };
     const cache = new Map();
     const oldest = new Map(); // the oldest open entry of each market: only that much history is downloaded
@@ -115,7 +128,7 @@ async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySecon
                 continue;
             }
             try {
-                await send(formatTpHit(t, out.time, { stakes, siteUrl }), picture(t, cache.get(t.symbol), out.time));
+                await send(formatTpHit(t, out.time, { stakes, siteUrl }), await picture(t, cache.get(t.symbol), out.time));
                 await sql`UPDATE smc_trades SET result_sent = true WHERE key = ${t.key}`;
                 report.sent++;
             } catch (err) {

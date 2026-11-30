@@ -201,7 +201,19 @@ module.exports = async function handler(req, res) {
                         if (png) { try { return await sendTelegramPhoto(png, text); } catch (err) { console.error('smc result picture refused:', err.message); } }
                         return sendTelegram(text);
                     }),
-                    makePicture: (t, candles, hitTime) => require('../smc-result-chart').renderTpHitPng({ candles: candles || [], trade: t, hitTime }),
+                    makePicture: async (t, m1, hitTime, plan) => {
+                        try { const rs = require('@resvg/resvg-js'); if (typeof rs.ready === 'function') await rs.ready(); } catch (e) { /* real renderer needs no start-up */ }
+                        if (plan) {
+                            // the same picture as the alert (same size, zoom and markings), ending at the candle where the take profit was reached
+                            try {
+                                const upTo = hitTime + 60;
+                                const closed = (await closedCandles(client, sql, t.symbol, t.tf, 3, upTo)).filter(c => c.time + t.tf <= upTo);
+                                const forming = smcTouch.formingFromMinutes(m1 || [], upTo, t.tf);
+                                return smcChart.renderSmcPng({ candles: forming ? [...closed, forming] : closed, result: plan, symbolName: t.symbolName, cfg: { multiplier: t.multiplier, tpMultiple: t.tpMultiple }, tf: t.tf, hit: { time: hitTime } });
+                            } catch (e) { console.error('smc result: alert-style picture failed, using the simple one:', e.message); }
+                        }
+                        return require('../smc-result-chart').renderTpHitPng({ candles: m1 || [], trade: t, hitTime });
+                    },
                     now: Math.floor(Date.now() / 1000),
                     stakes: rc.stakes,
                     expirySeconds: rc.expirySeconds,
@@ -337,7 +349,7 @@ module.exports = async function handler(req, res) {
                                     summary.smc.alerts++;
                                     // remember the trade, so a message goes out when its take profit is reached
                                     try {
-                                        await smcResult.recordTrade(sql, { key: alertKey, symbol, symbolName: info.underlying_symbol_name, side: r.side === 'BUY' ? 'BUY' : 'SELL', tf, entry: r.entry, takeProfit: smcTouch.stakeTpPrice(r.entry, smcCfg, r.side === 'BUY' ? 'BUY' : 'SELL'), multiplier: smcCfg.multiplier, tpMultiple: smcCfg.tpMultiple, entryTime: r.touchTime });
+                                        await smcResult.recordTrade(sql, { key: alertKey, symbol, symbolName: info.underlying_symbol_name, side: r.side === 'BUY' ? 'BUY' : 'SELL', tf, entry: r.entry, takeProfit: smcTouch.stakeTpPrice(r.entry, smcCfg, r.side === 'BUY' ? 'BUY' : 'SELL'), multiplier: smcCfg.multiplier, tpMultiple: smcCfg.tpMultiple, entryTime: r.touchTime, plan: r });
                                     } catch (recErr) {
                                         console.error('signal-watch-mtf: could not remember the smc trade:', recErr.message);
                                     }

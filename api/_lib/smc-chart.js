@@ -28,7 +28,7 @@ const hhmm = t => `${pad2(new Date(t * 1000).getUTCHours())}:${pad2(new Date(t *
  * @param {string} input.symbolName
  * @param {object} input.cfg     { multiplier }
  */
-function buildSmcSvg({ candles, result: r0, symbolName, cfg, tf = 900 }) {
+function buildSmcSvg({ candles, result: r0, symbolName, cfg, tf = 900, hit = null }) {
     // take profit = stake x multiple (no stop loss): the picture shows that price, the entry zone and the structure
     const r = { ...r0, takeProfit: stakeTpPrice(r0.entry, { multiplier: cfg.multiplier, tpMultiple: cfg.tpMultiple || 0.35 }, r0.side) };
     const SIDE = r0.side === 'BUY' ? 'BUY' : 'SELL';
@@ -65,7 +65,7 @@ function buildSmcSvg({ candles, result: r0, symbolName, cfg, tf = 900 }) {
     out.push(`<rect x="18" y="26" width="92" height="38" rx="8" fill="${isBuy ? '#0ecb81' : '#f6465d'}"/>`);
     out.push(`<text x="64" y="52" font-size="19" font-weight="bold" fill="#0b0f14" text-anchor="middle">${SIDE}</text>`);
     out.push(`<text x="126" y="44" font-size="22" font-weight="bold" fill="${C.text}">${esc(symbolName)} · ${tfLabel}</text>`);
-    out.push(`<text x="126" y="66" font-size="13" fill="${C.dim}">Smart Money: BOS + zone + sweep · price reached the entry${who ? ` · ${who} in control` : ''}</text>`);
+    out.push(`<text x="126" y="66" font-size="13" fill="${C.dim}">Smart Money: BOS + zone + sweep · ${hit ? 'TAKE PROFIT HIT' : 'price reached the entry'}${who ? ` · ${who} in control` : ''}</text>`);
     out.push(`<text x="${W - 18}" y="44" font-size="15" font-weight="bold" fill="${C.text}" text-anchor="end">Multiplier ×${cfg.multiplier} · TP ${tpMult}× stake</text>`);
     out.push(`<text x="${W - 18}" y="66" font-size="13" fill="${C.dim}" text-anchor="end">No stop loss</text>`);
 
@@ -156,6 +156,13 @@ function buildSmcSvg({ candles, result: r0, symbolName, cfg, tf = 900 }) {
         out.push(`<rect x="${PLOT.x1}" y="${n1(y - 9.5)}" width="${W - PLOT.x1 - 20}" height="19" rx="3" fill="${t.col}"/>`);
         out.push(`<text x="${PLOT.x1 + 7}" y="${n1(y + 4)}" font-size="12.5" font-weight="bold" fill="${t.tc}">${pr(t.p)}</text>`);
     });
+
+    // result picture: a ring on the take profit line, on the candle where the take profit was reached
+    if (hit) {
+        const hx = xAt(Math.floor(hit.time / TF) * TF);
+        out.push(`<circle cx="${n1(hx)}" cy="${n1(yTp)}" r="13" fill="none" stroke="#ffffff" stroke-width="3"/>`);
+        out.push(`<text x="${n1(Math.min(hx, PLOT.x1 - 120))}" y="${n1(yTp + (isBuy ? 34 : -22))}" font-size="14" font-weight="bold" fill="#ffffff" stroke="${C.panel}" stroke-width="4" paint-order="stroke" text-anchor="middle">TAKE PROFIT HIT · ${hhmm(hit.time)}</text>`);
+    }
 
     out.push(`<text x="18" y="${H - 8}" font-size="12" fill="${C.dim}">Times in GMT · Signals only, not financial advice</text>`);
     out.push(`<text x="${W - 18}" y="${H - 8}" font-size="12" fill="${C.dim}" text-anchor="end">Executive Prime Markets</text>`);
