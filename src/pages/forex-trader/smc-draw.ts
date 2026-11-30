@@ -122,6 +122,35 @@ export function drawSmc(
     };
     const named = new Set<string>();
 
+    // ---- every name drawn goes in these lists; decluttering (below) hides the less important one when two would touch.
+    interface Cand {
+        series: ISeriesApi<SeriesType> | null; // null = a marker of the candle series itself
+        marker: SeriesMarker<Time>;
+        prio: number;
+        time: number;
+        price: number | null;
+        hi?: number;
+        lo?: number;
+        shown?: boolean;
+    }
+    interface AxisTag {
+        line: IPriceLine;
+        price: number;
+        prio: number;
+        shown?: boolean;
+    }
+    const cands: Cand[] = [];
+    const axes: AxisTag[] = [];
+    /** 1 = never hidden (entry, exit) ... 6 = first to go (small swing tags). */
+    const prioOf = (text: string) => {
+        if (/^(ES|EB|TARGET|SL)/.test(text)) return 1;
+        if (/^(BOS|SEA|BEA|MSS)/.test(text)) return 2;
+        if (/^(MIT|MI$|SSL|BSL|LS$|LSL|LSH|LHL|LLH)/.test(text)) return 3;
+        if (/^IL-/.test(text)) return 4;
+        if (/^(HH|HL|LH|LL|BC|RL)$/.test(text)) return 6;
+        return 5;
+    };
+
     /** A horizontal line from t0 to t1 with its name written on it. */
     const segment = (
         price: number,
@@ -151,9 +180,13 @@ export function drawSmc(
         });
         s.setData(times.map(time => ({ time: time as UTCTimestamp, value: price })));
         if (text) {
-            s.setMarkers([
-                { time: labelT as UTCTimestamp, position: 'inBar', shape: 'circle', size: 0, color: textColor, text },
-            ]);
+            cands.push({
+                series: s,
+                marker: { time: labelT as UTCTimestamp, position: 'inBar', shape: 'circle', size: 0, color: textColor, text },
+                prio: prioOf(text),
+                time: labelT,
+                price,
+            });
         }
         extra.push(s);
     };
@@ -178,17 +211,31 @@ export function drawSmc(
         ]);
         extra.push(z);
     };
-    const axisLine = (price: number, title: string, color: string, dashed = false) => {
-        lines.push(
-            t.series.createPriceLine({
-                price,
-                color,
-                lineWidth: 2,
-                lineStyle: dashed ? 2 : 0,
-                axisLabelVisible: true,
-                title,
-            })
-        );
+    const axisLine = (price: number, title: string, color: string, dashed = false, prio = 1) => {
+        const line = t.series.createPriceLine({
+            price,
+            color,
+            lineWidth: 2,
+            lineStyle: dashed ? 2 : 0,
+            axisLabelVisible: true,
+            title,
+        });
+        lines.push(line);
+        axes.push({ line, price, prio });
+    };
+    /** Only the name box on the price scale (like SELL ENTRY AREA); the line itself is drawn separately. */
+    const axisTag = (price: number, title: string, color: string, prio = 2) => {
+        const line = t.series.createPriceLine({
+            price,
+            color,
+            lineWidth: 1,
+            lineStyle: 2,
+            lineVisible: false,
+            axisLabelVisible: true,
+            title,
+        });
+        lines.push(line);
+        axes.push({ line, price, prio });
     };
 
     /** Draws one setup. The current one runs on to the right edge; a past one stops where its own trade stopped. */
@@ -272,10 +319,11 @@ export function drawSmc(
 
             // ---- POC: the most-traded price of the drop (the volume-profile idea, measured in time at price). Bold when it sits in the zone.
             if (o.poc) {
-                segment(o.poc.price, o.poc.fromTime, endT, C.poc, o.poc.label, C.poc, anchor - len * 6, {
+                segment(o.poc.price, o.poc.fromTime, endT, C.poc, null, C.poc, anchor - len * 6, {
                     width: o.poc.nearZone ? 2 : 1,
                     dashed: !o.poc.nearZone,
                 });
+                axisTag(o.poc.price, o.poc.label, C.poc, 2);
                 if (main) levels.push(o.poc.price);
             }
 
@@ -310,7 +358,8 @@ export function drawSmc(
         // ---- the line the OTHER side must close beyond to take control (named on the line)
         if (main && o.control?.flip) {
             const f = o.control.flip;
-            segment(f.price, f.time, endT, '#ffffff', f.label, '#ffffff', anchor - len * 4, { width: 2, dashed: true });
+            segment(f.price, f.time, endT, '#ffffff', null, '#ffffff', anchor - len * 4, { width: 2, dashed: true });
+            axisTag(f.price, f.label.split(' · ')[0], '#ffffff', 2);
             levels.push(f.price);
         }
 
@@ -348,7 +397,7 @@ export function drawSmc(
         }
         // the POC between the entry and the target: the first (partial) take profit
         if (main && o.partialTp != null) {
-            axisLine(o.partialTp, 'TP1 · POC', C.poc, true);
+            axisLine(o.partialTp, 'TP1 · POC', C.poc, true, 3);
             levels.push(o.partialTp);
         }
         if (o.entryTime !== null) {
@@ -383,10 +432,11 @@ export function drawSmc(
     const ctl = o ? (o.control ?? null) : (controlFallback ?? null);
     if (ctl) {
         if (!o && ctl.flip) {
-            segment(ctl.flip.price, ctl.flip.time, defaultEndT, '#ffffff', ctl.flip.label, '#ffffff', lastT - len * 4, {
+            segment(ctl.flip.price, ctl.flip.time, defaultEndT, '#ffffff', null, '#ffffff', lastT - len * 4, {
                 width: 2,
                 dashed: true,
             });
+            axisTag(ctl.flip.price, ctl.flip.label.split(' · ')[0], '#ffffff', 2);
             levels.push(ctl.flip.price);
         }
         ctl.events.forEach(ev => {
@@ -428,5 +478,135 @@ export function drawSmc(
     markers.length = 0;
     markers.push(...single);
     markers.sort((a, b) => (a.time as number) - (b.time as number));
+
+    // main-series markers (arrows, swing tags, entry / exit) join the list, with their candle's high / low to place them
+    const byTime = new Map<number, Candle>();
+    candles.forEach(c => byTime.set(c.time, c));
+    markers.forEach(m => {
+        const c = byTime.get(m.time as number);
+        cands.push({
+            series: null,
+            marker: m,
+            prio: prioOf(m.text ?? ''),
+            time: m.time as number,
+            price: null,
+            hi: c?.high,
+            lo: c?.low,
+        });
+    });
+    startDecluttering(t, cands, axes);
     return { markers, levels };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Decluttering: when two names would be written over each other, the more important one stays and the other is hidden.
+// It runs again whenever the chart is dragged or zoomed (the names that fit come back when you zoom in).
+// ---------------------------------------------------------------------------------------------------------------------
+let stopActive: (() => void) | null = null;
+
+/** Stops the decluttering of the previous drawing (called before a redraw, and when the drawing is cleared). */
+export function stopSmcDecluttering() {
+    if (stopActive) stopActive();
+    stopActive = null;
+}
+
+interface Box {
+    x0: number;
+    x1: number;
+    y0: number;
+    y1: number;
+}
+const touches = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+function startDecluttering(
+    t: SmcDrawTarget,
+    cands: {
+        series: ISeriesApi<SeriesType> | null;
+        marker: SeriesMarker<Time>;
+        prio: number;
+        time: number;
+        price: number | null;
+        hi?: number;
+        lo?: number;
+        shown?: boolean;
+    }[],
+    axes: { line: IPriceLine; price: number; prio: number; shown?: boolean }[]
+) {
+    stopSmcDecluttering();
+    const { chart, series } = t;
+    let lastMain = '\u0000';
+
+    const run = () => {
+        const ts = chart.timeScale();
+        // ---- the names written on the chart
+        const placed: Box[] = [];
+        const order = [...cands].sort((a, b) => a.prio - b.prio || b.time - a.time);
+        order.forEach(c => {
+            const x = ts.timeToCoordinate(c.time as UTCTimestamp);
+            let y: number | null = null;
+            if (c.series) {
+                y = c.price === null ? null : (c.series.priceToCoordinate(c.price) as number | null);
+            } else if (c.marker.position === 'aboveBar' && c.hi !== undefined) {
+                const base = series.priceToCoordinate(c.hi);
+                y = base === null ? null : base - 24;
+            } else if (c.lo !== undefined) {
+                const base = series.priceToCoordinate(c.lo);
+                y = base === null ? null : base + 24;
+            }
+            if (x === null || y === null) {
+                c.shown = true; // cannot be measured (off screen): leave it as it is
+                return;
+            }
+            const text = c.marker.text ?? '';
+            const hw = Math.max(9, (text.length * 6.4 + 12) / 2);
+            const hh = c.series ? 8 : 18;
+            const box = { x0: x - hw - 2, x1: x + hw + 2, y0: y - hh, y1: y + hh };
+            const clash = placed.some(p => touches(p, box));
+            c.shown = c.prio === 1 || !clash;
+            if (c.shown) placed.push(box);
+        });
+        cands.forEach(c => {
+            if (c.series) c.series.setMarkers(c.shown ? [c.marker] : []);
+        });
+        const main = cands.filter(c => !c.series && c.shown).map(c => c.marker);
+        main.sort((a, b) => (a.time as number) - (b.time as number));
+        const key = main.map(m => `${m.time}|${m.text}`).join(',');
+        if (key !== lastMain) {
+            lastMain = key;
+            series.setMarkers(main);
+        }
+        // ---- the name boxes on the price scale
+        const taken: Box[] = [];
+        [...axes]
+            .sort((a, b) => a.prio - b.prio)
+            .forEach(a => {
+                const y = series.priceToCoordinate(a.price);
+                const next = y === null ? true : a.prio === 1 || !taken.some(p => touches(p, { x0: 0, x1: 1, y0: y - 10, y1: y + 10 }));
+                if (y !== null && next) taken.push({ x0: 0, x1: 1, y0: y - 10, y1: y + 10 });
+                if (a.shown !== next) {
+                    a.shown = next;
+                    a.line.applyOptions({ axisLabelVisible: next });
+                }
+            });
+    };
+
+    const safe = () => {
+        try {
+            run();
+        } catch (e) {
+            stopSmcDecluttering(); // the chart was cleared or removed under it
+        }
+    };
+    const ts = chart.timeScale();
+    ts.subscribeVisibleLogicalRangeChange(safe);
+    const timer = window.setInterval(safe, 400); // also catches dragging / zooming the price scale
+    stopActive = () => {
+        window.clearInterval(timer);
+        try {
+            ts.unsubscribeVisibleLogicalRangeChange(safe);
+        } catch (e) {
+            /* the chart is already gone */
+        }
+    };
+    safe();
 }

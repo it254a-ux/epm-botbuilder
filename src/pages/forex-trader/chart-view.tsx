@@ -32,7 +32,7 @@ import {
     type StudyState,
 } from './indicators';
 import type { PdhResult } from './pdh';
-import { drawSmc, SMC_GUTTER_BARS } from './smc-draw';
+import { drawSmc, SMC_GUTTER_BARS, stopSmcDecluttering } from './smc-draw';
 import { SMC_ID, smcHistory, type SmcOverlay } from './smc';
 import { sameControl, type Control } from './smc-control';
 import SmcControlBadge from './smc-control-badge';
@@ -576,7 +576,7 @@ const ChartView = forwardRef<ChartViewHandle, Props>(function ChartView(
             view,
             st.control ?? null
         );
-        series.setMarkers(out.markers);
+        // (the names are put on the chart by drawSmc itself, which hides the less important of two that would overlap)
         if (out.levels.length) {
             const span = Math.max(...out.levels) - Math.min(...out.levels);
             levelsRef.current = {
@@ -589,6 +589,7 @@ const ChartView = forwardRef<ChartViewHandle, Props>(function ChartView(
     paintSmcRef.current = paintSmc;
 
     const clearDrawing = () => {
+        stopSmcDecluttering();
         const series = seriesRef.current;
         const chart = chartRef.current;
         if (series) linesRef.current.forEach(l => series.removePriceLine(l));
