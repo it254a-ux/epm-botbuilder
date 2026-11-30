@@ -1591,8 +1591,7 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
     flex: 1 1 100%;
     width: 100%;
     min-width: 0;
-    order: -2;
-    margin: 0 0 2px;
+    margin: 4px 0 0;
 }
 #epm-auto-pane .epm-auto-pane__body .epm-digit-picker__row {
     display: grid;

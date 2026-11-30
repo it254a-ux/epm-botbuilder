@@ -120,25 +120,10 @@ export function DigitEntryAutomatedPanel({
           only the barrier the user actually picked. While Hybrid Mode is
           running, this updates on its own each round since contractMode/
           selectedDigit are driven by the automation hook. */}
-      <DigitPicker label="Digit" selectedDigit={selectedDigit} onSelect={onSelectedDigitChange} disabled={isRunning} />
 
       <div className="rounded-md border border-border bg-muted/30 px-2 py-1 space-y-0.5">
         <p className="text-[10px] text-muted-foreground">Prediction</p>
-        <div className="flex items-center gap-1.5">
-          <p className="text-xs font-medium text-foreground">
-            Last digit of the price will be{' '}
-            <span className={isOver ? 'font-bold text-green-600 dark:text-green-400' : 'font-bold text-red-500'}>
-              {isOver ? 'over' : 'under'}
-            </span>
-          </p>
-          <span
-            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ${
-              isOver ? 'bg-green-600' : 'bg-red-500'
-            }`}
-          >
-            {selectedDigit}
-          </span>
-        </div>
+        <DigitPicker selectedDigit={selectedDigit} onSelect={onSelectedDigitChange} disabled={isRunning} />
       </div>
 
       {/* Stake + Duration paired two-per-row. Unconditional grid — same on

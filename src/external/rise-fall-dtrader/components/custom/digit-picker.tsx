@@ -1,7 +1,7 @@
 import { useLiveDigitSnapshot } from '@/external/rise-fall-dtrader/lib/live-digit-store';
 
 interface DigitPickerProps {
-  label: string;
+  label?: string;
   selectedDigit: number;
   onSelect: (digit: number) => void;
   disabled?: boolean;
@@ -12,8 +12,8 @@ export function DigitPicker({ label, selectedDigit, onSelect, disabled }: DigitP
   const { lastDigit } = useLiveDigitSnapshot();
   return (
     <div className="epm-digit-picker">
-      <p className="text-[10px] text-muted-foreground">{label}</p>
-      <div className="epm-digit-picker__row" role="radiogroup" aria-label={label}>
+      {label && <p className="text-[10px] text-muted-foreground">{label}</p>}
+      <div className="epm-digit-picker__row" role="radiogroup" aria-label={label || "Digit"}>
         {Array.from({ length: 10 }, (_, d) => (
           <button
             key={d}
