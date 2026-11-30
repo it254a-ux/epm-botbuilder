@@ -1738,8 +1738,8 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
 
 /* Manual: the Buy / Sell buttons are smaller and sit clear of the date bar underneath */
 body.epm-dtrader-active .derivatives-trader .purchase-button {
-    min-height: 38px !important;
-    height: 38px !important;
+    min-height: 34px !important;
+    height: 34px !important;
     padding-block: 0 !important;
     border-radius: 999px !important;
 }
@@ -1754,4 +1754,20 @@ body.epm-dtrader-active .derivatives-trader .purchase-button__information__wrapp
 body.epm-dtrader-active .derivatives-trader .purchase-button__wrapper {
     padding-block: 0 !important;
     margin-bottom: 34px !important;
+}
+
+/* Manual: Duration and Stake (and any other plain field) share a row, two cards across; the digit picker and trade-type tabs stay full width */
+body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .trade-params__options-wrapper:not(.trade-params__options-wrapper--horizontal) {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+}
+body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .trade-params__options-wrapper:not(.trade-params__options-wrapper--horizontal) > * {
+    flex: 1 1 100%;
+    min-width: 0;
+}
+body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .trade-params__options-wrapper:not(.trade-params__options-wrapper--horizontal) > :is(.trade-params__option, :has(> .trade-params__option)) {
+    flex: 1 1 calc(50% - 3px);
+    width: auto !important;
 }
