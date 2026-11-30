@@ -211,6 +211,12 @@ export function drawSmc(
         ]);
         extra.push(z);
     };
+    /** Sharp text for a name box: near-black on a light box, white on a dark one. */
+    const ink = (hex: string) => {
+        const n = parseInt(hex.replace('#', ''), 16);
+        const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+        return lum > 0.55 ? '#05080d' : '#ffffff';
+    };
     const axisLine = (price: number, title: string, color: string, dashed = false, prio = 1) => {
         const line = t.series.createPriceLine({
             price,
@@ -218,6 +224,7 @@ export function drawSmc(
             lineWidth: 2,
             lineStyle: dashed ? 2 : 0,
             axisLabelVisible: true,
+            axisLabelTextColor: ink(color),
             title,
         });
         lines.push(line);
@@ -232,6 +239,7 @@ export function drawSmc(
             lineStyle: 2,
             lineVisible: false,
             axisLabelVisible: true,
+            axisLabelTextColor: ink(color),
             title,
         });
         lines.push(line);
@@ -581,8 +589,8 @@ function startDecluttering(
             .sort((a, b) => a.prio - b.prio)
             .forEach(a => {
                 const y = series.priceToCoordinate(a.price);
-                const next = y === null ? true : a.prio === 1 || !taken.some(p => touches(p, { x0: 0, x1: 1, y0: y - 10, y1: y + 10 }));
-                if (y !== null && next) taken.push({ x0: 0, x1: 1, y0: y - 10, y1: y + 10 });
+                const next = y === null ? true : a.prio === 1 || !taken.some(p => touches(p, { x0: 0, x1: 1, y0: y - 13.5, y1: y + 13.5 }));
+                if (y !== null && next) taken.push({ x0: 0, x1: 1, y0: y - 13.5, y1: y + 13.5 });
                 if (a.shown !== next) {
                     a.shown = next;
                     a.line.applyOptions({ axisLabelVisible: next });
