@@ -18,13 +18,13 @@
     font-size: 2.4cqw;
 }
 .epm-digit-overlay .digit-stats--row .digit-stats__circle {
-    width: 54px;
+    width: 46px;
 }
 .epm-digit-overlay .digit-stats--row .digit-stats__digit {
-    font-size: 20px;
+    font-size: 17px;
 }
 .epm-digit-overlay .digit-stats--row .digit-stats__pct {
-    font-size: 9.5px;
+    font-size: 8.5px;
 }
 .epm-digit-overlay .digit-stats--row .digit-stats__grid {
     column-gap: 4px;

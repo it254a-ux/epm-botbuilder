@@ -1,4 +1,5 @@
 
+import { DigitPicker } from '@/external/rise-fall-dtrader/components/custom/digit-picker';
 import { CompactSelect } from '@/external/rise-fall-dtrader/components/custom/compact-select';
 import { ToggleGroup, ToggleGroupItem } from '@/external/rise-fall-dtrader/components/ui/toggle-group';
 import { Button } from '@/external/rise-fall-dtrader/components/ui/button';
@@ -118,6 +119,8 @@ export function DigitEntryAutomatedPanel({
           only the barrier the user actually picked. While Hybrid Mode is
           running, this updates on its own each round since contractMode/
           selectedDigit are driven by the automation hook. */}
+      <DigitPicker label="Digit" selectedDigit={selectedDigit} onSelect={onSelectedDigitChange} disabled={isRunning} />
+
       <div className="rounded-md border border-border bg-muted/30 px-2 py-1 space-y-0.5">
         <p className="text-[10px] text-muted-foreground">Prediction</p>
         <div className="flex items-center gap-1.5">

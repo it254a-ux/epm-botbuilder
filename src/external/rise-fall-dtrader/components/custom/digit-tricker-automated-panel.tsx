@@ -1,4 +1,5 @@
 
+import { DigitPicker } from '@/external/rise-fall-dtrader/components/custom/digit-picker';
 import { ToggleGroup, ToggleGroupItem } from '@/external/rise-fall-dtrader/components/ui/toggle-group';
 import { Button } from '@/external/rise-fall-dtrader/components/ui/button';
 import { Label } from '@/external/rise-fall-dtrader/components/ui/label';
@@ -135,6 +136,8 @@ export function DigitTrickerAutomatedPanel({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+
+      <DigitPicker label="Digit" selectedDigit={selectedDigit} onSelect={onSelectedDigitChange} disabled={isRunning} />
 
       <div className="rounded-md border border-border bg-muted/30 px-2 py-0.5 space-y-0">
         <p className="text-[9px] text-muted-foreground">Prediction</p>
