@@ -1766,7 +1766,7 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .tr
     flex: 1 1 100%;
     min-width: 0;
 }
-body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .trade-params__options-wrapper:not(.trade-params__options-wrapper--horizontal) > :is(.trade-params__option, :has(> .trade-params__option)) {
+body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .trade-params__options-wrapper:not(.trade-params__options-wrapper--horizontal) > :is(.trade-params__option, :has(.trade-params__option)):not(.last-digit-prediction):not(:has(.last-digit-prediction)) {
     flex: 1 1 calc(50% - 3px);
     width: auto !important;
 }
