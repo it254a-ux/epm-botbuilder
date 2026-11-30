@@ -1675,16 +1675,11 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .tr
     min-width: 0;
 }
 
-/* Manual: Duration and Stake each sit in a half-width cell of the same row */
+/* Manual, every trade type that has them: Duration and Stake always sit side by side on one row, two columns */
 body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .trade-params__options-wrapper:not(.trade-params__options-wrapper--horizontal) > .trade-params__half {
-    flex: 1 1 100%;
+    flex: 1 1 calc(50% - 3px);
     min-width: 0;
-}
-/* plenty of height: Duration and Stake each get a full row; a short screen: they share one row so everything fits */
-@media all {
-    body.epm-manual-compact.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .trade-params__options-wrapper:not(.trade-params__options-wrapper--horizontal) > .trade-params__half {
-        flex: 1 1 calc(50% - 3px);
-    }
+    order: 1;
 }
 body.epm-dtrader-active .derivatives-trader .trade-params__half > * {
     width: 100% !important;
