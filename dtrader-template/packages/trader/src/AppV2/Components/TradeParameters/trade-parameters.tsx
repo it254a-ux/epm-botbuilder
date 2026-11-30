@@ -60,12 +60,26 @@ const TradeParameters = observer(({ is_minimized }: TTradeParametersProps) => {
             >
                 {isVisible('trade_type_tabs') && <TradeTypeTabs is_minimized={is_minimized} />}
                 {isVisible('last_digit') && <LastDigitPrediction is_minimized={is_minimized} />}
-                {isVisible('duration') && <Duration is_minimized={is_minimized} />}
+                {isVisible('duration') &&
+                    (is_minimized ? (
+                        <Duration is_minimized={is_minimized} />
+                    ) : (
+                        <div className='trade-params__half'>
+                            <Duration is_minimized={is_minimized} />
+                        </div>
+                    ))}
                 {isVisible('strike') && <Strike is_minimized={is_minimized} />}
                 {isVisible('barrier') && <Barrier is_minimized={is_minimized} />}
                 {isVisible('growth_rate') && <GrowthRate is_minimized={is_minimized} />}
                 {isVisible('multiplier') && <Multiplier is_minimized={is_minimized} />}
-                {isVisible('stake') && <Stake is_minimized={is_minimized} />}
+                {isVisible('stake') &&
+                    (is_minimized ? (
+                        <Stake is_minimized={is_minimized} />
+                    ) : (
+                        <div className='trade-params__half'>
+                            <Stake is_minimized={is_minimized} />
+                        </div>
+                    ))}
                 {isVisible('payout_per_point') && <PayoutPerPoint is_minimized={is_minimized} />}
                 {isVisible('take_profit') && <TakeProfit is_minimized={is_minimized} />}
                 {isVisible('risk_management') && <RiskManagement is_minimized={is_minimized} />}

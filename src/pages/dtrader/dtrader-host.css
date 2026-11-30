@@ -1706,7 +1706,7 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
 }
 
 /* Start / Stop: round, green to start, red to stop - same as the manual Buy */
-#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.rounded-full) {
+#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.epm-sel__btn):not([role]) {
     height: 38px !important;
     border: 0 !important;
     border-radius: 999px !important;
@@ -1718,18 +1718,18 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
     box-shadow: 0 4px 14px rgba(0, 195, 144, 0.35);
     transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
-#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.rounded-full)[class*='destructive'] {
+#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.epm-sel__btn):not([role])[class*='destructive'] {
     background: linear-gradient(135deg, #ff4d5e, #d6283f) !important;
     box-shadow: 0 4px 14px rgba(255, 77, 94, 0.35);
 }
-#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.rounded-full):hover:not(:disabled) {
+#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.epm-sel__btn):not([role]):hover:not(:disabled) {
     transform: translateY(-1px);
     filter: brightness(1.08);
 }
-#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.rounded-full):active:not(:disabled) {
+#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.epm-sel__btn):not([role]):active:not(:disabled) {
     transform: translateY(0) scale(0.98);
 }
-#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.rounded-full):disabled {
+#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.epm-sel__btn):not([role]):disabled {
     opacity: 0.45;
     box-shadow: none;
     filter: grayscale(0.4);
@@ -1737,8 +1737,8 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
 
 /* Manual: the Buy / Sell buttons are smaller and sit clear of the date bar underneath */
 body.epm-dtrader-active .derivatives-trader .purchase-button {
-    min-height: 34px !important;
-    height: 34px !important;
+    min-height: 46px !important;
+    height: 46px !important;
     padding-block: 0 !important;
     border-radius: 999px !important;
 }
@@ -1769,4 +1769,35 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .tr
 body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .trade-params__options-wrapper:not(.trade-params__options-wrapper--horizontal) > :is(.trade-params__option, :has(.trade-params__option)):not(.last-digit-prediction):not(:has(.last-digit-prediction)) {
     flex: 1 1 calc(50% - 3px);
     width: auto !important;
+}
+
+/* Manual: Duration and Stake each sit in a half-width cell of the same row */
+body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .trade-params__options-wrapper:not(.trade-params__options-wrapper--horizontal) > .trade-params__half {
+    flex: 1 1 calc(50% - 3px);
+    min-width: 0;
+}
+body.epm-dtrader-active .derivatives-trader .trade-params__half > * {
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+/* Mode: Hold = red, Swing = green, Flex = violet; each button always shows its colour and fills when chosen */
+#epm-auto-pane .epm-auto-pane__body [role='group'] > button.flex-1[class*='h-6'][class*='rounded-md'] {
+    --epm-m: #ff4d5e;
+    color: var(--epm-m) !important;
+    border-color: color-mix(in srgb, var(--epm-m) 45%, transparent) !important;
+    background: color-mix(in srgb, var(--epm-m) 10%, transparent) !important;
+}
+#epm-auto-pane .epm-auto-pane__body [role='group'] > button.flex-1[class*='h-6'][class*='rounded-md']:nth-child(2) { --epm-m: #00c390; }
+#epm-auto-pane .epm-auto-pane__body [role='group'] > button.flex-1[class*='h-6'][class*='rounded-md']:nth-child(3) { --epm-m: #8f7bff; }
+#epm-auto-pane .epm-auto-pane__body [role='group'] > button.flex-1[class*='h-6'][class*='rounded-md']:hover:not(:disabled) {
+    color: var(--epm-m) !important;
+    border-color: var(--epm-m) !important;
+    background: color-mix(in srgb, var(--epm-m) 20%, transparent) !important;
+}
+#epm-auto-pane .epm-auto-pane__body [role='group'] > button.flex-1[class*='h-6'][class*='rounded-md'][data-state='on'] {
+    color: #fff !important;
+    border-color: transparent !important;
+    background: linear-gradient(135deg, var(--epm-m), color-mix(in srgb, var(--epm-m) 65%, #000)) !important;
+    box-shadow: 0 3px 12px color-mix(in srgb, var(--epm-m) 50%, transparent);
 }
