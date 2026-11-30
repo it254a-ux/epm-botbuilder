@@ -20,12 +20,12 @@ const BinarySocketGeneral = (() => {
         common_store.setIsSocketOpened(false);
     };
 
+    // EPM: a dropped connection must never show the full-screen "Connection failed" page (it also signed the client out).
+    // Keep the screen, and keep trying to reconnect quietly until the network is back.
     const onConnectionError = () => {
-        localStorage.removeItem('active_loginid');
-
-        common_store.setError(true, {
-            message: localize('Connection failed. Please refresh this page to continue.'),
-        });
+        setTimeout(() => {
+            if (navigator.onLine !== false && BinarySocket.hasReadyState(2, 3)) BinarySocket.openNewConnection();
+        }, 3000);
     };
 
     const onOpen = is_ready => {
