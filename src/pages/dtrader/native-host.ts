@@ -138,6 +138,7 @@ export function loadDtrader(): Promise<void> {
     startUrlSync();
     startVideoSwap();
     startChartZoomOut();
+    startManualFit();
     if (/^\/dtrader\/./i.test(window.location.pathname)) {
       pendingSlug = pendingSlug || readSlugFromPath();
       history.replaceState(window.history.state, '', '/dtrader');
@@ -467,4 +468,33 @@ export function startChartZoomOut(): void {
       for (let i = 0; i < ZOOM_OUT_STEPS; i++) window.setTimeout(() => button.click(), i * 120);
     }, 800);
   }, 700);
+}
+
+/**
+ * Manual column: few fields -> every field on its own full row (uses the empty space); many fields -> Duration and Stake share a row.
+ * Decided from the real free space under the content: it switches to two across only when the content does not fit, and back to rows
+ * only when there is clearly room for the extra row (the gap between the two limits stops it flickering).
+ */
+export function startManualFit(): void {
+  let compact = false;
+  window.setInterval(() => {
+    if (!document.body.classList.contains('epm-dtrader-active')) return;
+    const panel = document.querySelector<HTMLElement>('.derivatives-trader .trade-params');
+    if (!panel || panel.getBoundingClientRect().height === 0) return;
+    let used = 0;
+    Array.from(panel.children).forEach(child => {
+      const el = child as HTMLElement;
+      const st = getComputedStyle(el);
+      if (st.position === 'absolute' || st.position === 'fixed' || st.display === 'none') return;
+      used += el.getBoundingClientRect().height + parseFloat(st.marginTop || '0') + parseFloat(st.marginBottom || '0');
+    });
+    const gap = parseFloat(getComputedStyle(panel).rowGap || '0') || 0;
+    used += gap * Math.max(0, panel.children.length - 1);
+    const free = panel.clientHeight - used;
+    const next = compact ? free < 110 : free < 6;
+    if (next !== compact) {
+      compact = next;
+      document.body.classList.toggle('epm-manual-compact', compact);
+    }
+  }, 600);
 }
