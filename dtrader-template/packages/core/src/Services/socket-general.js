@@ -82,9 +82,9 @@ const BinarySocketGeneral = (() => {
                 }
                 break;
             case 'RateLimit':
-                common_store.setError(true, {
-                    message: localize('You have reached the rate limit of requests per second. Please try later.'),
-                });
+                // EPM: a busy moment only delays that one request; it must never replace the screen with an error page.
+                // eslint-disable-next-line no-console
+                console.warn('Rate limit reached - request skipped');
                 break;
             case 'InvalidAppID':
                 common_store.setError(true, { message: mapErrorMessage(response.error) });
