@@ -2,6 +2,8 @@ import React from 'react';
 import clsx from 'clsx';
 import { observer } from 'mobx-react-lite';
 
+import { TRADE_TYPES } from '@deriv/shared';
+
 import { isTradeParamVisible } from 'AppV2/Utils/layout-utils';
 import { useTraderStore } from 'Stores/useTraderStores';
 
@@ -32,6 +34,11 @@ const TradeParameters = observer(({ is_minimized }: TTradeParametersProps) => {
     const isVisible = (component_key: string) =>
         isTradeParamVisible({ component_key, contract_type, has_cancellation, symbol });
 
+    // Only Matches/Differs and Over/Under put Duration and Stake side by side in one row.
+    // Every other trade type keeps the existing stacked layout.
+    const is_duration_stake_row =
+        !is_minimized && (contract_type === TRADE_TYPES.MATCH_DIFF || contract_type === TRADE_TYPES.OVER_UNDER);
+
     const scroll_container_ref = React.useRef<HTMLDivElement>(null);
 
     // Reset scroll position when contract type changes with smooth animation
@@ -60,7 +67,22 @@ const TradeParameters = observer(({ is_minimized }: TTradeParametersProps) => {
             >
                 {isVisible('trade_type_tabs') && <TradeTypeTabs is_minimized={is_minimized} />}
                 {isVisible('last_digit') && <LastDigitPrediction is_minimized={is_minimized} />}
-                {isVisible('duration') &&
+                {is_duration_stake_row && (
+                    <div className='trade-params__row'>
+                        {isVisible('duration') && (
+                            <div className='trade-params__half'>
+                                <Duration is_minimized={is_minimized} />
+                            </div>
+                        )}
+                        {isVisible('stake') && (
+                            <div className='trade-params__half'>
+                                <Stake is_minimized={is_minimized} />
+                            </div>
+                        )}
+                    </div>
+                )}
+                {!is_duration_stake_row &&
+                    isVisible('duration') &&
                     (is_minimized ? (
                         <Duration is_minimized={is_minimized} />
                     ) : (
@@ -72,7 +94,8 @@ const TradeParameters = observer(({ is_minimized }: TTradeParametersProps) => {
                 {isVisible('barrier') && <Barrier is_minimized={is_minimized} />}
                 {isVisible('growth_rate') && <GrowthRate is_minimized={is_minimized} />}
                 {isVisible('multiplier') && <Multiplier is_minimized={is_minimized} />}
-                {isVisible('stake') &&
+                {!is_duration_stake_row &&
+                    isVisible('stake') &&
                     (is_minimized ? (
                         <Stake is_minimized={is_minimized} />
                     ) : (

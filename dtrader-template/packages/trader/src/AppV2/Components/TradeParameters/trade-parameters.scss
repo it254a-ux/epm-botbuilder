@@ -112,6 +112,17 @@
             }
         }
     }
+    // Duration + Stake side by side (Matches/Differs and Over/Under only).
+    &__row {
+        display: flex;
+        flex-direction: row;
+        gap: var(--core-spacing-400);
+
+        .trade-params__half {
+            flex: 1 1 0;
+            min-width: 0;
+        }
+    }
     &__option {
         border: 1px solid var(--color-surface-border);
         touch-action: manipulation; // Prevent hover states on touch devices
