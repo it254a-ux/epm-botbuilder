@@ -1626,3 +1626,132 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trad
 #epm-auto-pane .epm-auto-pane__body .epm-digit-picker__btn:disabled {
     opacity: 0.55;
 }
+
+/* ---- Auto panel, bottom part: Rounds, Mode, status boxes, digit strip, Start / Stop (clean, same green / red as the manual Buy) ---- */
+
+/* every info box (Prediction, Status, Armed, Results): one calm card */
+#epm-auto-pane .epm-auto-pane__body div[class*='bg-muted/30'][class*='px-2'] {
+    padding: 8px 10px !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: 12px !important;
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015)) !important;
+    font-size: 11.5px !important;
+    line-height: 1.4 !important;
+}
+
+/* Rounds: one pill strip, the chosen number is filled green */
+#epm-auto-pane .epm-auto-pane__body [role='group']:has(> button[class*='!w-5']) {
+    padding: 3px !important;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+}
+#epm-auto-pane .epm-auto-pane__body [role='group'] > button[class*='!w-5'] {
+    height: 26px !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+    background: transparent !important;
+    color: rgba(255, 255, 255, 0.65) !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+#epm-auto-pane .epm-auto-pane__body [role='group'] > button[class*='!w-5']:hover:not(:disabled) {
+    color: #fff !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+}
+#epm-auto-pane .epm-auto-pane__body [role='group'] > button[class*='!w-5'][data-state='on'] {
+    color: #fff !important;
+    font-weight: 800 !important;
+    background: linear-gradient(135deg, #00c390, #00a67a) !important;
+    box-shadow: 0 2px 10px rgba(0, 195, 144, 0.4);
+}
+
+/* Mode (Hold / Swing / Flex): three equal buttons, the chosen one glows teal */
+#epm-auto-pane .epm-auto-pane__body [role='group'] > button.flex-1[class*='h-6'][class*='rounded-md'] {
+    height: 32px !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+    border-radius: 10px !important;
+    background: rgba(255, 255, 255, 0.04) !important;
+    color: rgba(255, 255, 255, 0.7) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+#epm-auto-pane .epm-auto-pane__body [role='group'] > button.flex-1[class*='h-6'][class*='rounded-md']:hover:not(:disabled) {
+    color: #fff !important;
+    border-color: rgba(0, 195, 144, 0.5) !important;
+}
+#epm-auto-pane .epm-auto-pane__body [role='group'] > button.flex-1[class*='h-6'][class*='rounded-md'][data-state='on'] {
+    color: #fff !important;
+    font-weight: 800 !important;
+    border-color: #00c390 !important;
+    background: linear-gradient(150deg, rgba(0, 195, 144, 0.32), rgba(0, 195, 144, 0.1)) !important;
+    box-shadow: 0 0 12px rgba(0, 195, 144, 0.35);
+}
+
+/* the ten digit bars of the Status box: clear boxes, percentage inside, digit under each */
+#epm-auto-pane .epm-auto-pane__body .grid-cols-10 > div {
+    gap: 3px !important;
+}
+#epm-auto-pane .epm-auto-pane__body .grid-cols-10 > div > .relative {
+    height: 30px !important;
+    min-height: 30px !important;
+    border-radius: 7px !important;
+}
+#epm-auto-pane .epm-auto-pane__body .grid-cols-10 > div > span {
+    font-size: 9px !important;
+    font-weight: 600;
+    line-height: 1 !important;
+    margin-top: 1px;
+}
+
+/* Start / Stop: round, green to start, red to stop - same as the manual Buy */
+#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.rounded-full) {
+    height: 38px !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.01em;
+    color: #fff !important;
+    background: linear-gradient(135deg, #00c390, #00a67a) !important;
+    box-shadow: 0 4px 14px rgba(0, 195, 144, 0.35);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.rounded-full)[class*='destructive'] {
+    background: linear-gradient(135deg, #ff4d5e, #d6283f) !important;
+    box-shadow: 0 4px 14px rgba(255, 77, 94, 0.35);
+}
+#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.rounded-full):hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.08);
+}
+#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.rounded-full):active:not(:disabled) {
+    transform: translateY(0) scale(0.98);
+}
+#epm-auto-pane .epm-auto-pane__body button[class*='w-full'][class*='h-6']:not(.rounded-full):disabled {
+    opacity: 0.45;
+    box-shadow: none;
+    filter: grayscale(0.4);
+}
+
+/* Manual: the Buy / Sell buttons are smaller and sit clear of the date bar underneath */
+body.epm-dtrader-active .derivatives-trader .purchase-button {
+    min-height: 38px !important;
+    height: 38px !important;
+    padding-block: 0 !important;
+    border-radius: 999px !important;
+}
+body.epm-dtrader-active .derivatives-trader .purchase-button [class*='quill-text'],
+body.epm-dtrader-active .derivatives-trader .purchase-button span {
+    font-size: 13px !important;
+    line-height: 1.15 !important;
+}
+body.epm-dtrader-active .derivatives-trader .purchase-button__information__wrapper * {
+    font-size: 10px !important;
+}
+body.epm-dtrader-active .derivatives-trader .purchase-button__wrapper {
+    padding-block: 0 !important;
+    margin-bottom: 34px !important;
+}
