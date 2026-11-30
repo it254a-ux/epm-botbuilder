@@ -122,7 +122,7 @@ export function DigitEntryAutomatedPanel({
           selectedDigit are driven by the automation hook. */}
 
       <div className="rounded-md border border-border bg-muted/30 px-2 py-1 space-y-0.5">
-        <p className="text-xs font-medium text-foreground">
+        <p className="text-[9px] font-medium text-foreground">
           Last digit of the price will be{' '}
           <span className={isOver ? 'font-bold text-green-600 dark:text-green-400' : 'font-bold text-red-500'}>
             {isOver ? 'over' : 'under'}

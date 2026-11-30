@@ -112,7 +112,7 @@ export function DigitFrequencyAutomatedPanel({
       <div className="rounded-md border border-border bg-muted/30 px-2 py-0.5 space-y-0">
         <p className="text-[9px] text-muted-foreground">Prediction</p>
         <div className="flex items-center gap-1.5">
-          <p className="text-[11px] font-medium text-foreground">
+          <p className="text-[8.25px] font-medium text-foreground">
             Last digit of the price will{' '}
             <span className={isMatch ? 'font-bold text-green-600 dark:text-green-400' : 'font-bold text-red-500'}>
               {isMatch ? 'match' : 'differ from'}
