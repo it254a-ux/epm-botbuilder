@@ -86,6 +86,7 @@ export function DigitTrickerAutomatedPanel({
   contractMode,
   onContractModeChange,
   selectedDigit,
+  onSelectedDigitChange,
   stake,
   onStakeChange,
   duration,

@@ -62,6 +62,7 @@ export function DigitEntryAutomatedPanel({
   digitStats,
   lastDigit,
   selectedDigit,
+  onSelectedDigitChange,
   stake,
   onStakeChange,
   duration,
