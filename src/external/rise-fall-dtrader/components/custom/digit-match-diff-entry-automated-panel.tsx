@@ -1,4 +1,5 @@
 
+import { DigitPicker } from '@/external/rise-fall-dtrader/components/custom/digit-picker';
 import { ToggleGroup, ToggleGroupItem } from '@/external/rise-fall-dtrader/components/ui/toggle-group';
 import { Button } from '@/external/rise-fall-dtrader/components/ui/button';
 import { NumberField } from '@/external/rise-fall-dtrader/components/custom/automation-controls';
@@ -77,6 +78,7 @@ export function DigitMatchDiffEntryAutomatedPanel({
   onContractModeChange,
   lastDigit,
   selectedDigit,
+  onSelectedDigitChange,
   stake,
   onStakeChange,
   duration,
@@ -126,6 +128,8 @@ export function DigitMatchDiffEntryAutomatedPanel({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+
+      <DigitPicker label="Digit" selectedDigit={selectedDigit} onSelect={onSelectedDigitChange} disabled={isRunning} />
 
       {/* Prediction summary. While a non-Hold mode is running, this updates
           on its own each round since selectedDigit is driven by the hook. */}
