@@ -1773,7 +1773,7 @@ body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .tr
     min-width: 0;
 }
 /* plenty of height: Duration and Stake each get a full row; a short screen: they share one row so everything fits */
-@media (max-height: 760px) {
+@media (max-height: 640px) {
     body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .trade-params__options-wrapper:not(.trade-params__options-wrapper--horizontal) > .trade-params__half {
         flex: 1 1 calc(50% - 3px);
     }
@@ -1802,4 +1802,20 @@ body.epm-dtrader-active .derivatives-trader .trade-params__half > * {
     border-color: transparent !important;
     background: linear-gradient(135deg, var(--epm-m), color-mix(in srgb, var(--epm-m) 65%, #000)) !important;
     box-shadow: 0 3px 12px color-mix(in srgb, var(--epm-m) 50%, transparent);
+}
+
+/* Manual, every trade type: on a tall screen the fields, gaps and Buy button grow a little with the height, so a trade type with few fields fills the column instead of leaving a big empty space under it */
+body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper [class*='quill-input__']:not([class*='icon']):not([class*='rotate']),
+body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper .trade-params__option {
+    height: clamp(46px, 7.5vh, 68px) !important;
+}
+body.epm-dtrader-active .derivatives-trader .trade-params__option:not(.trade-params__option--minimized) {
+    height: clamp(46px, 7.5vh, 68px) !important;
+}
+body.epm-dtrader-active .derivatives-trader .trade-params__options-wrapper > .trade-params__options-wrapper:not(.trade-params__options-wrapper--horizontal) {
+    gap: clamp(6px, 1.4vh, 14px) !important;
+}
+body.epm-dtrader-active .derivatives-trader .purchase-button {
+    min-height: clamp(46px, 7vh, 62px) !important;
+    height: clamp(46px, 7vh, 62px) !important;
 }
