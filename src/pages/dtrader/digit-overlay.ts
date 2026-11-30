@@ -28,7 +28,8 @@ export function startDigitOverlay(): void {
     for (const el of Array.from(document.querySelectorAll<HTMLElement>(PLUS))) {
       if (el.getBoundingClientRect().width === 0) continue;
       if (el.closest('.derivatives-trader')) {
-        if (document.body.classList.contains('epm-dtrader-active')) {
+        // Accumulators has no digit circles
+        if (document.body.classList.contains('epm-dtrader-active') && !/accumulators/i.test(window.location.pathname + window.location.hash)) {
           plus = el;
           symbol = getDtraderSymbol();
           break;
