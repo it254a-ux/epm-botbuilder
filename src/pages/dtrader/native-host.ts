@@ -133,6 +133,7 @@ export function loadDtrader(): Promise<void> {
     startSelfRepair();
     startConnectionRepair();
     void import('./auto-switch').then(m => m.startAutoSwitch());
+    void import('./type-menu').then(m => m.startTypeMenu());
     void import('./digit-overlay').then(m => m.startDigitOverlay());
     startUrlSync();
     startVideoSwap();
