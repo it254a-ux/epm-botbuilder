@@ -29,7 +29,7 @@ function readSmcConfig(env = process.env) {
         buys: String(env.SMC_BUY || 'on').toLowerCase() !== 'off',
         followControl: String(env.SMC_FOLLOW_CONTROL || 'on').toLowerCase() !== 'off',
         // optional trading hours: e.g. SMC_SESSIONS=london,overlap,newyork (empty = every hour). Names: asian, london, overlap, newyork
-        sessions: String(env.SMC_SESSIONS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean),
+        sessions: String(env.SMC_SESSIONS === undefined ? 'london,overlap,newyork' : env.SMC_SESSIONS).split(',').map(x => x.trim().toLowerCase()).filter(Boolean),
     };
 }
 
