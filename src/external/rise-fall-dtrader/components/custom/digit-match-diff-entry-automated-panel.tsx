@@ -132,7 +132,12 @@ export function DigitMatchDiffEntryAutomatedPanel({
       {/* Prediction summary. While a non-Hold mode is running, this updates
           on its own each round since selectedDigit is driven by the hook. */}
       <div className="rounded-md border border-border bg-muted/30 px-2 py-0.5 space-y-0">
-        <p className="text-[9px] text-muted-foreground">Prediction</p>
+        <p className="text-xs font-medium text-foreground">
+          Last digit of the price will{' '}
+          <span className={isMatch ? 'font-bold text-green-600 dark:text-green-400' : 'font-bold text-red-500'}>
+            {isMatch ? 'match' : 'differ from'}
+          </span>
+        </p>
         <DigitPicker selectedDigit={selectedDigit} onSelect={onSelectedDigitChange} disabled={isRunning} />
       </div>
 
