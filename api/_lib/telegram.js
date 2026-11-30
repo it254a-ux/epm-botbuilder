@@ -22,8 +22,8 @@ async function sendTelegram(text, { token = process.env.TELEGRAM_BOT_TOKEN, chat
         // Never include the token in an error message.
         throw new Error(`Telegram refused the message (${res.status}): ${(data && data.description) || 'no details'}`);
     }
-    // Same signal also goes to the WhatsApp group (replies to old signals are not copied).
-    if (!replyTo) await relayToWhatsApp(text);
+    // Same message also goes to the WhatsApp group.
+    await relayToWhatsApp(text);
     return { messageId: data.result && data.result.message_id };
 }
 

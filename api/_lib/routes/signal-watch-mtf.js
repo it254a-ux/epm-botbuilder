@@ -197,7 +197,11 @@ module.exports = async function handler(req, res) {
                 const rc = smcResult.readResultConfig();
                 summary.smcResults = await smcResult.checkTrades(sql, {
                     getM1: (symbol, since) => deriv.getCandles(client, symbol, 60, Math.min(2, Math.max(0.1, (Math.floor(Date.now() / 1000) - since) / 86400 + 0.02))),
-                    send: text => send(() => sendTelegram(text)),
+                    send: (text, png) => send(async () => {
+                        if (png) { try { return await sendTelegramPhoto(png, text); } catch (err) { console.error('smc result picture refused:', err.message); } }
+                        return sendTelegram(text);
+                    }),
+                    makePicture: (t, candles, hitTime) => require('../smc-result-chart').renderTpHitPng({ candles: candles || [], trade: t, hitTime }),
                     now: Math.floor(Date.now() / 1000),
                     stakes: rc.stakes,
                     expirySeconds: rc.expirySeconds,

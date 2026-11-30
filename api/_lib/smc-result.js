@@ -75,7 +75,7 @@ function formatTpHit(t, hitTime, { stakes, siteUrl } = {}) {
  *   getM1(symbol, sinceTime) -> 1-minute candles from about sinceTime until now
  *   send(text)     -> sends the Telegram text (throws if refused; the message is then retried on the next run)
  */
-async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySeconds }) {
+async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySeconds, makePicture }) {
     await ensureTable(sql);
     const report = { checked: 0, sent: 0, closedQuietly: 0 };
     // a take profit that was reached but whose message Telegram refused: send it again
@@ -85,13 +85,18 @@ async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySecon
     for (const row of toResend) {
         const t = map(row);
         try {
-            await send(formatTpHit(t, t.hitTime, { stakes, siteUrl }));
+            await send(formatTpHit(t, t.hitTime, { stakes, siteUrl }), picture(t, null, t.hitTime));
             await sql`UPDATE smc_trades SET result_sent = true WHERE key = ${t.key}`;
             report.sent++;
         } catch (err) {
             console.error('smc-result: resend failed:', err.message);
         }
     }
+    // the picture is a bonus: if it cannot be drawn the text message still goes out
+    const picture = (t, candles, hitTime) => {
+        if (!makePicture) return undefined;
+        try { return makePicture(t, candles, hitTime); } catch (err) { console.error('smc-result: picture failed:', err.message); return undefined; }
+    };
     const cache = new Map();
     const oldest = new Map(); // the oldest open entry of each market: only that much history is downloaded
     for (const row of open) oldest.set(row.symbol, Math.min(Number(row.entry_time), oldest.get(row.symbol) ?? Infinity));
@@ -110,7 +115,7 @@ async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySecon
                 continue;
             }
             try {
-                await send(formatTpHit(t, out.time, { stakes, siteUrl }));
+                await send(formatTpHit(t, out.time, { stakes, siteUrl }), picture(t, cache.get(t.symbol), out.time));
                 await sql`UPDATE smc_trades SET result_sent = true WHERE key = ${t.key}`;
                 report.sent++;
             } catch (err) {
