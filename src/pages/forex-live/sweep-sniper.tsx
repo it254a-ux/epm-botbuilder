@@ -45,7 +45,10 @@ interface Props {
     /** The "Sell SL (if High swept)" and "Buy SL (if Low swept)" prices from the chart's analysis. */
     levels: GuardLevels;
     /** Opens the trades (the Trade panel's own stake, multiplier and options are used). */
-    onTrigger: (side: Side, settings: { count: number; stake: number | null; multiplier: number | null; takeProfit: number | null; stopLoss: number | null }) => void;
+    onTrigger: (
+        side: Side,
+        settings: { count: number; stake: number | null; multiplier: number | null; takeProfit: number | null; stopLoss: number | null; trailStart: number | null; trailGap: number | null; partialAt: number | null; partialCount: number | null }
+    ) => void;
     /** Live line about the trades the sniper opened, e.g. "3 open · total +2.40 / target 5". */
     status?: string;
     disabled: boolean;
@@ -102,6 +105,10 @@ const SweepSniper = ({ symbol, currency, multipliers, levels, onTrigger, status,
     const panel = useMeasureContext();
     const [tp, setTp] = useState(saved.current?.tp ?? '');
     const [sl, setSl] = useState(saved.current?.sl ?? '');
+    const [tStart, setTStart] = useState(saved.current?.tStart ?? '');
+    const [tGap, setTGap] = useState(saved.current?.tGap ?? '');
+    const [pAt, setPAt] = useState(saved.current?.pAt ?? '');
+    const [pCount, setPCount] = useState(saved.current?.pCount ?? '');
     // My target: a price marked by hand, the side to trade when it is reached, and whether it already fired
     const [targetText, setTargetText] = useState('');
     const [targetSide, setTargetSide] = useState<Side>('BUY');
@@ -188,8 +195,8 @@ const SweepSniper = ({ symbol, currency, multipliers, levels, onTrigger, status,
         setArmed(a);
     };
     const num = (v: string) => (v.trim() && Number(v) > 0 ? Number(v) : null);
-    const settingsRef = useRef({ count: 1, stake: null as number | null, multiplier: null as number | null, takeProfit: null as number | null, stopLoss: null as number | null });
-    settingsRef.current = { count, stake: num(stake), multiplier: multipliers.includes(Number(mult)) ? Number(mult) : null, takeProfit: num(tp), stopLoss: num(sl) };
+    const settingsRef = useRef({ count: 1, stake: null as number | null, multiplier: null as number | null, takeProfit: null as number | null, stopLoss: null as number | null, trailStart: null as number | null, trailGap: null as number | null, partialAt: null as number | null, partialCount: null as number | null });
+    settingsRef.current = { count, stake: num(stake), multiplier: multipliers.includes(Number(mult)) ? Number(mult) : null, takeProfit: num(tp), stopLoss: num(sl), trailStart: num(tStart), trailGap: num(tGap), partialAt: num(pAt), partialCount: num(pCount) };
 
     // My target, read inside the price feed's callback through refs (same reason as above)
     const targetPrice = num(targetText);
@@ -377,12 +384,16 @@ const SweepSniper = ({ symbol, currency, multipliers, levels, onTrigger, status,
             mult,
             tp,
             sl,
+            tStart,
+            tGap,
+            pAt,
+            pCount,
             on: false,
             mode,
             fired: [...firedRef.current],
             savedAt: Date.now(),
         });
-    }, [symbol, count, stake, mult, tp, sl, on, mode, fired]);
+    }, [symbol, count, stake, mult, tp, sl, tStart, tGap, pAt, pCount, on, mode, fired]);
 
     useEffect(
         () => () => {
@@ -899,6 +910,37 @@ const SweepSniper = ({ symbol, currency, multipliers, levels, onTrigger, status,
                                 <div>
                                     <em>{currency || '$'}</em>
                                     <input type='number' min='0' step='any' inputMode='decimal' placeholder='Off' value={sl} onChange={e => setSl(e.target.value)} />
+                                </div>
+                            </label>
+                        </div>
+                        <div className='sn-set__pair'>
+                            <label title='Trailing stop: it starts once all the trades together are at this profit'>
+                                <span>Trail start</span>
+                                <div>
+                                    <em>{currency || '$'}</em>
+                                    <input type='number' min='0' step='any' inputMode='decimal' placeholder='Off' value={tStart} onChange={e => setTStart(e.target.value)} />
+                                </div>
+                            </label>
+                            <label title='Trailing stop: when the total profit falls this far below its best, every trade closes'>
+                                <span>Trail gap</span>
+                                <div>
+                                    <em>{currency || '$'}</em>
+                                    <input type='number' min='0' step='any' inputMode='decimal' placeholder='Off' value={tGap} onChange={e => setTGap(e.target.value)} />
+                                </div>
+                            </label>
+                        </div>
+                        <div className='sn-set__pair'>
+                            <label title='Partial close: when all the trades together reach this profit, some of them close and the rest keep running'>
+                                <span>Close part at</span>
+                                <div>
+                                    <em>{currency || '$'}</em>
+                                    <input type='number' min='0' step='any' inputMode='decimal' placeholder='Off' value={pAt} onChange={e => setPAt(e.target.value)} />
+                                </div>
+                            </label>
+                            <label title='Partial close: how many of the trades to close (needs more than one trade per trigger)'>
+                                <span>How many</span>
+                                <div>
+                                    <input type='number' min='1' step='1' inputMode='numeric' placeholder='Off' value={pCount} onChange={e => setPCount(e.target.value)} />
                                 </div>
                             </label>
                         </div>

@@ -13,6 +13,10 @@ export interface SavedSniper {
     mult: string;
     tp: string;
     sl: string;
+    tStart?: string;
+    tGap?: string;
+    pAt?: string;
+    pCount?: string;
     on: boolean;
     mode: SniperMode;
     fired: Side[];
@@ -36,6 +40,10 @@ export function loadSniper(storage: Pick<Storage, 'getItem'> = localStorage): Sa
             mult: typeof v.mult === 'string' ? v.mult : '',
             tp: typeof v.tp === 'string' ? v.tp : '',
             sl: typeof v.sl === 'string' ? v.sl : '',
+            tStart: typeof v.tStart === 'string' ? v.tStart : '',
+            tGap: typeof v.tGap === 'string' ? v.tGap : '',
+            pAt: typeof v.pAt === 'string' ? v.pAt : '',
+            pCount: typeof v.pCount === 'string' ? v.pCount : '',
             on: v.on === true,
             mode: v.mode === 'breakout' ? 'breakout' : 'reverse',
             fired: Array.isArray(v.fired) ? v.fired.filter((s): s is Side => s === 'BUY' || s === 'SELL') : [],

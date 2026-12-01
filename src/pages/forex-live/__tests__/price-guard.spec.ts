@@ -102,3 +102,27 @@ describe('My target (a price marked by hand)', () => {
         expect(targetReached(armTarget(4075, 'BUY', 4060), NaN)).toBe(false);
     });
 });
+
+import { partialPick, trailHit } from '../price-guard';
+
+describe('Trailing stop and partial close', () => {
+    const mk = (profits: number[]) => profits.map((profit, i) => ({ id: i + 1, profit, result: null, closed: false }));
+    const g = (over = {}) => ({ side: 'BUY' as const, ids: [1, 2, 3], takeProfit: null, stopLoss: null, done: false, ...over });
+
+    it('trailing waits for the start, follows the peak, and closes when the profit falls by the gap', () => {
+        const grp = g({ trailStart: 2, trailGap: 1 });
+        expect(trailHit(grp, mk([0.5, 0.5, 0.5]))).toBe(false);
+        expect(trailHit(grp, mk([1, 1, 2]))).toBe(false);
+        expect(grp.peak).toBe(4);
+        expect(trailHit(grp, mk([1, 1, 1.5]))).toBe(false);
+        expect(trailHit(grp, mk([1, 1, 1]))).toBe(true);
+    });
+
+    it('partial close picks the best trades once and always leaves one running', () => {
+        const grp = g({ partialAt: 3, partialCount: 2 });
+        expect(partialPick(grp, mk([1, 0.5, 0.5]))).toEqual([]);
+        expect(partialPick(grp, mk([2, 1, 0.5]))).toEqual([1, 2]);
+        expect(partialPick({ ...grp, partialCount: 9 }, mk([2, 1, 0.5]))).toEqual([1, 2]);
+        expect(partialPick({ ...grp, partialDone: true }, mk([2, 1, 0.5]))).toEqual([]);
+    });
+});

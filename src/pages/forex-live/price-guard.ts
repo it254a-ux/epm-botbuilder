@@ -147,6 +147,14 @@ export interface GuardGroup {
     takeProfit: number | null;
     /** Close them all when their total loss reaches this (optional). */
     stopLoss: number | null;
+    /** Trailing stop: once the total profit has reached trailStart, close all when it falls trailGap below its best (peak). */
+    trailStart?: number | null;
+    trailGap?: number | null;
+    peak?: number | null;
+    /** Partial close: when the total profit reaches partialAt, close partialCount of the trades; the rest keep running. */
+    partialAt?: number | null;
+    partialCount?: number | null;
+    partialDone?: boolean;
     done: boolean;
 }
 
@@ -175,4 +183,30 @@ export function groupVerdict(group: GuardGroup, rows: Row[]): 'tp' | 'sl' | null
     if (hasLevel(group.takeProfit) && total >= group.takeProfit) return 'tp';
     if (hasLevel(group.stopLoss) && total <= -group.stopLoss) return 'sl';
     return null;
+}
+
+/**
+ * Trailing stop on the group's total profit. Remembers the best total (peak) once it is at or above trailStart, and
+ * returns true when the total has then fallen trailGap below that peak. Changes group.peak.
+ */
+export function trailHit(group: GuardGroup, rows: Row[]): boolean {
+    if (group.done || group.active === false || !group.ids.length) return false;
+    if (!hasLevel(group.trailStart) || !hasLevel(group.trailGap)) return false;
+    const total = groupTotal(group, rows);
+    if (total >= group.trailStart && (group.peak === null || group.peak === undefined || total > group.peak)) group.peak = total;
+    return hasLevel(group.peak) && total <= group.peak - group.trailGap;
+}
+
+/**
+ * Partial close: the ids of the open trades to close now (the ones doing best first), or [] when it is not time.
+ * It only happens once, and it always leaves at least one trade running.
+ */
+export function partialPick(group: GuardGroup, rows: Row[]): number[] {
+    if (group.done || group.active === false || group.partialDone) return [];
+    if (!hasLevel(group.partialAt) || !hasLevel(group.partialCount)) return [];
+    if (groupTotal(group, rows) < group.partialAt) return [];
+    const open = rows.filter(r => group.ids.includes(r.id) && !r.closed);
+    const k = Math.min(Math.floor(group.partialCount), open.length - 1);
+    if (k < 1) return [];
+    return [...open].sort((a, b) => (b.profit ?? 0) - (a.profit ?? 0)).slice(0, k).map(r => r.id);
 }

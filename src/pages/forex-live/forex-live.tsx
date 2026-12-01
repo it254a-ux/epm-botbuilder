@@ -8,7 +8,7 @@ import type { PickPrice } from '../forex-trader/chart-view';
 import CompareCharts from '../forex-trader/compare-charts';
 import ForexTrader, { type ReportedPlan } from '../forex-trader/forex-trader';
 import ActivityPanel from './activity-panel';
-import { groupTotal, groupVerdict, type GuardGroup, type GuardLevels } from './price-guard';
+import { groupTotal, groupVerdict, partialPick, trailHit, type GuardGroup, type GuardLevels } from './price-guard';
 import GroupsPanel, { type GroupRow } from './groups-panel';
 import SweepSniper, { type TargetLine } from './sweep-sniper';
 import { loadGroups, saveGroups } from './sniper-storage';
@@ -187,7 +187,7 @@ const ForexLive = observer(() => {
     );
 
     // Trades opened together (a Price Guard touch or one click with a total take profit / stop loss): one touch of a line opens the chosen number of trades and remembers them as a group
-    const newGroup = useCallback((side: Side, takeProfit: number | null, stopLoss: number | null) => {
+    const newGroup = useCallback((side: Side, takeProfit: number | null, stopLoss: number | null, extra: Partial<GuardGroup> = {}) => {
         const group: GuardGroup = {
             uid: ++groupUid.current,
             at: Date.now(),
@@ -196,6 +196,7 @@ const ForexLive = observer(() => {
             ids: [],
             takeProfit,
             stopLoss,
+            ...extra,
             done: false,
         };
         groups.current = [...groups.current, group];
@@ -207,13 +208,18 @@ const ForexLive = observer(() => {
     const guardFire = useCallback(
         (
             side: Side,
-            s: { count: number; stake: number | null; multiplier: number | null; takeProfit: number | null; stopLoss: number | null }
+            s: { count: number; stake: number | null; multiplier: number | null; takeProfit: number | null; stopLoss: number | null; trailStart: number | null; trailGap: number | null; partialAt: number | null; partialCount: number | null }
         ) => {
             fireRef.current?.(side, {
                 count: s.count,
                 stake: s.stake ?? undefined,
                 multiplier: s.multiplier ?? undefined,
-                onOpened: newGroup(side, s.takeProfit, s.stopLoss),
+                onOpened: newGroup(side, s.takeProfit, s.stopLoss, {
+                    trailStart: s.trailStart,
+                    trailGap: s.trailGap,
+                    partialAt: s.count > 1 ? s.partialAt : null,
+                    partialCount: s.partialCount,
+                }),
             });
         },
         [newGroup]
@@ -222,7 +228,14 @@ const ForexLive = observer(() => {
     // ...and when their combined profit reaches the take profit (or the combined loss the stop loss), all of them close
     useEffect(() => {
         groups.current.forEach(g => {
-            const verdict = groupVerdict(g, positions);
+            // partial close first: the best trades close, the rest keep running (and the trailing stop keeps following them)
+            const part = partialPick(g, positions);
+            if (part.length) {
+                g.partialDone = true;
+                void closeTrades(positions.filter(p => part.includes(p.id) && !p.closed));
+                return;
+            }
+            const verdict = groupVerdict(g, positions) ?? (trailHit(g, positions) ? 'sl' : null);
             if (!verdict) return;
             g.done = true;
             void closeTrades(positions.filter(p => g.ids.includes(p.id) && !p.closed));
