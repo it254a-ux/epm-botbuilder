@@ -1,7 +1,7 @@
 // Posts your signals into a WhatsApp group. Runs on a server that stays on (not on Cloudflare).
 // Settings (environment): RELAY_SECRET, GROUP_NAME, PORT (default 3000)
 import http from 'node:http';
-import makeWASocket, { useMultiFileAuthState, fetchLatestBaileysVersion, DisconnectReason } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, fetchLatestBaileysVersion, fetchLatestWaWebVersion, DisconnectReason } from '@whiskeysockets/baileys';
 import qrcode from 'qrcode-terminal';
 import pino from 'pino';
 
@@ -23,12 +23,16 @@ async function findGroup() {
 
 async function connect() {
   const { state, saveCreds } = await useMultiFileAuthState('auth');
+  // WhatsApp refuses old versions (error 405). The live version comes from web.whatsapp.com; the list kept by the library can be out of date.
   let version;
   try {
-    ({ version } = await fetchLatestBaileysVersion());
-    console.log('WhatsApp version', version.join('.'));
+    const live = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10000) });
+    if (!live.isLatest || !Array.isArray(live.version)) throw new Error(live.error?.message || 'no live version');
+    version = live.version;
+    console.log('WhatsApp version (live)', version.join('.'));
   } catch (e) {
-    console.log('Could not read the latest WhatsApp version (' + e.message + '), using the built-in one');
+    console.log('Could not read the live WhatsApp version (' + e.message + '), using the library list');
+    try { ({ version } = await fetchLatestBaileysVersion()); console.log('WhatsApp version (list)', version.join('.')); } catch (e2) { /* library default */ }
   }
   console.log('Connecting to WhatsApp...');
   sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: ['EPM Signals', 'Chrome', '1.0'] });
