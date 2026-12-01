@@ -23,7 +23,14 @@ async function findGroup() {
 
 async function connect() {
   const { state, saveCreds } = await useMultiFileAuthState('auth');
-  const { version } = await fetchLatestBaileysVersion();
+  let version;
+  try {
+    ({ version } = await fetchLatestBaileysVersion());
+    console.log('WhatsApp version', version.join('.'));
+  } catch (e) {
+    console.log('Could not read the latest WhatsApp version (' + e.message + '), using the built-in one');
+  }
+  console.log('Connecting to WhatsApp...');
   sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: ['EPM Signals', 'Chrome', '1.0'] });
   sock.ev.on('creds.update', saveCreds);
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
@@ -32,6 +39,7 @@ async function connect() {
     if (connection === 'close') {
       ready = false;
       const code = lastDisconnect?.error?.output?.statusCode;
+      console.log('Connection closed. Code:', code, '-', lastDisconnect?.error?.message || 'no message');
       if (code === DisconnectReason.loggedOut) { console.log('Logged out. Delete the "auth" folder and start again.'); process.exit(1); }
       setTimeout(connect, 3000);
     }
