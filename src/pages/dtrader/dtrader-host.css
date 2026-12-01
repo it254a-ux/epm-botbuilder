@@ -1898,3 +1898,11 @@ body.epm-dtrader-active .derivatives-trader .trade-params__half > * {
     text-align: center;
     opacity: 0.65;
 }
+
+/* Loading placeholder: the template draws it only as wide as its own box (about half the screen here). Same full width as the loaded page. */
+@media (min-width: 600px) {
+    body.epm-dtrader-active .derivatives-trader .loading-dtrader-v2__trade {
+        width: 100vw !important;
+        max-width: 100vw !important;
+    }
+}
