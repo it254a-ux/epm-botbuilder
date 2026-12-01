@@ -39,6 +39,12 @@ export const ABBREVIATIONS: [string, string][] = [
     ['LHL', 'Last higher low'],
     ['LLH', 'Last lower high'],
     ['IL-1 ✗', 'Internal liquidity broken'],
+    ['POC+Z', 'Point of control + zone'],
+    ['LAST LOWER HIGH', 'Buyers must close above it'],
+    ['LAST HIGHER LOW', 'Sellers must close below it'],
+    ['TP', 'Take profit'],
+    ['TP1', 'First take profit (POC)'],
+    ['SL', 'Stop loss (idea fails)'],
 ];
 
 const SmcAbbrButton = () => {

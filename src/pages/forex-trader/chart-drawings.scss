@@ -836,6 +836,11 @@
         margin-top: 2px;
         padding: 5px 8px;
         min-width: 130px;
+        // the whole list scrolls inside the pop-up, so nothing is cut off
+        max-height: min(70vh, 420px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
         border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
         border-radius: 6px;
         background: color-mix(in srgb, var(--general-main-1, #0e1116) 94%, transparent);
@@ -850,7 +855,9 @@
         line-height: 1.5;
 
         b {
-            flex: 0 0 26px;
+            flex: 0 0 auto;
+            min-width: 26px;
+            white-space: nowrap;
             font-weight: 300;
         }
     }
