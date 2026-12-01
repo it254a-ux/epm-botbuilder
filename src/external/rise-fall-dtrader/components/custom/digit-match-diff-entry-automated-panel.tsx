@@ -1,4 +1,5 @@
 
+import { useLiveDigitSnapshot } from '@/external/rise-fall-dtrader/lib/live-digit-store';
 import { DigitPicker } from '@/external/rise-fall-dtrader/components/custom/digit-picker';
 import { ToggleGroup, ToggleGroupItem } from '@/external/rise-fall-dtrader/components/ui/toggle-group';
 import { Button } from '@/external/rise-fall-dtrader/components/ui/button';
@@ -87,6 +88,7 @@ export function DigitMatchDiffEntryAutomatedPanel({
   isAuthenticated,
   automation,
 }: DigitMatchDiffEntryAutomatedPanelProps) {
+  const { lastDigit: liveDigit } = useLiveDigitSnapshot();
   const {
     isRunning,
     phase,
@@ -284,7 +286,11 @@ export function DigitMatchDiffEntryAutomatedPanel({
 
       <div className="rounded-md border border-border bg-muted/30 px-2 py-0.5 text-[10px]">
         {isValidSetup ? (
-          <span className="text-muted-foreground">Armed — watching the tick stream for your entry signal…</span>
+          <span className="text-muted-foreground">
+            {isRunning
+              ? `Waiting for the market to end on ${selectedDigit} — last digit now ${liveDigit === null ? '…' : liveDigit}`
+              : 'Armed — watching the tick stream for your entry signal…'}
+          </span>
         ) : (
           <span className="text-amber-600 dark:text-amber-400">{statusMessage}</span>
         )}
