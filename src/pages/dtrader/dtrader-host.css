@@ -1761,6 +1761,10 @@ body.epm-dtrader-active .derivatives-trader .trade-params__half > * {
     color: #ec3f3f;
 }
 
+#epm-auto-pane .epm-tt-btn {
+    flex: 0 0 auto;
+}
+
 @media (max-width: 599px) {
     .derivatives-trader .epm-tt-btn {
         display: none;

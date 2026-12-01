@@ -81,6 +81,18 @@ function paintButton(btn: HTMLElement) {
     `<span class="epm-tt-chev">${open ? '›' : '‹'}</span>` + (t ? `${iconsHtml(t)}<strong>${esc(t.label)}</strong>` : '<strong>Trade types</strong>');
 }
 
+function paintAll() {
+  document.querySelectorAll<HTMLElement>(`.${BTN_CLASS}`).forEach(paintButton);
+}
+
+/** The button copies the look of the page's own "How to trade ...?" link (its colour and size), so it reads in light and dark. */
+function styleFrom(link: HTMLElement, btn: HTMLElement) {
+  const c = getComputedStyle(link);
+  if (btn.style.color !== c.color) btn.style.color = c.color;
+  if (btn.style.fontSize !== c.fontSize) btn.style.fontSize = c.fontSize;
+  if (btn.style.fontFamily !== c.fontFamily) btn.style.fontFamily = c.fontFamily;
+}
+
 function makeButton(): HTMLElement {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -102,7 +114,19 @@ function ensureButton() {
     btn = makeButton();
     link.parentElement.insertBefore(btn, link.nextSibling);
   }
+  styleFrom(link, btn);
   paintButton(btn);
+  // Auto screen: the same button, right under its Manual / Auto bar, so the type can be changed without going back to Manual
+  const head = document.querySelector('#epm-auto-pane > .epm-mode--pane') as HTMLElement | null;
+  if (head && head.parentElement) {
+    let b2 = head.nextElementSibling as HTMLElement | null;
+    if (!b2 || !b2.classList.contains(BTN_CLASS)) {
+      b2 = makeButton();
+      head.parentElement.insertBefore(b2, head.nextSibling);
+    }
+    styleFrom(link, b2);
+    paintButton(b2);
+  }
   if (open) {
     const pop = document.getElementById(POP_ID);
     if (!pop) return;
@@ -111,18 +135,50 @@ function ensureButton() {
   }
 }
 
-/** The page's own colours, read when the pop-up opens, so light / dark follow the site. */
+const rgbOf = (c: string): [number, number, number] | null => {
+  const m = c.match(/rgba?\(([^)]+)\)/);
+  if (!m) return null;
+  const n = m[1].split(/[ ,/]+/).map(parseFloat);
+  return n.length >= 3 && n.every(v => !Number.isNaN(v)) ? [n[0], n[1], n[2]] : null;
+};
+const lum = ([r, g, b]: [number, number, number]) => {
+  const f = (v: number) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+};
+
+/** The page's own colours, read when the pop-up opens, so light / dark follow the site (text colour = the page's link colour). */
 function sampleTheme(from: HTMLElement): { bg: string; fg: string } {
+  // the first solid colour behind the button (the button's own see-through background must not count)
+  const solid = (c: string) => {
+    const m = c.match(/^rgba?\(([^)]+)\)$/);
+    if (!m) return false;
+    const n = m[1].split(/[ ,/]+/).map(parseFloat);
+    return n.length >= 3 && (n.length < 4 || n[3] >= 0.99);
+  };
   let bg = '';
-  for (let el: HTMLElement | null = from; el; el = el.parentElement) {
+  for (let el: HTMLElement | null = from.parentElement; el; el = el.parentElement) {
     const c = getComputedStyle(el).backgroundColor;
-    if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') {
+    if (c && solid(c)) {
       bg = c;
       break;
     }
   }
-  const col = document.querySelector(COLUMN) as HTMLElement | null;
-  return { bg: bg || 'Canvas', fg: col ? getComputedStyle(col).color : 'CanvasText' };
+  const link = document.querySelector(`${COLUMN} .guide-link`) as HTMLElement | null;
+  let fg = link ? getComputedStyle(link).color : '';
+  const b = rgbOf(bg);
+  const f = rgbOf(fg);
+  if (b) {
+    const lb = lum(b);
+    const lf = f ? lum(f) : lb;
+    const contrast = (Math.max(lb, lf) + 0.05) / (Math.min(lb, lf) + 0.05);
+    if (!f || contrast < 3) fg = lb < 0.5 ? '#f2f4f5' : '#0e0e0e';
+  } else if (!f) {
+    fg = 'CanvasText';
+  }
+  return { bg: bg || 'Canvas', fg };
 }
 
 function visibleTypes(): TradeType[] {
@@ -214,15 +270,14 @@ function openPop(btn: HTMLElement) {
   renderCats(pop);
   renderList(pop);
   place(pop, btn);
-  paintButton(btn);
+  paintAll();
 }
 
 function closePop() {
   document.getElementById(POP_ID)?.remove();
   if (!open) return;
   open = false;
-  const btn = document.querySelector(`${COLUMN} .${BTN_CLASS}`) as HTMLElement | null;
-  if (btn) paintButton(btn);
+  paintAll();
 }
 
 /** Presses DTrader's own button for this trade type, so the screen, the address bar and the Auto bots all follow. */
@@ -260,7 +315,7 @@ export function startTypeMenu(): void {
   window.addEventListener('resize', () => {
     if (window.innerWidth < MIN_WIDTH) return closePop();
     const pop = document.getElementById(POP_ID);
-    const btn = document.querySelector(`${COLUMN} .${BTN_CLASS}`) as HTMLElement | null;
+    const btn = Array.from(document.querySelectorAll<HTMLElement>(`.${BTN_CLASS}`)).find(b => b.getBoundingClientRect().width > 0);
     if (pop && btn) place(pop, btn);
   });
   ensureButton();
