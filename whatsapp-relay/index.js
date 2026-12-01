@@ -1,6 +1,8 @@
 // Posts your signals into a WhatsApp group. Runs on a server that stays on (not on Cloudflare).
 // Settings (environment): RELAY_SECRET, GROUP_NAME, PORT (default 3000)
 import http from 'node:http';
+import { exec } from 'node:child_process';
+import QRCode from 'qrcode';
 import makeWASocket, { useMultiFileAuthState, fetchLatestBaileysVersion, fetchLatestWaWebVersion, DisconnectReason } from '@whiskeysockets/baileys';
 import qrcode from 'qrcode-terminal';
 import pino from 'pino';
@@ -16,6 +18,8 @@ let sock = null;
 let ready = false;
 let groupId = null;
 let pairAsked = false;
+let latestQr = null;
+let qrOpened = false;
 
 async function findGroup() {
   const all = await sock.groupFetchAllParticipating();
@@ -53,8 +57,17 @@ async function connect() {
           console.log('');
         } catch (e) { console.log('Could not get a pairing code:', e.message); pairAsked = false; }
       }
-    } else if (qr) { console.log('Scan this with WhatsApp > Linked devices > Link a device:'); qrcode.generate(qr, { small: true }); }
-    if (connection === 'open') { ready = true; console.log('WhatsApp connected'); await findGroup().catch(e => console.error(e.message)); }
+    } else if (qr) {
+      latestQr = qr;
+      // the QR is also shown as a big picture on a page that refreshes itself (opened once, on this computer only)
+      if (!qrOpened) {
+        qrOpened = true;
+        console.log('Opening the QR code in your browser: http://localhost:' + PORT + '/qr');
+        try { exec('start "" "http://localhost:' + PORT + '/qr"'); } catch (e) { /* open it by hand */ }
+      }
+      console.log('Scan the QR code in the browser page (WhatsApp > Linked devices > Link a device).');
+    }
+    if (connection === 'open') { ready = true; latestQr = null; console.log('WhatsApp connected'); await findGroup().catch(e => console.error(e.message)); }
     if (connection === 'close') {
       ready = false;
       pairAsked = false;
@@ -67,6 +80,17 @@ async function connect() {
 }
 
 http.createServer((req, res) => {
+  if (req.method === 'GET' && req.url === '/qr') {
+    // only from this computer: never through the tunnel
+    const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && !req.headers['cf-connecting-ip'];
+    if (!local) { res.statusCode = 404; res.end(); return; }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    if (!latestQr) { res.end('<meta http-equiv="refresh" content="2"><body style="font-family:sans-serif;text-align:center"><h2>' + (ready ? 'WhatsApp is linked. You can close this page.' : 'Waiting for a QR code...') + '</h2></body>'); return; }
+    QRCode.toDataURL(latestQr, { width: 520, margin: 2 }).then(url => {
+      res.end('<meta http-equiv="refresh" content="2"><body style="font-family:sans-serif;text-align:center"><h2>Scan with WhatsApp &gt; Linked devices &gt; Link a device</h2><img src="' + url + '"></body>');
+    }).catch(() => res.end('error'));
+    return;
+  }
   if (req.method === 'GET' && req.url === '/health') { res.end(ready ? 'ok' : 'not connected'); return; }
   if (req.method !== 'POST' || req.url !== '/send') { res.statusCode = 404; res.end(); return; }
   if (req.headers['x-relay-secret'] !== SECRET) { res.statusCode = 401; res.end(); return; }
