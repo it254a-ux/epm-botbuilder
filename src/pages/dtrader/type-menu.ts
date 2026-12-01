@@ -85,10 +85,23 @@ function paintAll() {
   document.querySelectorAll<HTMLElement>(`.${BTN_CLASS}`).forEach(paintButton);
 }
 
-/** The button copies the look of the page's own "How to trade ...?" link (its colour and size), so it reads in light and dark. */
+/** The link is only a wrapper: the text colour and size sit on the element inside it that holds the words. */
+function linkText(link: HTMLElement): HTMLElement {
+  const walker = document.createTreeWalker(link, 4 /* NodeFilter.SHOW_TEXT */);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if ((n.nodeValue || '').trim() && n.parentElement) return n.parentElement;
+  }
+  return link;
+}
+
+/**
+ * The button takes the size and font of the page's own "How to trade ...?" text, and a text colour that is checked against the
+ * background behind it (see sampleTheme), so it can never end up dark on dark or light on light.
+ */
 function styleFrom(link: HTMLElement, btn: HTMLElement) {
-  const c = getComputedStyle(link);
-  if (btn.style.color !== c.color) btn.style.color = c.color;
+  const c = getComputedStyle(linkText(link));
+  const { fg } = sampleTheme(btn);
+  if (btn.style.color !== fg) btn.style.color = fg;
   if (btn.style.fontSize !== c.fontSize) btn.style.fontSize = c.fontSize;
   if (btn.style.fontFamily !== c.fontFamily) btn.style.fontFamily = c.fontFamily;
 }
@@ -179,7 +192,7 @@ function sampleTheme(from: HTMLElement): { bg: string; fg: string } {
     if (c && c[3] >= 0.99) bg = c;
   }
   const link = document.querySelector(`${COLUMN} .guide-link`) as HTMLElement | null;
-  const f = link ? parseColor(getComputedStyle(link).color) : null;
+  const f = link ? parseColor(getComputedStyle(linkText(link)).color) : null;
   const fg: RGBA | null = f && f[3] >= 0.5 ? f : null;
   const DARK_BG: RGBA = [29, 31, 42, 1];
   const LIGHT_BG: RGBA = [255, 255, 255, 1];
