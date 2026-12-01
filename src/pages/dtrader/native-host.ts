@@ -279,8 +279,24 @@ export function startConnectionRepair(): void {
     const box = document.querySelector('.derivatives-trader .fullscreen-error, #derivatives_trader .fullscreen-error');
     return !!box && /Connection failed|unexpected error/i.test(box.textContent || '');
   };
+  // The grey loading placeholder that never goes away (the connection never finished starting): reload once after 30 seconds.
+  let stuckSince = 0;
+  const stuckLoading = (): boolean => !!document.querySelector('#derivatives_trader .skeleton-box, #derivatives_trader .loader-skeleton');
   window.setInterval(() => {
-    if (!document.body.classList.contains('epm-dtrader-active')) return;
+    if (!document.body.classList.contains('epm-dtrader-active')) {
+      stuckSince = 0;
+      return;
+    }
+    if (stuckLoading()) {
+      stuckSince = stuckSince || Date.now();
+      if (Date.now() - stuckSince > 30000 && navigator.onLine && !tooMany()) {
+        remember();
+        window.location.reload();
+        return;
+      }
+    } else {
+      stuckSince = 0;
+    }
     if (!failed()) return;
     if (tooMany()) return; // leave DTrader's own Refresh screen
     showNote();
