@@ -135,50 +135,60 @@ function ensureButton() {
   }
 }
 
-const rgbOf = (c: string): [number, number, number] | null => {
-  const m = c.match(/rgba?\(([^)]+)\)/);
-  if (!m) return null;
-  const n = m[1].split(/[ ,/]+/).map(parseFloat);
-  return n.length >= 3 && n.every(v => !Number.isNaN(v)) ? [n[0], n[1], n[2]] : null;
+type RGBA = [number, number, number, number];
+
+/** Reads rgb() / rgba() and color(srgb ...) (what browsers return for mixed colours); anything else is not understood. */
+const parseColor = (c: string): RGBA | null => {
+  let m = c.trim().match(/^rgba?\(([^)]+)\)$/);
+  if (m) {
+    const n = m[1].split(/[ ,/]+/).map(parseFloat);
+    return n.length >= 3 && n.every(v => !Number.isNaN(v)) ? [n[0], n[1], n[2], n.length >= 4 ? n[3] : 1] : null;
+  }
+  m = c.trim().match(/^color\(srgb ([^)]+)\)$/);
+  if (m) {
+    const n = m[1].split(/[ /]+/).map(parseFloat);
+    return n.length >= 3 && n.every(v => !Number.isNaN(v))
+      ? [n[0] * 255, n[1] * 255, n[2] * 255, n.length >= 4 ? n[3] : 1]
+      : null;
+  }
+  return null;
 };
-const lum = ([r, g, b]: [number, number, number]) => {
+const lum = ([r, g, b]: RGBA) => {
   const f = (v: number) => {
     const x = v / 255;
     return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
   };
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 };
+const contrast = (x: RGBA, y: RGBA) => {
+  const a = lum(x);
+  const b = lum(y);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+};
+const css = ([r, g, b]: RGBA) => `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
 
-/** The page's own colours, read when the pop-up opens, so light / dark follow the site (text colour = the page's link colour). */
+/**
+ * The page's own colours, read when the pop-up opens, so light / dark follow the site: the text colour is the page's link
+ * colour and the background is the first solid colour behind the button. The pop-up must always be solid and readable,
+ * so if either is missing or the contrast is poor, a dark or light pair is chosen from whichever one is known.
+ */
 function sampleTheme(from: HTMLElement): { bg: string; fg: string } {
-  // the first solid colour behind the button (the button's own see-through background must not count)
-  const solid = (c: string) => {
-    const m = c.match(/^rgba?\(([^)]+)\)$/);
-    if (!m) return false;
-    const n = m[1].split(/[ ,/]+/).map(parseFloat);
-    return n.length >= 3 && (n.length < 4 || n[3] >= 0.99);
-  };
-  let bg = '';
-  for (let el: HTMLElement | null = from.parentElement; el; el = el.parentElement) {
-    const c = getComputedStyle(el).backgroundColor;
-    if (c && solid(c)) {
-      bg = c;
-      break;
-    }
+  let bg: RGBA | null = null;
+  for (let el: HTMLElement | null = from.parentElement; el && !bg; el = el.parentElement) {
+    const c = parseColor(getComputedStyle(el).backgroundColor);
+    if (c && c[3] >= 0.99) bg = c;
   }
   const link = document.querySelector(`${COLUMN} .guide-link`) as HTMLElement | null;
-  let fg = link ? getComputedStyle(link).color : '';
-  const b = rgbOf(bg);
-  const f = rgbOf(fg);
-  if (b) {
-    const lb = lum(b);
-    const lf = f ? lum(f) : lb;
-    const contrast = (Math.max(lb, lf) + 0.05) / (Math.min(lb, lf) + 0.05);
-    if (!f || contrast < 3) fg = lb < 0.5 ? '#f2f4f5' : '#0e0e0e';
-  } else if (!f) {
-    fg = 'CanvasText';
-  }
-  return { bg: bg || 'Canvas', fg };
+  const f = link ? parseColor(getComputedStyle(link).color) : null;
+  const fg: RGBA | null = f && f[3] >= 0.5 ? f : null;
+  const DARK_BG: RGBA = [29, 31, 42, 1];
+  const LIGHT_BG: RGBA = [255, 255, 255, 1];
+  const DARK_FG: RGBA = [14, 14, 14, 1];
+  const LIGHT_FG: RGBA = [242, 244, 245, 1];
+  if (!bg) bg = fg ? (lum(fg) > 0.5 ? DARK_BG : LIGHT_BG) : DARK_BG;
+  let text = fg;
+  if (!text || contrast(text, bg) < 3) text = lum(bg) < 0.5 ? LIGHT_FG : DARK_FG;
+  return { bg: css(bg), fg: css(text) };
 }
 
 function visibleTypes(): TradeType[] {
