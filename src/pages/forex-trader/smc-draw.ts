@@ -211,11 +211,15 @@ export function drawSmc(
         ]);
         extra.push(z);
     };
-    /** Sharp text for a name box: near-black on a light box, white on a dark one. */
-    const ink = (hex: string) => {
+    /** Name boxes on the price scale: white text on a strong colour. A light colour (white, pink) is darkened so white text stays sharp. */
+    const boxOf = (hex: string) => {
         const n = parseInt(hex.replace('#', ''), 16);
-        const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-        return lum > 0.55 ? '#05080d' : '#ffffff';
+        const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        if (lum <= 0.55) return hex;
+        const k = 0.4; // keep 40% of the brightness
+        const h = (v: number) => Math.round(v * k).toString(16).padStart(2, '0');
+        return `#${h(r)}${h(g)}${h(b)}`;
     };
     const axisLine = (price: number, title: string, color: string, dashed = false, prio = 1) => {
         const line = t.series.createPriceLine({
@@ -224,7 +228,8 @@ export function drawSmc(
             lineWidth: 2,
             lineStyle: dashed ? 2 : 0,
             axisLabelVisible: true,
-            axisLabelTextColor: ink(color),
+            axisLabelColor: boxOf(color),
+            axisLabelTextColor: '#ffffff',
             title,
         });
         lines.push(line);
@@ -239,7 +244,8 @@ export function drawSmc(
             lineStyle: 2,
             lineVisible: false,
             axisLabelVisible: true,
-            axisLabelTextColor: ink(color),
+            axisLabelColor: boxOf(color),
+            axisLabelTextColor: '#ffffff',
             title,
         });
         lines.push(line);
