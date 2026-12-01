@@ -105,6 +105,8 @@ export interface UseDigitsMatchDiffEntryAutomationReturn {
   results: MatchDiffEntryResult[];
   lastError: string | null;
   statusMessage: string;
+  /** Why the bot has not bought yet (no price quote, quote does not match the stake, digit not landed...). */
+  waitingFor: string | null;
   settings: MatchDiffAutomationSettings;
   setSettings: (settings: MatchDiffAutomationSettings) => void;
   roundCount: number;
@@ -378,6 +380,19 @@ export function useDigitsMatchDiffEntryAutomation({
     ? 'Trade placed — waiting for it to settle.'
     : 'Idle';
 
+  const waitingFor =
+    isRunning && phase === 'watching'
+      ? !proposal
+        ? 'no price quote from Deriv yet for this market / stake / duration'
+        : Math.abs(proposal.askPrice - currentStakeRef.current) > 0.01
+        ? `price quote ${proposal.askPrice} does not match the stake ${currentStakeRef.current}`
+        : lastDigit === null
+        ? 'no ticks received yet'
+        : lastDigit !== triggerDigit
+        ? `waiting for the market to end on ${triggerDigit} (now ${lastDigit})`
+        : 'buying now'
+      : null;
+
   return {
     isRunning,
     phase,
@@ -390,6 +405,7 @@ export function useDigitsMatchDiffEntryAutomation({
     results,
     lastError,
     statusMessage,
+    waitingFor,
     settings,
     setSettings,
     roundCount,

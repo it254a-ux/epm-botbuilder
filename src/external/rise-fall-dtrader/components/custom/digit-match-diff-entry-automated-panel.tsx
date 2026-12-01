@@ -288,7 +288,7 @@ export function DigitMatchDiffEntryAutomatedPanel({
         {isValidSetup ? (
           <span className="text-muted-foreground">
             {isRunning
-              ? `Waiting for the market to end on ${selectedDigit} — last digit now ${liveDigit === null ? '…' : liveDigit}`
+              ? `Waiting: ${automation.waitingFor ?? `market to end on ${selectedDigit} (now ${liveDigit === null ? '…' : liveDigit})`}`
               : 'Armed — watching the tick stream for your entry signal…'}
           </span>
         ) : (
