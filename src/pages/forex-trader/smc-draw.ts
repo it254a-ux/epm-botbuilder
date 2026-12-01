@@ -572,11 +572,12 @@ function startDecluttering(
                 return;
             }
             const text = c.marker.text ?? '';
-            const hw = Math.max(9, (text.length * 6.4 + 12) / 2);
-            const hh = c.series ? 8 : 18;
-            const box = { x0: x - hw - 2, x1: x + hw + 2, y0: y - hh, y1: y + hh };
+            const hw = Math.max(10, (text.length * 7.2 + 14) / 2);
+            const hh = c.series ? 11 : 18;
+            const box = { x0: x - hw - 6, x1: x + hw + 6, y0: y - hh, y1: y + hh };
             const clash = placed.some(p => touches(p, box));
-            c.shown = c.prio === 1 || !clash;
+            // entry / target names are never hidden; a stop-loss name only gives way to another name already written there
+            c.shown = (c.prio === 1 && !/^SL/.test(c.marker.text ?? '')) || !clash;
             if (c.shown) placed.push(box);
         });
         cands.forEach(c => {
