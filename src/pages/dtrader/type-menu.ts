@@ -231,10 +231,24 @@ function renderCats(pop: HTMLElement) {
 
 function place(pop: HTMLElement, btn: HTMLElement) {
   const col = (document.querySelector(COLUMN) as HTMLElement | null) || btn;
-  const right = col.getBoundingClientRect().right;
+  const cr = col.getBoundingClientRect();
+  const GAP = 6; // space between the pop-up and the trading panel
+  const roomLeft = cr.left - GAP - 12;
+  if (roomLeft >= 360) {
+    // Like the friend's site: the pop-up opens beside the trading panel, over the chart, and never covers the panel.
+    // Its top lines up with the top of the panel and its right edge sits just left of the panel.
+    const width = Math.min(560, roomLeft);
+    const top = Math.max(8, cr.top + 20);
+    pop.style.width = `${width}px`;
+    pop.style.left = `${Math.round(cr.left - GAP - width)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+    pop.style.maxHeight = `${Math.min(440, window.innerHeight - top - 12)}px`;
+    return;
+  }
+  // not enough room beside the panel (small windows): drop down under the button instead, right edges lined up
   const b = btn.getBoundingClientRect();
   const width = Math.min(560, window.innerWidth - 24);
-  const left = Math.max(12, Math.min(right - width, window.innerWidth - width - 12));
+  const left = Math.max(12, Math.min(cr.right - width, window.innerWidth - width - 12));
   const top = Math.max(8, Math.min(b.bottom + 6, window.innerHeight - 160));
   pop.style.width = `${width}px`;
   pop.style.left = `${left}px`;
