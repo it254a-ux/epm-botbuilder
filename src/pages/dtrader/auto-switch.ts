@@ -42,6 +42,8 @@ function makeBar(): HTMLElement {
  * inside itself); in Manual it grows with its content up to the screen height and then scrolls.
  */
 function fitPane() {
+  alignBar();
+  tightenGuide();
   const col = document.querySelector(COLUMN) as HTMLElement | null;
   if (!col || !document.body.classList.contains('epm-dtrader-active')) return;
   if (col.getBoundingClientRect().width === 0) return;
@@ -127,6 +129,62 @@ function setMode(next: 'manual' | 'auto') {
   }
   fitPane();
   paint();
+}
+
+/**
+ * Manual's Manual / Auto bar starts exactly where Auto's bar starts. The Auto screen is laid over the trading column from its
+ * very edge (no padding), so its bar sits at the column's top-left corner with the margins set in dtrader-host.css
+ * (".epm-mode--pane"); Manual's bar sits inside the column's padding. This measures the Manual bar and nudges it, with margins,
+ * until its top, left and right edges are on the same lines as Auto's. Only the Manual bar is moved; Auto is not touched.
+ */
+function alignBar() {
+  const col = document.querySelector(COLUMN) as HTMLElement | null;
+  const bar = col?.querySelector('.epm-mode:not(.epm-mode--pane)') as HTMLElement | null;
+  if (!col || !bar || col.getBoundingClientRect().width === 0) return;
+  // where the Auto bar goes: read its margins from its own rule (same numbers even before the Auto screen has been opened)
+  const ref = document.querySelector('#epm-auto-pane > .epm-mode--pane') as HTMLElement | null;
+  const rs = ref ? getComputedStyle(ref) : null;
+  const wantLeft = rs ? parseFloat(rs.marginLeft) || 0 : 10;
+  const wantRight = rs ? parseFloat(rs.marginRight) || 0 : 6;
+  const cr = col.getBoundingClientRect();
+  const padLeft = cr.left + col.clientLeft; // inside the column's border, scrollbar excluded
+  const padRight = padLeft + col.clientWidth;
+  const padTop = cr.top + col.clientTop;
+  const br = bar.getBoundingClientRect();
+  const bs = getComputedStyle(bar);
+  const apply = (prop: string, current: number, delta: number) => {
+    if (Math.abs(delta) < 0.5) return;
+    bar.style.setProperty(prop, `${Math.round((current + delta) * 10) / 10}px`, 'important');
+  };
+  apply('margin-top', parseFloat(bs.marginTop) || 0, padTop - br.top);
+  apply('margin-left', parseFloat(bs.marginLeft) || 0, padLeft + wantLeft - br.left);
+  apply('margin-right', parseFloat(bs.marginRight) || 0, br.right - (padRight - wantRight));
+}
+
+/**
+ * The "How to trade ...?" link sits in the trading column's flow with the column's gap (plus the Manual bar's and the trade type
+ * button's margins) on both sides, which leaves a wide empty band around it. This cuts the space above and the space below the link
+ * to half. It measures each natural gap with the link's own margin taken out, so running it again never shrinks it any further.
+ */
+function tightenGuide() {
+  const link = document.querySelector('.derivatives-trader .trade-params > .guide-link') as HTMLElement | null;
+  if (!link || link.getBoundingClientRect().width === 0) return;
+  const lr = link.getBoundingClientRect();
+  const ls = getComputedStyle(link);
+  const set = (prop: string, current: number, natural: number) => {
+    if (natural <= 0) return;
+    const want = -natural / 2;
+    if (Math.abs(want - current) >= 0.5) link.style.setProperty(prop, `${Math.round(want * 10) / 10}px`, 'important');
+  };
+  const prev = link.previousElementSibling as HTMLElement | null;
+  const next = link.nextElementSibling as HTMLElement | null;
+  const mt = parseFloat(ls.marginTop) || 0;
+  const mb = parseFloat(ls.marginBottom) || 0;
+  // read both gaps first, then change anything: moving the top would otherwise shift what the bottom is measured against
+  const above = prev ? lr.top - prev.getBoundingClientRect().bottom - mt : 0;
+  const below = next ? next.getBoundingClientRect().top - lr.bottom - mb : 0;
+  if (prev) set('margin-top', mt, above);
+  if (next) set('margin-bottom', mb, below);
 }
 
 function ensureBar() {
@@ -250,6 +308,7 @@ export function startAutoSwitch(): void {
   const run = () => {
     queued = false;
     ensureBar();
+    tightenGuide();
   };
   new MutationObserver(() => {
     if (queued) return;
