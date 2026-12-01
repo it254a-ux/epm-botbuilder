@@ -1138,7 +1138,7 @@ const ChartView = forwardRef<ChartViewHandle, Props>(function ChartView(
         <>
             <div ref={hostRef} className='forex-trader__chart-host' />
             <SmcAbbrButton />
-            {control && <SmcControlBadge control={control} />}
+            {control && <SmcControlBadge control={control} getCandles={() => candlesRef.current} />}
             {apis && (
                 <ChartDrawings
                     chart={apis.chart}
