@@ -178,6 +178,8 @@ export function drawSmc(
             priceLineVisible: false,
             crosshairMarkerVisible: false,
         });
+        // a drawn line must not stretch the price scale: the candles (and the levels near them) decide the view
+        s.applyOptions({ autoscaleInfoProvider: () => null } as never);
         s.setData(times.map(time => ({ time: time as UTCTimestamp, value: price })));
         if (text) {
             cands.push({
@@ -205,6 +207,8 @@ export function drawSmc(
             priceLineVisible: false,
             crosshairMarkerVisible: false,
         });
+        // a far stop-loss zone must not flatten the candles on the first load
+        z.applyOptions({ autoscaleInfoProvider: () => null } as never);
         z.setData([
             { time: t0 as UTCTimestamp, value: edge },
             { time: t1 as UTCTimestamp, value: edge },
