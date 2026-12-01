@@ -628,6 +628,15 @@ const ChartView = forwardRef<ChartViewHandle, Props>(function ChartView(
         try {
             const range = chart.timeScale().getVisibleLogicalRange();
             empty = range === null || series.barsInLogicalRange(range) === null;
+            if (!empty) {
+                // the candles are in view by time, but is their price inside the price axis? (a zoom left over from another market)
+                const last = have[have.length - 1].close;
+                const y = series.priceToCoordinate(last);
+                const h = hostRef.current?.clientHeight ?? 0;
+                if (y !== null && h > 0 && (y < 0 || y > h)) {
+                    series.priceScale().applyOptions({ autoScale: true });
+                }
+            }
         } catch {
             return;
         }
@@ -665,6 +674,12 @@ const ChartView = forwardRef<ChartViewHandle, Props>(function ChartView(
                 clearDrawing();
                 candlesRef.current = candles.slice();
                 setResetKey(k => k + 1);
+                // a new market has other prices: forget any hand-dragged price zoom of the old one, or the candles sit off screen
+                try {
+                    seriesRef.current?.priceScale().applyOptions({ autoScale: true });
+                } catch {
+                    /* the chart is being rebuilt */
+                }
                 seriesRef.current?.setData(candles.map(toBar));
                 refreshDerived();
                 // open on the latest candles, big enough to read (zoom out or in from there)
