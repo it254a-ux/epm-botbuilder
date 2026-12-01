@@ -8,11 +8,14 @@ import pino from 'pino';
 const SECRET = process.env.RELAY_SECRET || '';
 const GROUP_NAME = (process.env.GROUP_NAME || '').trim().toLowerCase();
 const PORT = Number(process.env.PORT || 3000);
+// Link with a code instead of a QR: set PAIR_PHONE to the spare number with the country code, digits only (e.g. 2547XXXXXXXX)
+const PAIR_PHONE = (process.env.PAIR_PHONE || '').replace(/\D/g, '');
 if (!SECRET || !GROUP_NAME) { console.error('Set RELAY_SECRET and GROUP_NAME first.'); process.exit(1); }
 
 let sock = null;
 let ready = false;
 let groupId = null;
+let pairAsked = false;
 
 async function findGroup() {
   const all = await sock.groupFetchAllParticipating();
@@ -38,10 +41,23 @@ async function connect() {
   sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: ['EPM Signals', 'Chrome', '1.0'] });
   sock.ev.on('creds.update', saveCreds);
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
-    if (qr) { console.log('Scan this with WhatsApp > Linked devices > Link a device:'); qrcode.generate(qr, { small: true }); }
+    if (qr && PAIR_PHONE && !sock.authState.creds.registered) {
+      if (!pairAsked) {
+        pairAsked = true;
+        try {
+          const raw = await sock.requestPairingCode(PAIR_PHONE);
+          const code = String(raw).replace(/(.{4})(?=.)/, '$1-');
+          console.log('');
+          console.log('PAIRING CODE:  ' + code);
+          console.log('On the phone: WhatsApp > Linked devices > Link a device > "Link with phone number instead" > type the code.');
+          console.log('');
+        } catch (e) { console.log('Could not get a pairing code:', e.message); pairAsked = false; }
+      }
+    } else if (qr) { console.log('Scan this with WhatsApp > Linked devices > Link a device:'); qrcode.generate(qr, { small: true }); }
     if (connection === 'open') { ready = true; console.log('WhatsApp connected'); await findGroup().catch(e => console.error(e.message)); }
     if (connection === 'close') {
       ready = false;
+      pairAsked = false;
       const code = lastDisconnect?.error?.output?.statusCode;
       console.log('Connection closed. Code:', code, '-', lastDisconnect?.error?.message || 'no message');
       if (code === DisconnectReason.loggedOut) { console.log('Logged out. Delete the "auth" folder and start again.'); process.exit(1); }
