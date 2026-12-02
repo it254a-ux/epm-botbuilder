@@ -168,7 +168,8 @@ export function drawSmc(
             text = named.has(key) ? null : short(text);
             if (text) named.add(key);
         }
-        const labelT = text ? clamp(nearest(labelAt), t0, to) : t0;
+        // a name placed after the last candle stays exactly there (the open space on the right), others snap to a candle
+        const labelT = text ? clamp(labelAt > lastT ? labelAt : nearest(labelAt), t0, to) : t0;
         const times = Array.from(new Set([t0, labelT, to])).sort((a, b) => a - b);
         const s = chart.addLineSeries({
             color: opts.hidden ? 'rgba(0,0,0,0)' : color,
@@ -276,8 +277,9 @@ export function drawSmc(
                 endT,
                 zEdge,
                 o.zone.label,
-                zText,
-                anchor - len * 14,
+                // the most important name: bright white, written in the open space to the right of the last candle (not over the candles)
+                o.endTime == null ? '#ffffff' : zText,
+                o.endTime == null ? lastT + len * 21 : anchor - len * 14,
                 { hidden: true }
             );
 
