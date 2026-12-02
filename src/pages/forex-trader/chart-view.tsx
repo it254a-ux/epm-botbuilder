@@ -656,8 +656,13 @@ const ChartView = forwardRef<ChartViewHandle, Props>(function ChartView(
         const fresh = candles.filter(c => !have.length || c.time < have[0].time);
         if (!fresh.length) return;
         candlesRef.current = fresh.concat(have);
-        // the chart keeps the same candles in view when earlier ones are added on the left, so the view is left alone
+        // The chart keeps the same candle NUMBERS in view, not the same candles: earlier candles added on the left push everything
+        // right, so the view would jump back in time (zooming out looked like the chart shrinking itself). Move the view by the
+        // number of candles added so the person keeps looking at the same candles.
+        const ts = chartRef.current?.timeScale();
+        const before = ts?.getVisibleLogicalRange() ?? null;
         seriesRef.current?.setData(candlesRef.current.map(toBar));
+        if (ts && before) ts.setVisibleLogicalRange({ from: before.from + fresh.length, to: before.to + fresh.length });
         refreshDerived();
         if (smcRef.current) {
             window.clearTimeout(smcTimer.current);
