@@ -102,7 +102,7 @@ export function drawSmc(
     // ---- the names: written on their lines by the chart itself (so they stay fixed when the chart is dragged or zoomed).
     // Names of two or more words are shortened (the ABR button lists them) and no name is written twice for the same level.
     const SHORT: [RegExp, (m: RegExpMatchArray) => string][] = [
-        [/^(SELL|BUY) ENTRY AREA · (SUPPLY|DEMAND) ZONE · (MITIGATED|UNMITIGATED)$/, m => `${m[1] === 'SELL' ? 'SEA' : 'BEA'} · ${m[2] === 'SUPPLY' ? 'SZ' : 'DZ'} · ${m[3] === 'MITIGATED' ? 'MTG' : 'UMT'}`],
+        [/^(SELL|BUY) ENTRY AREA · (SUPPLY|DEMAND) ZONE · (MITIGATED|UNMITIGATED)$/, m => m[0]], // the entry area is the key point of the picture: always written in full
         [/^MAJOR INDUCEMENT/, () => 'MIT'],
         [/^MINOR INDUCEMENT/, () => 'MI'],
         [/^(SELL|BUY) SIDE LIQUIDITY/, m => `${m[1] === 'SELL' ? 'SSL' : 'BSL'} 🎯`],
@@ -144,7 +144,7 @@ export function drawSmc(
     /** 1 = never hidden (entry, exit) ... 6 = first to go (small swing tags). */
     const prioOf = (text: string) => {
         if (/^(ES|EB|TARGET|SL)/.test(text)) return 1;
-        if (/^(BOS|SEA|BEA|MSS)/.test(text)) return 2;
+        if (/^(BOS|SEA|BEA|MSS|SELL ENTRY|BUY ENTRY)/.test(text)) return 2;
         if (/^(MIT|MI$|SSL|BSL|LS$|LSL|LSH|LHL|LLH)/.test(text)) return 3;
         if (/^IL-/.test(text)) return 4;
         if (/^(HH|HL|LH|LL|BC|RL)$/.test(text)) return 6;
