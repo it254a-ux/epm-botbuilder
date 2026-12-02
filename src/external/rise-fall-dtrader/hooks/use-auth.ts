@@ -292,9 +292,13 @@ export function useAuth(): UseAuthReturn {
   // - it never touches authState, wsUrl, or any other field, so nothing
   // else in the login/reconnect/switch flow above is affected.
   const updateBalance = useCallback((accountId: string, balance: string) => {
-    setAccounts(prev =>
-      prev.map(acc => (acc.account_id === accountId ? { ...acc, balance } : acc))
-    );
+    setAccounts(prev => {
+      // The balance stream runs on the ACTIVE account's own connection, so if its loginid is written differently from our
+      // account_id (it can be, on real accounts), the update still belongs to the active account.
+      const known = prev.some(acc => acc.account_id === accountId);
+      const target = known ? accountId : activeAccountIdRef.current ?? prev[0]?.account_id;
+      return prev.map(acc => (acc.account_id === target ? { ...acc, balance } : acc));
+    });
   }, []);
 
   const activeAccount =
