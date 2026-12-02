@@ -33,6 +33,26 @@ export function DerivWSProvider({ children }: { children: React.ReactNode }) {
   // refresh - no other component needs to change.
   useBalance(ws, isConnected, auth.authState === 'authenticated', auth.updateBalance);
 
+  // Safety net: the live stream can go quiet (it did on the Auto bot with a real account), so also ask for the balance
+  // directly every few seconds while the tab is open. A failed or late answer is simply ignored.
+  const updateBalanceRef = useRef(auth.updateBalance);
+  updateBalanceRef.current = auth.updateBalance;
+  const authenticated = auth.authState === 'authenticated';
+  useEffect(() => {
+    if (!ws || !isConnected || !authenticated) return;
+    const ask = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      ws.send<{ balance?: { balance: number; loginid: string } }>({ balance: 1 })
+        .then(res => {
+          const b = res?.balance;
+          if (b && Number.isFinite(Number(b.balance))) updateBalanceRef.current(b.loginid, String(b.balance));
+        })
+        .catch(() => {});
+    };
+    const id = window.setInterval(ask, 4000);
+    return () => window.clearInterval(id);
+  }, [ws, isConnected, authenticated]);
+
   // ── CRASH FIX: visibility-based reconnect ──────────────────────────────
   // When the browser tab is backgrounded (user switches apps on mobile), the
   // browser aggressively throttles JS timers and WebSocket pings. The Deriv
