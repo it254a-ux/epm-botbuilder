@@ -212,7 +212,7 @@ describe('chart picture', () => {
         const [png, caption] = sendTelegramPhoto.mock.calls[0];
         expect(png).toBe(PNG);
         expect(caption).toContain('BUY SIGNAL');
-        expect(caption).toContain('https://www.executiveprimemarkets.site/signals.html');
+        expect(caption).toContain('https://executiveprimemarkets.site/signals.html');
         expect(caption.length).toBeLessThan(1024);
         const rows = await global.__sql`SELECT telegram_sent, telegram_message_id FROM signals`;
         expect(rows[0].telegram_sent).toBe(true);

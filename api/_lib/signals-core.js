@@ -41,7 +41,8 @@ function formatTelegram(sig, { siteUrl, newsNote } = {}) {
 
 /** Address of the public Signals page, used as the link under every Telegram message. */
 function signalsPageUrl(env = process.env) {
-    const base = String(env.SITE_URL || 'https://executiveprimemarkets.site').replace(/\/+$/, '');
+    // The "www." address of our site does not exist (DNS error), so a SITE_URL set with it is corrected here.
+    const base = String(env.SITE_URL || 'https://executiveprimemarkets.site').replace(/\/+$/, '').replace('//www.executiveprimemarkets.site', '//executiveprimemarkets.site');
     return `${base}/signals.html`;
 }
 
