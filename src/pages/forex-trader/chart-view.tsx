@@ -624,10 +624,13 @@ const ChartView = forwardRef<ChartViewHandle, Props>(function ChartView(
             /* keep the usual width */
         }
         const plot = Math.max(host - axis, 100);
-        // empty candle slots wanted right of the newest candle, minus the ones the drawing already adds (it can go below zero)
-        const gap = Math.round((plot * OPEN_RIGHT_SHARE) / OPEN_BAR_SPACING);
-        ts.applyOptions({ barSpacing: OPEN_BAR_SPACING, rightOffset: gap - rightExtra.current });
-        ts.scrollToRealTime();
+        const last = candlesRef.current.length - 1;
+        if (last < 1) return;
+        // Set the visible range itself: the newest candle goes about 87% of the way across, candles about 10 pixels apart.
+        // (Setting a "right offset" instead depended on how the chart counts the invisible spacer candles the drawing adds.)
+        const bars = plot / OPEN_BAR_SPACING;
+        const to = last + bars * OPEN_RIGHT_SHARE;
+        ts.setVisibleLogicalRange({ from: to - bars, to });
     };
 
     // Safety net: if the candles are known but the chart shows none of them (the chart sometimes came up empty and needed a page refresh),
