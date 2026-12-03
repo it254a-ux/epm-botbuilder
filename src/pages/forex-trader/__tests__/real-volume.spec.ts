@@ -21,3 +21,22 @@ describe('real volume (crypto)', () => {
         expect(typeof analyseVolumeProfile).toBe('function');
     });
 });
+
+import { hasTickVolume, loadTickVolume } from '../real-volume';
+
+describe('tick volume (gold, forex, indices)', () => {
+    it('only for forex / gold / indices, not synthetics or crypto', () => {
+        expect(hasTickVolume('frxXAUUSD')).toBe(true);
+        expect(hasTickVolume('OTC_SPC')).toBe(true);
+        expect(hasTickVolume('R_100')).toBe(false);
+        expect(hasTickVolume('cryBTCUSD')).toBe(false);
+    });
+    it('counts price updates per candle and drops the incomplete oldest candle', async () => {
+        const times = [95, 100, 101, 102, 160, 161, 200, 210, 230];
+        const ws = { send: async () => ({ history: { times } }) };
+        const m = await loadTickVolume(ws, 'frxXAUUSD', 60, 1);
+        expect(m.has(60)).toBe(false); // oldest (95 -> candle 60): incomplete
+        expect(m.get(120)?.volume).toBe(3);
+        expect(m.get(180)?.volume).toBe(3);
+    });
+});

@@ -1,4 +1,4 @@
-import { binanceInterval, binanceSymbol, loadVolumeHistory, loadVolumeLatest, withVolume, type RealVolume } from './real-volume';
+import { binanceInterval, binanceSymbol, hasTickVolume, loadTickVolume, loadVolumeHistory, loadVolumeLatest, withVolume, type RealVolume } from './real-volume';
 import { createPortal } from 'react-dom';
 import { useSharedPick } from './shared-picks';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
@@ -790,8 +790,28 @@ const ForexTrader = ({
         volRef.current = new Map();
         const sym = binanceSymbol(symbol ?? '');
         const effTf = mode === 'mtf' ? M5_SEC : tf;
-        if (!sym || !binanceInterval(effTf)) return;
         let off = false;
+        // gold / forex / indices: no money volume exists, so the number of price updates in each candle stands in for it
+        if (!sym && symbol && ws && isConnected && hasTickVolume(symbol)) {
+            const load = (pages: number, redraw: boolean) =>
+                loadTickVolume(ws as never, symbol, effTf, pages)
+                    .then(m => {
+                        if (off || !m.size) return;
+                        m.forEach((v, t) => volRef.current.set(t, v));
+                        if (redraw) {
+                            drawKey.current = '';
+                            liveTick.current();
+                        }
+                    })
+                    .catch(() => undefined);
+            void load(6, true);
+            const tid = window.setInterval(() => void load(1, false), 30000);
+            return () => {
+                off = true;
+                window.clearInterval(tid);
+            };
+        }
+        if (!sym || !binanceInterval(effTf)) return;
         const refresh = (fresh: Map<number, RealVolume>, redraw: boolean) => {
             if (off || !fresh.size) return;
             fresh.forEach((v, t) => volRef.current.set(t, v));
@@ -812,7 +832,7 @@ const ForexTrader = ({
             off = true;
             window.clearInterval(id);
         };
-    }, [symbol, tf, mode]);
+    }, [symbol, tf, mode, ws, isConnected]);
 
     const compute = () => {
         const c = ctx.current;

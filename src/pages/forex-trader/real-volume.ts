@@ -7,10 +7,10 @@
 import type { Candle } from './engine';
 
 export interface RealVolume {
-    /** Total traded (base currency). */
+    /** Total traded (base currency), or the number of price updates for tick volume. */
     volume: number;
-    /** Part of it bought by market buyers (the rest was sold by market sellers). */
-    buyVolume: number;
+    /** Part of it bought by market buyers (the rest was sold by market sellers). Only crypto has it. */
+    buyVolume?: number;
 }
 
 const HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com'];
@@ -83,7 +83,7 @@ export function withVolume(candles: Candle[], vols: Map<number, RealVolume> | nu
     if (!vols || !vols.size) return candles;
     return candles.map(c => {
         const v = vols.get(c.time);
-        return v ? { ...c, volume: v.volume, buyVolume: v.buyVolume } : c;
+        return v ? { ...c, volume: v.volume, ...(v.buyVolume !== undefined ? { buyVolume: v.buyVolume } : {}) } : c;
     });
 }
 
@@ -92,4 +92,40 @@ export function hasVolume(c: Candle[], from: number, to: number): boolean {
     let have = 0;
     for (let k = from; k <= to; k++) if ((c[k]?.volume ?? 0) > 0) have++;
     return to >= from && have >= 0.8 * (to - from + 1);
+}
+
+// ---- TICK VOLUME (gold, forex, indices): no money volume exists for them, so the number of price updates in each candle stands in.
+
+/** Only forex / gold (frx...) and indices (OTC_...): synthetic indices tick at a fixed pace, so counting their ticks says nothing. */
+export const hasTickVolume = (derivSymbol: string): boolean => /^(frx|OTC_)/.test(derivSymbol);
+
+interface TickSender {
+    send: (payload: Record<string, unknown>) => Promise<unknown>;
+}
+
+/**
+ * Counts Deriv price updates per candle over the last `pages` x 5000 updates (about 16 hours for gold with 6 pages).
+ * The oldest candle in the window is incomplete, so it is dropped. Needs no volume feed: it uses the same Deriv connection.
+ */
+export async function loadTickVolume(ws: TickSender, symbol: string, tfSec: number, pages: number): Promise<Map<number, RealVolume>> {
+    const counts = new Map<number, number>();
+    let end: number | 'latest' = 'latest';
+    let oldestBin = Infinity;
+    for (let p = 0; p < pages; p++) {
+        const res = (await ws.send({ ticks_history: symbol, style: 'ticks', count: 5000, end })) as { history?: { times?: number[] } };
+        const times = res?.history?.times ?? [];
+        if (!times.length) break;
+        for (const t of times) {
+            const bin = Math.floor(t / tfSec) * tfSec;
+            counts.set(bin, (counts.get(bin) ?? 0) + 1);
+        }
+        oldestBin = Math.min(oldestBin, Math.floor(times[0] / tfSec) * tfSec);
+        if (times.length < 5000) break;
+        end = times[0] - 1;
+    }
+    const out = new Map<number, RealVolume>();
+    counts.forEach((n, bin) => {
+        if (bin !== oldestBin) out.set(bin, { volume: n });
+    });
+    return out;
 }

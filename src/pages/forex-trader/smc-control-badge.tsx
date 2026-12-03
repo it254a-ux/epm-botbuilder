@@ -25,7 +25,7 @@ export function pushShare(candles: Bar[], who: Control['who']): number | null {
     if (who === 'MIXED' || candles.length < 10) return null;
     // crypto: the REAL split between market buyers and market sellers over the last 30 closed candles
     const recent = candles.slice(-30);
-    const withVol = recent.filter(k => (k.volume ?? 0) > 0);
+    const withVol = recent.filter(k => (k.volume ?? 0) > 0 && k.buyVolume !== undefined);
     if (withVol.length >= 24) {
         const total = withVol.reduce((a, k) => a + (k.volume ?? 0), 0);
         const bought = withVol.reduce((a, k) => a + (k.buyVolume ?? 0), 0);
