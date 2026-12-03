@@ -325,8 +325,8 @@ module.exports = async function handler(req, res) {
                                 const ctl = require('../smc-control').readControl(h1, eng.atr(h1, 14));
                                 htf = smcTouch.htfNote(ctl, r.side);
                             } catch (e) { out.htf = `unavailable: ${e.message}`; }
-                            const text = smcTouch.formatSmcEntry(r, info.underlying_symbol_name, smcCfg, { siteUrl: core.signalsPageUrl(), newsNote: sn.upcoming ? news.newsNote(sn.upcoming, snow) : null, htf });
-                            const btns = smcTouch.isPriority(info.underlying_symbol_name) ? smcTouch.priorityButtons(core.signalsPageUrl()) : [];
+                            const text = smcTouch.formatSmcEntry(r, info.underlying_symbol_name, smcCfg, { siteUrl: core.signalsPageUrl(), symbol, newsNote: sn.upcoming ? news.newsNote(sn.upcoming, snow) : null, htf });
+                            const btns = smcTouch.isPriority(info.underlying_symbol_name) ? smcTouch.priorityButtons(smcTouch.tradeLink(core.signalsPageUrl(), symbol, r.side)) : [];
                             const alertKey = `${symbol}|smc-${r.side.toLowerCase()}|${r.key}`;
                             if (!write) {
                                 out.wouldSend = text;

@@ -88,7 +88,7 @@ function formatTpHit(t, hitTime, { stakes, siteUrl, priority } = {}) {
     ];
     for (const s of stakes || [10]) lines.push(`   ${money(s)} stake → <b>+${money(Math.round(s * t.tpMultiple * 100) / 100)}</b>`);
     lines.push('', `🕒 Entry: ${gmtStamp(t.entryTime)}`, `🕒 Take profit hit: ${gmtStamp(hitTime)}`);
-    if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(siteUrl)}">Open the signals page</a>`);
+    if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(require('./smc-touch').tradeLink(siteUrl, t.symbol, t.side))}">Open ${escapeHtml(t.symbolName)} on the website to trade</a>`);
     lines.push('', '⚠️ Signals only, not financial advice.');
     return lines.join('\n');
 }
@@ -102,7 +102,7 @@ async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySecon
     await ensureTable(sql);
     const touch = require('./smc-touch');
     const isPri = t => touch.isPriority(t.symbolName);
-    const btns = t => (isPri(t) ? { buttons: touch.priorityButtons(siteUrl) } : undefined);
+    const btns = t => (isPri(t) ? { buttons: touch.priorityButtons(touch.tradeLink(siteUrl, t.symbol, t.side)) } : undefined);
     const report = { checked: 0, sent: 0, closedQuietly: 0 };
     // a take profit that was reached but whose message Telegram refused: send it again
     const toResend = await sql`SELECT * FROM smc_trades WHERE status = 'hit_tp' AND result_sent = false LIMIT 20`;

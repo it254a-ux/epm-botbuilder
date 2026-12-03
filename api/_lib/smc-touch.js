@@ -114,6 +114,18 @@ function priorityButtons(siteUrl) {
     return siteUrl ? [{ text: '📊 Open signals page', url: siteUrl }] : [];
 }
 
+/**
+ * The address that lands on the Forex page of the website with this market, side and the Smart Money strategy already
+ * picked (the page reads these from the address). Falls back to the plain site address when the market is unknown.
+ */
+function tradeLink(siteUrl, symbol, side) {
+    if (!siteUrl || !symbol) return siteUrl;
+    try {
+        const u = new URL(siteUrl);
+        return `${u.origin}/?symbol=${encodeURIComponent(symbol)}&side=${side === 'SELL' ? 'SELL' : 'BUY'}&strategy=34&mode=mtf#forex_live`;
+    } catch (e) { return siteUrl; }
+}
+
 /** Short, clean message for a priority market: the card with the numbers, the picture does the rest. */
 function formatPriorityEntry(r, symbolName, cfg) {
     const px = engine.px;
@@ -135,7 +147,7 @@ function formatPriorityEntry(r, symbolName, cfg) {
 }
 
 /** The Telegram text. No stop-loss line: the trade is a Deriv multiplier whose stake is the stop. Uses Telegram HTML. */
-function formatSmcEntry(r, symbolName, cfg, { siteUrl, newsNote, htf } = {}) {
+function formatSmcEntry(r, symbolName, cfg, { siteUrl, symbol, newsNote, htf } = {}) {
     if (isPriority(symbolName)) return formatPriorityEntry(r, symbolName, cfg);
     const px = engine.px;
     const sell = r.side !== 'BUY';
@@ -157,7 +169,7 @@ function formatSmcEntry(r, symbolName, cfg, { siteUrl, newsNote, htf } = {}) {
     lines.push(`🌍 Session: ${engine.sessionAt(r.touchTime)}`);
     lines.push(`🕒 Entry hit: ${gmtStamp(r.touchTime)}`);
     if (newsNote) lines.push('', newsNote);
-    if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(siteUrl)}">Open the signals page</a>`);
+    if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(tradeLink(siteUrl, symbol, r.side))}">Open ${escapeHtml(symbolName)} on the website to trade</a>`);
     lines.push('', '⚠️ Signals only, not financial advice.');
     return lines.join('\n');
 }
@@ -171,4 +183,5 @@ function htfNote(control, side) {
     return { agrees, text: `${buyers ? 'Buyers' : 'Sellers'} in control — ${agrees ? 'with this trade ✓' : 'against this trade ✗'}` };
 }
 
-module.exports = { isPriority, priorityButtons, stakeTpPrice, tfName, sessionKey, htfNote, readSmcConfig, formingFromMinutes, findSmcEntry, findSmcSell, formatSmcEntry, formatSmcSell };
+module.exports = {
+    tradeLink, isPriority, priorityButtons, stakeTpPrice, tfName, sessionKey, htfNote, readSmcConfig, formingFromMinutes, findSmcEntry, findSmcSell, formatSmcEntry, formatSmcSell };

@@ -41,7 +41,7 @@ function formatTelegram(sig, { siteUrl, newsNote } = {}) {
 
 /** Address of the public Signals page, used as the link under every Telegram message. */
 function signalsPageUrl(env = process.env) {
-    const base = String(env.SITE_URL || 'https://www.executiveprimemarkets.site').replace(/\/+$/, '');
+    const base = String(env.SITE_URL || 'https://executiveprimemarkets.site').replace(/\/+$/, '');
     return `${base}/signals.html`;
 }
 

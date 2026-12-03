@@ -25,7 +25,45 @@ const load = (): Partial<TPicks> => {
     }
 };
 
-let picks: Partial<TPicks> = load();
+/**
+ * A signal link opens the site like  /?symbol=frxXAUUSD&side=SELL&strategy=34&mode=mtf#forex_live  and the market,
+ * side and strategy are picked for the person. Only valid values are taken.
+ */
+export function picksFromUrl(search: string): Partial<TPicks> {
+    const q = new URLSearchParams(search);
+    const out: Partial<TPicks> = {};
+    const symbol = q.get('symbol');
+    if (symbol && /^[A-Za-z0-9_]{2,30}$/.test(symbol)) out.symbol = symbol;
+    const side = q.get('side');
+    if (side === 'BUY' || side === 'SELL') out.direction = side;
+    const strategy = Number(q.get('strategy'));
+    if (Number.isInteger(strategy) && strategy > 0) out.strategyId = strategy;
+    const mode = q.get('mode');
+    if (mode === 'h1' || mode === 'mtf') out.mode = mode;
+    const tf = Number(q.get('tf'));
+    if (Number.isInteger(tf) && tf >= 60) out.tf = tf;
+    return out;
+}
+
+/** Applies the picks in the address (if any), remembers them, and takes them out of the address bar. */
+function loadWithUrl(): Partial<TPicks> {
+    const base = load();
+    try {
+        const fromUrl = picksFromUrl(window.location.search);
+        if (!Object.keys(fromUrl).length) return base;
+        const merged = { ...base, ...fromUrl };
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        const q = new URLSearchParams(window.location.search);
+        ['symbol', 'side', 'strategy', 'mode', 'tf'].forEach(k => q.delete(k));
+        const rest = q.toString();
+        window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
+        return merged;
+    } catch {
+        return base;
+    }
+}
+
+let picks: Partial<TPicks> = loadWithUrl();
 const listeners = new Set<() => void>();
 
 /** Like useState, but when `shared` is true the value is the same on every page that shares it. */

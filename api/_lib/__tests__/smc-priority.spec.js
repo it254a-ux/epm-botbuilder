@@ -32,3 +32,13 @@ describe('priority markets', () => {
         expect(touch.priorityButtons('')).toEqual([]);
     });
 });
+
+describe('tradeLink', () => {
+    const touch = require('../smc-touch');
+    it('lands on the Forex page with the market, side and strategy picked', () => {
+        expect(touch.tradeLink('https://executiveprimemarkets.site/signals.html', 'frxXAUUSD', 'SELL')).toBe(
+            'https://executiveprimemarkets.site/?symbol=frxXAUUSD&side=SELL&strategy=34&mode=mtf#forex_live'
+        );
+        expect(touch.tradeLink('https://x.y/signals.html', null, 'BUY')).toBe('https://x.y/signals.html');
+    });
+});
