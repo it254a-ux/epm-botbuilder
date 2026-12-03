@@ -17,6 +17,7 @@
  *     A stop and the target in the same candle counts as a loss.
  * Closed candles only. Anything missing, old or unclear: no signal.
  */
+import { hasVolume } from './real-volume';
 import { readControl, type Control } from './smc-control';
 import { atr, px, sessionAt, MIN_RR, type Analysis, type Candle, type MarketKind, type Side, type Stage, type SweepStrategyId, type TradePlan, type SetupState } from './engine';
 
@@ -132,7 +133,14 @@ interface Core {
     ilBroken: (number | null)[];
 }
 
-export const mirror = (c: Candle): Candle => ({ time: c.time, open: -c.open, high: -c.low, low: -c.high, close: -c.close });
+export const mirror = (c: Candle): Candle => ({
+    time: c.time,
+    open: -c.open,
+    high: -c.low,
+    low: -c.high,
+    close: -c.close,
+    ...(c.volume !== undefined ? { volume: c.volume, buyVolume: c.volume - (c.buyVolume ?? 0) } : {}),
+});
 
 export function pivotHighs(c: Candle[], side: number): number[] {
     const out: number[] = [];
@@ -408,10 +416,12 @@ function scanOne(c: Candle[], a: number, best: BosEvent, lows: number[], highs: 
         const BINS = 24;
         const step = (zoneTop - targetPrice) / BINS;
         const hits = new Array<number>(BINS).fill(0);
+        const real = hasVolume(c, hIdx, targetIdx); // crypto: weigh by the REAL traded volume; otherwise by time spent
         for (let k = hIdx; k <= targetIdx; k++) {
             const b0 = Math.max(0, Math.floor((c[k].low - targetPrice) / step));
             const b1 = Math.min(BINS - 1, Math.floor((c[k].high - targetPrice) / step));
-            for (let b = b0; b <= b1; b++) hits[b] += 1;
+            const w = real ? (c[k].volume ?? 0) / (b1 - b0 + 1) : 1;
+            for (let b = b0; b <= b1; b++) hits[b] += w;
         }
         let best = 0;
         for (let b = 1; b < BINS; b++) if (hits[b] >= hits[best]) best = b; // a tie goes to the higher level (nearer the zone)

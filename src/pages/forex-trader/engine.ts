@@ -18,6 +18,10 @@ export interface Candle {
     high: number;
     low: number;
     close: number;
+    /** Real traded volume, only for crypto (read from Binance). Deriv's own candles carry none. */
+    volume?: number;
+    /** The part of that volume bought by market buyers. */
+    buyVolume?: number;
 }
 
 export type SweepStrategyId = 1 | 2 | 3 | 4 | 5;

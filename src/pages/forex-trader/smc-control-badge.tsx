@@ -16,11 +16,24 @@ interface Bar {
     high: number;
     low: number;
     close: number;
+    volume?: number;
+    buyVolume?: number;
 }
 
-/** Share (0 to 100) of the last 30 candles' movement made by the side in control. Deriv gives no volume, so movement is the closest measure. */
+/** Share (0 to 100) of the last 30 candles' movement made by the side in control. Crypto uses the real buy / sell volume; other markets have no volume, so candle movement is the closest measure. */
 export function pushShare(candles: Bar[], who: Control['who']): number | null {
     if (who === 'MIXED' || candles.length < 10) return null;
+    // crypto: the REAL split between market buyers and market sellers over the last 30 closed candles
+    const recent = candles.slice(-30);
+    const withVol = recent.filter(k => (k.volume ?? 0) > 0);
+    if (withVol.length >= 24) {
+        const total = withVol.reduce((a, k) => a + (k.volume ?? 0), 0);
+        const bought = withVol.reduce((a, k) => a + (k.buyVolume ?? 0), 0);
+        if (total > 0) {
+            const buyPct = (bought / total) * 100;
+            return Math.round(who === 'BUYERS' ? buyPct : 100 - buyPct);
+        }
+    }
     let up = 0;
     let down = 0;
     for (const k of candles.slice(-30)) {

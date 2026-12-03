@@ -1,4 +1,5 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type MutableRefObject } from 'react';
+import { withVolume, type RealVolume } from './real-volume';
 import {
     createChart,
     type CandlestickData,
@@ -77,6 +78,8 @@ interface Props {
     /** Chart style + indicators kept by the parent page (so its own toolbar can drive them). Without it the chart keeps its own. */
     studyState?: StudyState;
     onStudyState?: (next: StudyState) => void;
+    /** Real volume by candle time (crypto only), for the "pushing hard" reading. */
+    volRef?: MutableRefObject<Map<number, RealVolume>>;
 }
 
 const COLORS = {
@@ -172,7 +175,7 @@ interface Derived {
 }
 
 const ChartView = forwardRef<ChartViewHandle, Props>(function ChartView(
-    { pipSize, studies: showStudies = true, loadOlder, studyState, onStudyState, drawToggleHost },
+    { pipSize, studies: showStudies = true, loadOlder, studyState, onStudyState, drawToggleHost, volRef },
     ref
 ) {
     const hostRef = useRef<HTMLDivElement>(null);
@@ -1143,7 +1146,7 @@ const ChartView = forwardRef<ChartViewHandle, Props>(function ChartView(
         <>
             <div ref={hostRef} className='forex-trader__chart-host' />
             <SmcAbbrButton />
-            {control && <SmcControlBadge control={control} getCandles={() => candlesRef.current} />}
+            {control && <SmcControlBadge control={control} getCandles={() => withVolume(candlesRef.current, volRef?.current)} />}
             {apis && (
                 <ChartDrawings
                     chart={apis.chart}

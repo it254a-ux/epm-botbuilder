@@ -1,3 +1,4 @@
+import { binanceInterval, binanceSymbol, loadVolumeHistory, loadVolumeLatest, withVolume, type RealVolume } from './real-volume';
 import { createPortal } from 'react-dom';
 import { useSharedPick } from './shared-picks';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
@@ -783,12 +784,45 @@ const ForexTrader = ({
     });
     const liveTick = useRef<() => void>(() => {});
 
+    // real traded volume for crypto (Binance), joined to the candles by time; empty for every other market
+    const volRef = useRef<Map<number, RealVolume>>(new Map());
+    useEffect(() => {
+        volRef.current = new Map();
+        const sym = binanceSymbol(symbol ?? '');
+        const effTf = mode === 'mtf' ? M5_SEC : tf;
+        if (!sym || !binanceInterval(effTf)) return;
+        let off = false;
+        const refresh = (fresh: Map<number, RealVolume>, redraw: boolean) => {
+            if (off || !fresh.size) return;
+            fresh.forEach((v, t) => volRef.current.set(t, v));
+            if (redraw) {
+                drawKey.current = '';
+                liveTick.current();
+            }
+        };
+        loadVolumeHistory(sym, effTf, 3000)
+            .then(m => refresh(m, true))
+            .catch(() => undefined);
+        const id = window.setInterval(() => {
+            loadVolumeLatest(sym, effTf)
+                .then(m => refresh(m, false))
+                .catch(() => undefined);
+        }, 20000);
+        return () => {
+            off = true;
+            window.clearInterval(id);
+        };
+    }, [symbol, tf, mode]);
+
     const compute = () => {
         const c = ctx.current;
         if (!c.strategy?.ready) return null;
         const now = Math.floor(Date.now() / 1000);
         const all = candlesRef.current;
-        const closedCandles = all.filter(x => x.time + c.tf <= now);
+        const closedCandles = withVolume(
+            all.filter(x => x.time + c.tf <= now),
+            volRef.current
+        );
         const forming = all.find(x => x.time + c.tf > now) ?? null;
         const analysis =
             c.strategy.id === SMC_ID
@@ -1422,6 +1456,7 @@ const ForexTrader = ({
             >
                 <ChartView
                     ref={chartRef}
+                    volRef={volRef}
                     pipSize={pipSize}
                     loadOlder={loadOlder}
                     studies={!inBar}

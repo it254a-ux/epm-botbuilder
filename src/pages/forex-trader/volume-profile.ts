@@ -12,6 +12,7 @@
  * target = the leg's own extreme (swing high) extended by 27.2% of the leg. Reward must be at least 1 : MIN_RR to count as ready.
  * Everything is worked out as a BUY; a SELL is the same on mirrored prices.
  */
+import { hasVolume } from './real-volume';
 import { atr, px, sessionAt, MIN_RR, type Analysis, type Candle, type MarketKind, type Side, type SetupState, type Stage, type SweepStrategyId, type TradePlan } from './engine';
 import { mirror, pivotHighs, pivotLows, trendOf, SMC_PIVOT_SIDE, type SmcOverlay } from './smc';
 
@@ -76,10 +77,12 @@ export function scanLeg(c: Candle[], a: number): Leg | null {
     // the POC: the price level most candles of the leg traded through
     const step = (high - low) / BINS;
     const hits = new Array<number>(BINS).fill(0);
+    const real = hasVolume(c, lowIdx, highIdx); // crypto: weigh by the REAL traded volume; otherwise by time spent
     for (let k = lowIdx; k <= highIdx; k++) {
         const b0 = Math.max(0, Math.floor((c[k].low - low) / step));
         const b1 = Math.min(BINS - 1, Math.floor((c[k].high - low) / step));
-        for (let b = b0; b <= b1; b++) hits[b] += 1;
+        const w = real ? (c[k].volume ?? 0) / (b1 - b0 + 1) : 1;
+        for (let b = b0; b <= b1; b++) hits[b] += w;
     }
     let best = 0;
     for (let b = 1; b < BINS; b++) if (hits[b] >= hits[best]) best = b;
