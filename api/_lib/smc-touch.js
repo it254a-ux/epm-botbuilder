@@ -103,8 +103,40 @@ function stakeTpPrice(entry, cfg, side = 'SELL') {
     return side === 'BUY' ? entry * (1 + move) : entry * (1 - move);
 }
 
+/** Markets whose signals have respected the strategy (take profit, no stop-outs): they get the short premium message. Override with SMC_PRIORITY="Name,Name". */
+const DEFAULT_PRIORITY = ['Wall Street 30', 'US Tech 100', 'US 500', 'USD/CHF', 'NZD/USD', 'USD/JPY'];
+function isPriority(symbolName, env = process.env) {
+    const list = env.SMC_PRIORITY ? String(env.SMC_PRIORITY).split(',').map(x => x.trim()).filter(Boolean) : DEFAULT_PRIORITY;
+    const n = String(symbolName || '').trim().toLowerCase();
+    return list.some(x => x.toLowerCase() === n);
+}
+function priorityButtons(siteUrl) {
+    return siteUrl ? [{ text: '📊 Open signals page', url: siteUrl }] : [];
+}
+
+/** Short, clean message for a priority market: the card with the numbers, the picture does the rest. */
+function formatPriorityEntry(r, symbolName, cfg) {
+    const px = engine.px;
+    const sell = r.side !== 'BUY';
+    const side = sell ? 'SELL' : 'BUY';
+    return [
+        `🏆 <b>PRIORITY SIGNAL</b>`,
+        `${sell ? '🔴' : '🟢'} <b>${side} · ${escapeHtml(symbolName)}</b>`,
+        '',
+        '<blockquote>' + [
+            `🎯 Entry   <code>${px(r.entry)}</code>`,
+            `✅ Take profit   <code>${px(stakeTpPrice(r.entry, cfg, side))}</code>  (+${Math.round(cfg.tpMultiple * 100)}%)`,
+            `⚙️ Multiplier ×${cfg.multiplier} · ${tfName(r.tf || TF)}`,
+        ].join('\n') + '</blockquote>',
+        '',
+        `🕒 ${gmtStamp(r.touchTime)}`,
+        '<i>Signals only, not financial advice.</i>',
+    ].join('\n');
+}
+
 /** The Telegram text. No stop-loss line: the trade is a Deriv multiplier whose stake is the stop. Uses Telegram HTML. */
 function formatSmcEntry(r, symbolName, cfg, { siteUrl, newsNote, htf } = {}) {
+    if (isPriority(symbolName)) return formatPriorityEntry(r, symbolName, cfg);
     const px = engine.px;
     const sell = r.side !== 'BUY';
     const side = sell ? 'SELL' : 'BUY';
@@ -139,4 +171,4 @@ function htfNote(control, side) {
     return { agrees, text: `${buyers ? 'Buyers' : 'Sellers'} in control — ${agrees ? 'with this trade ✓' : 'against this trade ✗'}` };
 }
 
-module.exports = { stakeTpPrice, tfName, sessionKey, htfNote, readSmcConfig, formingFromMinutes, findSmcEntry, findSmcSell, formatSmcEntry, formatSmcSell };
+module.exports = { isPriority, priorityButtons, stakeTpPrice, tfName, sessionKey, htfNote, readSmcConfig, formingFromMinutes, findSmcEntry, findSmcSell, formatSmcEntry, formatSmcSell };

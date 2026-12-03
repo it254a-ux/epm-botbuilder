@@ -197,9 +197,9 @@ module.exports = async function handler(req, res) {
                 const rc = smcResult.readResultConfig();
                 summary.smcResults = await smcResult.checkTrades(sql, {
                     getM1: (symbol, since) => deriv.getCandles(client, symbol, 60, Math.min(2, Math.max(0.1, (Math.floor(Date.now() / 1000) - since) / 86400 + 0.02))),
-                    send: (text, png) => send(async () => {
-                        if (png) { try { return await sendTelegramPhoto(png, text); } catch (err) { console.error('smc result picture refused:', err.message); } }
-                        return sendTelegram(text);
+                    send: (text, png, opts) => send(async () => {
+                        if (png) { try { return await sendTelegramPhoto(png, text, opts); } catch (err) { console.error('smc result picture refused:', err.message); } }
+                        return sendTelegram(text, opts);
                     }),
                     makePicture: async (t, m1, hitTime, plan) => {
                         try { const rs = require('@resvg/resvg-js'); if (typeof rs.ready === 'function') await rs.ready(); } catch (e) { /* real renderer needs no start-up */ }
@@ -326,6 +326,7 @@ module.exports = async function handler(req, res) {
                                 htf = smcTouch.htfNote(ctl, r.side);
                             } catch (e) { out.htf = `unavailable: ${e.message}`; }
                             const text = smcTouch.formatSmcEntry(r, info.underlying_symbol_name, smcCfg, { siteUrl: core.signalsPageUrl(), newsNote: sn.upcoming ? news.newsNote(sn.upcoming, snow) : null, htf });
+                            const btns = smcTouch.isPriority(info.underlying_symbol_name) ? smcTouch.priorityButtons(core.signalsPageUrl()) : [];
                             const alertKey = `${symbol}|smc-${r.side.toLowerCase()}|${r.key}`;
                             if (!write) {
                                 out.wouldSend = text;
@@ -338,12 +339,12 @@ module.exports = async function handler(req, res) {
                                             const forming = smcTouch.formingFromMinutes(s1, snow, tf);
                                             const closedNow = s15.filter(c => c.time + tf <= snow);
                                             const png = smcChart.renderSmcPng({ candles: forming ? [...closedNow, forming] : closedNow, result: r, symbolName: info.underlying_symbol_name, cfg: smcCfg, tf });
-                                            return await sendTelegramPhoto(png, text);
+                                            return await sendTelegramPhoto(png, text, { buttons: btns });
                                         } catch (picErr) {
                                             console.error('signal-watch-mtf: smc chart picture failed, sending text only:', picErr.message);
                                             out.picture = `failed: ${picErr.message}`;
                                         }
-                                        return sendTelegram(text);
+                                        return sendTelegram(text, { buttons: btns });
                                     });
                                     out.sent = true;
                                     summary.smc.alerts++;

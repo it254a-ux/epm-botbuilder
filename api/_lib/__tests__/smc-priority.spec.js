@@ -1,0 +1,34 @@
+const touch = require('../smc-touch');
+const res = require('../smc-result');
+
+describe('priority markets', () => {
+    it('knows the markets that respected the strategy, and the SMC_PRIORITY override', () => {
+        expect(touch.isPriority('Wall Street 30', {})).toBe(true);
+        expect(touch.isPriority('us tech 100', {})).toBe(true);
+        expect(touch.isPriority('Gold/USD', {})).toBe(false);
+        expect(touch.isPriority('Gold/USD', { SMC_PRIORITY: 'Gold/USD, ETH/USD' })).toBe(true);
+    });
+
+    it('priority alert is short: entry, take profit, multiplier, no long explanation', () => {
+        const r = { side: 'BUY', entry: 100, tf: 300, touchTime: 1764708480, zone: { top: 1, bottom: 1 } };
+        const text = touch.formatSmcEntry(r, 'US 500', { tpMultiple: 0.35, multiplier: 100 }, { siteUrl: 'https://x.y' });
+        expect(text).toContain('PRIORITY SIGNAL');
+        expect(text).toContain('BUY · US 500');
+        expect(text).not.toContain('Demand zone');
+        expect(text.split('\n').length).toBeLessThan(12);
+        const normal = touch.formatSmcEntry(r, 'Gold/USD', { tpMultiple: 0.35, multiplier: 100 }, { siteUrl: 'https://x.y' });
+        expect(normal).toContain('Price has just reached the entry');
+    });
+
+    it('priority take-profit message is short', () => {
+        const t = { side: 'SELL', symbolName: 'US 500', tpMultiple: 0.35, tf: 300, entry: 1, takeProfit: 1, multiplier: 100, entryTime: 1764708480 };
+        const text = res.formatTpHit(t, 1764708480, { stakes: [10], priority: true });
+        expect(text).toContain('TAKE PROFIT HIT');
+        expect(text).toContain('+$3.50');
+    });
+
+    it('buttons point to the signals page', () => {
+        expect(touch.priorityButtons('https://x.y/s')).toEqual([{ text: '📊 Open signals page', url: 'https://x.y/s' }]);
+        expect(touch.priorityButtons('')).toEqual([]);
+    });
+});

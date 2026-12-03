@@ -66,8 +66,18 @@ function evaluateTrade(t, m1, now, expirySeconds) {
 
 const money = n => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
-function formatTpHit(t, hitTime, { stakes, siteUrl } = {}) {
+function formatTpHit(t, hitTime, { stakes, siteUrl, priority } = {}) {
     const sell = t.side !== 'BUY';
+    if (priority) {
+        return [
+            '🏆 <b>TAKE PROFIT HIT</b>',
+            `${sell ? '🔴' : '🟢'} <b>${sell ? 'SELL' : 'BUY'} · ${escapeHtml(t.symbolName)}</b>`,
+            '',
+            '<blockquote>' + (stakes || [10]).map(s => `💰 ${money(s)} stake → <b>+${money(Math.round(s * t.tpMultiple * 100) / 100)}</b>`).join('\n') + '</blockquote>',
+            '',
+            `🕒 ${gmtStamp(hitTime)}`,
+        ].join('\n');
+    }
     const lines = [
         `✅ <b>TAKE PROFIT HIT</b>: ${escapeHtml(t.symbolName)} ${sell ? 'SELL' : 'BUY'}`,
         '',
@@ -90,6 +100,9 @@ function formatTpHit(t, hitTime, { stakes, siteUrl } = {}) {
  */
 async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySeconds, makePicture }) {
     await ensureTable(sql);
+    const touch = require('./smc-touch');
+    const isPri = t => touch.isPriority(t.symbolName);
+    const btns = t => (isPri(t) ? { buttons: touch.priorityButtons(siteUrl) } : undefined);
     const report = { checked: 0, sent: 0, closedQuietly: 0 };
     // a take profit that was reached but whose message Telegram refused: send it again
     const toResend = await sql`SELECT * FROM smc_trades WHERE status = 'hit_tp' AND result_sent = false LIMIT 20`;
@@ -98,7 +111,7 @@ async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySecon
     for (const row of toResend) {
         const t = map(row);
         try {
-            await send(formatTpHit(t, t.hitTime, { stakes, siteUrl }), await picture(t, null, t.hitTime));
+            await send(formatTpHit(t, t.hitTime, { stakes, siteUrl, priority: isPri(t) }), await picture(t, null, t.hitTime), btns(t));
             await sql`UPDATE smc_trades SET result_sent = true WHERE key = ${t.key}`;
             report.sent++;
         } catch (err) {
@@ -128,7 +141,7 @@ async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySecon
                 continue;
             }
             try {
-                await send(formatTpHit(t, out.time, { stakes, siteUrl }), await picture(t, cache.get(t.symbol), out.time));
+                await send(formatTpHit(t, out.time, { stakes, siteUrl, priority: isPri(t) }), await picture(t, cache.get(t.symbol), out.time), btns(t));
                 await sql`UPDATE smc_trades SET result_sent = true WHERE key = ${t.key}`;
                 report.sent++;
             } catch (err) {
