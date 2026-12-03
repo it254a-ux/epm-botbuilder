@@ -1,0 +1,1126 @@
+
+<!doctype html>
+<html lang="en">
+
+<head>
+    <title>Code coverage report for forex-trader/volume-profile.ts</title>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../prettify.css" />
+    <link rel="stylesheet" href="../base.css" />
+    <link rel="shortcut icon" type="image/x-icon" href="../favicon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style type='text/css'>
+        .coverage-summary .sorter {
+            background-image: url(../sort-arrow-sprite.png);
+        }
+    </style>
+</head>
+    
+<body>
+<div class='wrapper'>
+    <div class='pad1'>
+        <h1><a href="../index.html">All files</a> / <a href="index.html">forex-trader</a> volume-profile.ts</h1>
+        <div class='clearfix'>
+            
+            <div class='fl pad1y space-right2'>
+                <span class="strong">79.82% </span>
+                <span class="quiet">Statements</span>
+                <span class='fraction'>277/347</span>
+            </div>
+        
+            
+            <div class='fl pad1y space-right2'>
+                <span class="strong">60.17% </span>
+                <span class="quiet">Branches</span>
+                <span class='fraction'>68/113</span>
+            </div>
+        
+            
+            <div class='fl pad1y space-right2'>
+                <span class="strong">100% </span>
+                <span class="quiet">Functions</span>
+                <span class='fraction'>6/6</span>
+            </div>
+        
+            
+            <div class='fl pad1y space-right2'>
+                <span class="strong">79.82% </span>
+                <span class="quiet">Lines</span>
+                <span class='fraction'>277/347</span>
+            </div>
+        
+            
+        </div>
+        <p class="quiet">
+            Press <em>n</em> or <em>j</em> to go to the next uncovered block, <em>b</em>, <em>p</em> or <em>k</em> for the previous block.
+        </p>
+        <template id="filterTemplate">
+            <div class="quiet">
+                Filter:
+                <input type="search" id="fileSearch">
+            </div>
+        </template>
+    </div>
+    <div class='status-line medium'></div>
+    <pre><table class="coverage">
+<tr><td class="line-count quiet"><a name='L1'></a><a href='#L1'>1</a>
+<a name='L2'></a><a href='#L2'>2</a>
+<a name='L3'></a><a href='#L3'>3</a>
+<a name='L4'></a><a href='#L4'>4</a>
+<a name='L5'></a><a href='#L5'>5</a>
+<a name='L6'></a><a href='#L6'>6</a>
+<a name='L7'></a><a href='#L7'>7</a>
+<a name='L8'></a><a href='#L8'>8</a>
+<a name='L9'></a><a href='#L9'>9</a>
+<a name='L10'></a><a href='#L10'>10</a>
+<a name='L11'></a><a href='#L11'>11</a>
+<a name='L12'></a><a href='#L12'>12</a>
+<a name='L13'></a><a href='#L13'>13</a>
+<a name='L14'></a><a href='#L14'>14</a>
+<a name='L15'></a><a href='#L15'>15</a>
+<a name='L16'></a><a href='#L16'>16</a>
+<a name='L17'></a><a href='#L17'>17</a>
+<a name='L18'></a><a href='#L18'>18</a>
+<a name='L19'></a><a href='#L19'>19</a>
+<a name='L20'></a><a href='#L20'>20</a>
+<a name='L21'></a><a href='#L21'>21</a>
+<a name='L22'></a><a href='#L22'>22</a>
+<a name='L23'></a><a href='#L23'>23</a>
+<a name='L24'></a><a href='#L24'>24</a>
+<a name='L25'></a><a href='#L25'>25</a>
+<a name='L26'></a><a href='#L26'>26</a>
+<a name='L27'></a><a href='#L27'>27</a>
+<a name='L28'></a><a href='#L28'>28</a>
+<a name='L29'></a><a href='#L29'>29</a>
+<a name='L30'></a><a href='#L30'>30</a>
+<a name='L31'></a><a href='#L31'>31</a>
+<a name='L32'></a><a href='#L32'>32</a>
+<a name='L33'></a><a href='#L33'>33</a>
+<a name='L34'></a><a href='#L34'>34</a>
+<a name='L35'></a><a href='#L35'>35</a>
+<a name='L36'></a><a href='#L36'>36</a>
+<a name='L37'></a><a href='#L37'>37</a>
+<a name='L38'></a><a href='#L38'>38</a>
+<a name='L39'></a><a href='#L39'>39</a>
+<a name='L40'></a><a href='#L40'>40</a>
+<a name='L41'></a><a href='#L41'>41</a>
+<a name='L42'></a><a href='#L42'>42</a>
+<a name='L43'></a><a href='#L43'>43</a>
+<a name='L44'></a><a href='#L44'>44</a>
+<a name='L45'></a><a href='#L45'>45</a>
+<a name='L46'></a><a href='#L46'>46</a>
+<a name='L47'></a><a href='#L47'>47</a>
+<a name='L48'></a><a href='#L48'>48</a>
+<a name='L49'></a><a href='#L49'>49</a>
+<a name='L50'></a><a href='#L50'>50</a>
+<a name='L51'></a><a href='#L51'>51</a>
+<a name='L52'></a><a href='#L52'>52</a>
+<a name='L53'></a><a href='#L53'>53</a>
+<a name='L54'></a><a href='#L54'>54</a>
+<a name='L55'></a><a href='#L55'>55</a>
+<a name='L56'></a><a href='#L56'>56</a>
+<a name='L57'></a><a href='#L57'>57</a>
+<a name='L58'></a><a href='#L58'>58</a>
+<a name='L59'></a><a href='#L59'>59</a>
+<a name='L60'></a><a href='#L60'>60</a>
+<a name='L61'></a><a href='#L61'>61</a>
+<a name='L62'></a><a href='#L62'>62</a>
+<a name='L63'></a><a href='#L63'>63</a>
+<a name='L64'></a><a href='#L64'>64</a>
+<a name='L65'></a><a href='#L65'>65</a>
+<a name='L66'></a><a href='#L66'>66</a>
+<a name='L67'></a><a href='#L67'>67</a>
+<a name='L68'></a><a href='#L68'>68</a>
+<a name='L69'></a><a href='#L69'>69</a>
+<a name='L70'></a><a href='#L70'>70</a>
+<a name='L71'></a><a href='#L71'>71</a>
+<a name='L72'></a><a href='#L72'>72</a>
+<a name='L73'></a><a href='#L73'>73</a>
+<a name='L74'></a><a href='#L74'>74</a>
+<a name='L75'></a><a href='#L75'>75</a>
+<a name='L76'></a><a href='#L76'>76</a>
+<a name='L77'></a><a href='#L77'>77</a>
+<a name='L78'></a><a href='#L78'>78</a>
+<a name='L79'></a><a href='#L79'>79</a>
+<a name='L80'></a><a href='#L80'>80</a>
+<a name='L81'></a><a href='#L81'>81</a>
+<a name='L82'></a><a href='#L82'>82</a>
+<a name='L83'></a><a href='#L83'>83</a>
+<a name='L84'></a><a href='#L84'>84</a>
+<a name='L85'></a><a href='#L85'>85</a>
+<a name='L86'></a><a href='#L86'>86</a>
+<a name='L87'></a><a href='#L87'>87</a>
+<a name='L88'></a><a href='#L88'>88</a>
+<a name='L89'></a><a href='#L89'>89</a>
+<a name='L90'></a><a href='#L90'>90</a>
+<a name='L91'></a><a href='#L91'>91</a>
+<a name='L92'></a><a href='#L92'>92</a>
+<a name='L93'></a><a href='#L93'>93</a>
+<a name='L94'></a><a href='#L94'>94</a>
+<a name='L95'></a><a href='#L95'>95</a>
+<a name='L96'></a><a href='#L96'>96</a>
+<a name='L97'></a><a href='#L97'>97</a>
+<a name='L98'></a><a href='#L98'>98</a>
+<a name='L99'></a><a href='#L99'>99</a>
+<a name='L100'></a><a href='#L100'>100</a>
+<a name='L101'></a><a href='#L101'>101</a>
+<a name='L102'></a><a href='#L102'>102</a>
+<a name='L103'></a><a href='#L103'>103</a>
+<a name='L104'></a><a href='#L104'>104</a>
+<a name='L105'></a><a href='#L105'>105</a>
+<a name='L106'></a><a href='#L106'>106</a>
+<a name='L107'></a><a href='#L107'>107</a>
+<a name='L108'></a><a href='#L108'>108</a>
+<a name='L109'></a><a href='#L109'>109</a>
+<a name='L110'></a><a href='#L110'>110</a>
+<a name='L111'></a><a href='#L111'>111</a>
+<a name='L112'></a><a href='#L112'>112</a>
+<a name='L113'></a><a href='#L113'>113</a>
+<a name='L114'></a><a href='#L114'>114</a>
+<a name='L115'></a><a href='#L115'>115</a>
+<a name='L116'></a><a href='#L116'>116</a>
+<a name='L117'></a><a href='#L117'>117</a>
+<a name='L118'></a><a href='#L118'>118</a>
+<a name='L119'></a><a href='#L119'>119</a>
+<a name='L120'></a><a href='#L120'>120</a>
+<a name='L121'></a><a href='#L121'>121</a>
+<a name='L122'></a><a href='#L122'>122</a>
+<a name='L123'></a><a href='#L123'>123</a>
+<a name='L124'></a><a href='#L124'>124</a>
+<a name='L125'></a><a href='#L125'>125</a>
+<a name='L126'></a><a href='#L126'>126</a>
+<a name='L127'></a><a href='#L127'>127</a>
+<a name='L128'></a><a href='#L128'>128</a>
+<a name='L129'></a><a href='#L129'>129</a>
+<a name='L130'></a><a href='#L130'>130</a>
+<a name='L131'></a><a href='#L131'>131</a>
+<a name='L132'></a><a href='#L132'>132</a>
+<a name='L133'></a><a href='#L133'>133</a>
+<a name='L134'></a><a href='#L134'>134</a>
+<a name='L135'></a><a href='#L135'>135</a>
+<a name='L136'></a><a href='#L136'>136</a>
+<a name='L137'></a><a href='#L137'>137</a>
+<a name='L138'></a><a href='#L138'>138</a>
+<a name='L139'></a><a href='#L139'>139</a>
+<a name='L140'></a><a href='#L140'>140</a>
+<a name='L141'></a><a href='#L141'>141</a>
+<a name='L142'></a><a href='#L142'>142</a>
+<a name='L143'></a><a href='#L143'>143</a>
+<a name='L144'></a><a href='#L144'>144</a>
+<a name='L145'></a><a href='#L145'>145</a>
+<a name='L146'></a><a href='#L146'>146</a>
+<a name='L147'></a><a href='#L147'>147</a>
+<a name='L148'></a><a href='#L148'>148</a>
+<a name='L149'></a><a href='#L149'>149</a>
+<a name='L150'></a><a href='#L150'>150</a>
+<a name='L151'></a><a href='#L151'>151</a>
+<a name='L152'></a><a href='#L152'>152</a>
+<a name='L153'></a><a href='#L153'>153</a>
+<a name='L154'></a><a href='#L154'>154</a>
+<a name='L155'></a><a href='#L155'>155</a>
+<a name='L156'></a><a href='#L156'>156</a>
+<a name='L157'></a><a href='#L157'>157</a>
+<a name='L158'></a><a href='#L158'>158</a>
+<a name='L159'></a><a href='#L159'>159</a>
+<a name='L160'></a><a href='#L160'>160</a>
+<a name='L161'></a><a href='#L161'>161</a>
+<a name='L162'></a><a href='#L162'>162</a>
+<a name='L163'></a><a href='#L163'>163</a>
+<a name='L164'></a><a href='#L164'>164</a>
+<a name='L165'></a><a href='#L165'>165</a>
+<a name='L166'></a><a href='#L166'>166</a>
+<a name='L167'></a><a href='#L167'>167</a>
+<a name='L168'></a><a href='#L168'>168</a>
+<a name='L169'></a><a href='#L169'>169</a>
+<a name='L170'></a><a href='#L170'>170</a>
+<a name='L171'></a><a href='#L171'>171</a>
+<a name='L172'></a><a href='#L172'>172</a>
+<a name='L173'></a><a href='#L173'>173</a>
+<a name='L174'></a><a href='#L174'>174</a>
+<a name='L175'></a><a href='#L175'>175</a>
+<a name='L176'></a><a href='#L176'>176</a>
+<a name='L177'></a><a href='#L177'>177</a>
+<a name='L178'></a><a href='#L178'>178</a>
+<a name='L179'></a><a href='#L179'>179</a>
+<a name='L180'></a><a href='#L180'>180</a>
+<a name='L181'></a><a href='#L181'>181</a>
+<a name='L182'></a><a href='#L182'>182</a>
+<a name='L183'></a><a href='#L183'>183</a>
+<a name='L184'></a><a href='#L184'>184</a>
+<a name='L185'></a><a href='#L185'>185</a>
+<a name='L186'></a><a href='#L186'>186</a>
+<a name='L187'></a><a href='#L187'>187</a>
+<a name='L188'></a><a href='#L188'>188</a>
+<a name='L189'></a><a href='#L189'>189</a>
+<a name='L190'></a><a href='#L190'>190</a>
+<a name='L191'></a><a href='#L191'>191</a>
+<a name='L192'></a><a href='#L192'>192</a>
+<a name='L193'></a><a href='#L193'>193</a>
+<a name='L194'></a><a href='#L194'>194</a>
+<a name='L195'></a><a href='#L195'>195</a>
+<a name='L196'></a><a href='#L196'>196</a>
+<a name='L197'></a><a href='#L197'>197</a>
+<a name='L198'></a><a href='#L198'>198</a>
+<a name='L199'></a><a href='#L199'>199</a>
+<a name='L200'></a><a href='#L200'>200</a>
+<a name='L201'></a><a href='#L201'>201</a>
+<a name='L202'></a><a href='#L202'>202</a>
+<a name='L203'></a><a href='#L203'>203</a>
+<a name='L204'></a><a href='#L204'>204</a>
+<a name='L205'></a><a href='#L205'>205</a>
+<a name='L206'></a><a href='#L206'>206</a>
+<a name='L207'></a><a href='#L207'>207</a>
+<a name='L208'></a><a href='#L208'>208</a>
+<a name='L209'></a><a href='#L209'>209</a>
+<a name='L210'></a><a href='#L210'>210</a>
+<a name='L211'></a><a href='#L211'>211</a>
+<a name='L212'></a><a href='#L212'>212</a>
+<a name='L213'></a><a href='#L213'>213</a>
+<a name='L214'></a><a href='#L214'>214</a>
+<a name='L215'></a><a href='#L215'>215</a>
+<a name='L216'></a><a href='#L216'>216</a>
+<a name='L217'></a><a href='#L217'>217</a>
+<a name='L218'></a><a href='#L218'>218</a>
+<a name='L219'></a><a href='#L219'>219</a>
+<a name='L220'></a><a href='#L220'>220</a>
+<a name='L221'></a><a href='#L221'>221</a>
+<a name='L222'></a><a href='#L222'>222</a>
+<a name='L223'></a><a href='#L223'>223</a>
+<a name='L224'></a><a href='#L224'>224</a>
+<a name='L225'></a><a href='#L225'>225</a>
+<a name='L226'></a><a href='#L226'>226</a>
+<a name='L227'></a><a href='#L227'>227</a>
+<a name='L228'></a><a href='#L228'>228</a>
+<a name='L229'></a><a href='#L229'>229</a>
+<a name='L230'></a><a href='#L230'>230</a>
+<a name='L231'></a><a href='#L231'>231</a>
+<a name='L232'></a><a href='#L232'>232</a>
+<a name='L233'></a><a href='#L233'>233</a>
+<a name='L234'></a><a href='#L234'>234</a>
+<a name='L235'></a><a href='#L235'>235</a>
+<a name='L236'></a><a href='#L236'>236</a>
+<a name='L237'></a><a href='#L237'>237</a>
+<a name='L238'></a><a href='#L238'>238</a>
+<a name='L239'></a><a href='#L239'>239</a>
+<a name='L240'></a><a href='#L240'>240</a>
+<a name='L241'></a><a href='#L241'>241</a>
+<a name='L242'></a><a href='#L242'>242</a>
+<a name='L243'></a><a href='#L243'>243</a>
+<a name='L244'></a><a href='#L244'>244</a>
+<a name='L245'></a><a href='#L245'>245</a>
+<a name='L246'></a><a href='#L246'>246</a>
+<a name='L247'></a><a href='#L247'>247</a>
+<a name='L248'></a><a href='#L248'>248</a>
+<a name='L249'></a><a href='#L249'>249</a>
+<a name='L250'></a><a href='#L250'>250</a>
+<a name='L251'></a><a href='#L251'>251</a>
+<a name='L252'></a><a href='#L252'>252</a>
+<a name='L253'></a><a href='#L253'>253</a>
+<a name='L254'></a><a href='#L254'>254</a>
+<a name='L255'></a><a href='#L255'>255</a>
+<a name='L256'></a><a href='#L256'>256</a>
+<a name='L257'></a><a href='#L257'>257</a>
+<a name='L258'></a><a href='#L258'>258</a>
+<a name='L259'></a><a href='#L259'>259</a>
+<a name='L260'></a><a href='#L260'>260</a>
+<a name='L261'></a><a href='#L261'>261</a>
+<a name='L262'></a><a href='#L262'>262</a>
+<a name='L263'></a><a href='#L263'>263</a>
+<a name='L264'></a><a href='#L264'>264</a>
+<a name='L265'></a><a href='#L265'>265</a>
+<a name='L266'></a><a href='#L266'>266</a>
+<a name='L267'></a><a href='#L267'>267</a>
+<a name='L268'></a><a href='#L268'>268</a>
+<a name='L269'></a><a href='#L269'>269</a>
+<a name='L270'></a><a href='#L270'>270</a>
+<a name='L271'></a><a href='#L271'>271</a>
+<a name='L272'></a><a href='#L272'>272</a>
+<a name='L273'></a><a href='#L273'>273</a>
+<a name='L274'></a><a href='#L274'>274</a>
+<a name='L275'></a><a href='#L275'>275</a>
+<a name='L276'></a><a href='#L276'>276</a>
+<a name='L277'></a><a href='#L277'>277</a>
+<a name='L278'></a><a href='#L278'>278</a>
+<a name='L279'></a><a href='#L279'>279</a>
+<a name='L280'></a><a href='#L280'>280</a>
+<a name='L281'></a><a href='#L281'>281</a>
+<a name='L282'></a><a href='#L282'>282</a>
+<a name='L283'></a><a href='#L283'>283</a>
+<a name='L284'></a><a href='#L284'>284</a>
+<a name='L285'></a><a href='#L285'>285</a>
+<a name='L286'></a><a href='#L286'>286</a>
+<a name='L287'></a><a href='#L287'>287</a>
+<a name='L288'></a><a href='#L288'>288</a>
+<a name='L289'></a><a href='#L289'>289</a>
+<a name='L290'></a><a href='#L290'>290</a>
+<a name='L291'></a><a href='#L291'>291</a>
+<a name='L292'></a><a href='#L292'>292</a>
+<a name='L293'></a><a href='#L293'>293</a>
+<a name='L294'></a><a href='#L294'>294</a>
+<a name='L295'></a><a href='#L295'>295</a>
+<a name='L296'></a><a href='#L296'>296</a>
+<a name='L297'></a><a href='#L297'>297</a>
+<a name='L298'></a><a href='#L298'>298</a>
+<a name='L299'></a><a href='#L299'>299</a>
+<a name='L300'></a><a href='#L300'>300</a>
+<a name='L301'></a><a href='#L301'>301</a>
+<a name='L302'></a><a href='#L302'>302</a>
+<a name='L303'></a><a href='#L303'>303</a>
+<a name='L304'></a><a href='#L304'>304</a>
+<a name='L305'></a><a href='#L305'>305</a>
+<a name='L306'></a><a href='#L306'>306</a>
+<a name='L307'></a><a href='#L307'>307</a>
+<a name='L308'></a><a href='#L308'>308</a>
+<a name='L309'></a><a href='#L309'>309</a>
+<a name='L310'></a><a href='#L310'>310</a>
+<a name='L311'></a><a href='#L311'>311</a>
+<a name='L312'></a><a href='#L312'>312</a>
+<a name='L313'></a><a href='#L313'>313</a>
+<a name='L314'></a><a href='#L314'>314</a>
+<a name='L315'></a><a href='#L315'>315</a>
+<a name='L316'></a><a href='#L316'>316</a>
+<a name='L317'></a><a href='#L317'>317</a>
+<a name='L318'></a><a href='#L318'>318</a>
+<a name='L319'></a><a href='#L319'>319</a>
+<a name='L320'></a><a href='#L320'>320</a>
+<a name='L321'></a><a href='#L321'>321</a>
+<a name='L322'></a><a href='#L322'>322</a>
+<a name='L323'></a><a href='#L323'>323</a>
+<a name='L324'></a><a href='#L324'>324</a>
+<a name='L325'></a><a href='#L325'>325</a>
+<a name='L326'></a><a href='#L326'>326</a>
+<a name='L327'></a><a href='#L327'>327</a>
+<a name='L328'></a><a href='#L328'>328</a>
+<a name='L329'></a><a href='#L329'>329</a>
+<a name='L330'></a><a href='#L330'>330</a>
+<a name='L331'></a><a href='#L331'>331</a>
+<a name='L332'></a><a href='#L332'>332</a>
+<a name='L333'></a><a href='#L333'>333</a>
+<a name='L334'></a><a href='#L334'>334</a>
+<a name='L335'></a><a href='#L335'>335</a>
+<a name='L336'></a><a href='#L336'>336</a>
+<a name='L337'></a><a href='#L337'>337</a>
+<a name='L338'></a><a href='#L338'>338</a>
+<a name='L339'></a><a href='#L339'>339</a>
+<a name='L340'></a><a href='#L340'>340</a>
+<a name='L341'></a><a href='#L341'>341</a>
+<a name='L342'></a><a href='#L342'>342</a>
+<a name='L343'></a><a href='#L343'>343</a>
+<a name='L344'></a><a href='#L344'>344</a>
+<a name='L345'></a><a href='#L345'>345</a>
+<a name='L346'></a><a href='#L346'>346</a>
+<a name='L347'></a><a href='#L347'>347</a>
+<a name='L348'></a><a href='#L348'>348</a></td><td class="line-coverage quiet"><span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">21x</span>
+<span class="cline-any cline-yes">21x</span>
+<span class="cline-any cline-yes">21x</span>
+<span class="cline-any cline-yes">21x</span>
+<span class="cline-any cline-yes">21x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">18x</span>
+<span class="cline-any cline-yes">18x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">18x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">18x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">18x</span>
+<span class="cline-any cline-yes">18x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">18x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">1x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">18x</span>
+<span class="cline-any cline-yes">18x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-neutral">&nbsp;</span></td><td class="text"><pre class="prettyprint lang-js">/**
+ * Volume profile strategy (the third strategy video): read the sentiment from the swings, then enter from the POC.
+ *
+ *  1. Swings: rising highs and lows = BULLISH (look for buys); falling highs and lows = BEARISH (look for sells).
+ *  2. Drag the volume profile over the latest leg: from the most recent swing low up to the swing high (a SELL: swing high down to swing low).
+ *  3. The POC (point of control) is the price where most was traded during that leg.
+ *  4. Wait for price to pull back into the POC. When it reacts there (a candle closes back out of it in the trend's direction) enter.
+ *  5. Price should then continue in the trend's direction.
+ *
+ * Deriv candles carry no volume, so the POC is the price where price spent the most time during the leg (same as the Smart money strategy).
+ * The video gives no stop or target, so: stop = just beyond the pullback (lowest low of the pullback, under the POC zone for a BUY),
+ * target = the leg's own extreme (swing high) extended by 27.2% of the leg. Reward must be at least 1 : MIN_RR to count as ready.
+ * Everything is worked out as a BUY; a SELL is the same on mirrored prices.
+ */
+import { hasVolume } from './real-volume';
+import { atr, px, sessionAt, MIN_RR, type Analysis, type Candle, type MarketKind, type Side, type SetupState, type Stage, type SweepStrategyId, type TradePlan } from './engine';
+import { mirror, pivotHighs, pivotLows, trendOf, SMC_PIVOT_SIDE, type SmcOverlay } from './smc';
+&nbsp;
+export const VP_ID = 35;
+export const VP_NAME = 'Volume profile: swing leg + POC pullback';
+const MAX_CANDLES = 400;
+const MIN_CANDLES = 60;
+/** The leg must be at least this many ATR tall (a real move, not a drift). */
+const MIN_LEG_ATR = 1.5;
+/** The POC zone: the POC plus / minus this many ATR. */
+const ZONE_ATR = 0.25;
+const SL_BUFFER_ATR = 0.1;
+/** The target goes this share of the leg beyond the swing high. */
+const EXTENSION = 0.272;
+const LEG_MAX_AGE = 150;
+const STALE_AFTER_CANDLES = 3;
+const LATE_SHARE = 0.5;
+const BINS = 24;
+&nbsp;
+interface Leg {
+    lowIdx: number;
+    highIdx: number;
+    low: number;
+    high: number;
+    poc: number;
+    zoneTop: number;
+    zoneBottom: number;
+    /** Price made a new high before pulling back: the leg is still running. */
+    extendedIdx: number | null;
+    invalidIdx: number | null;
+    touchIdx: number | null;
+    triggerIdx: number | null;
+    entry: number | null;
+    stopLoss: number | null;
+    takeProfit: number | null;
+    outcome: { idx: number; kind: 'target' | 'stop' } | null;
+}
+&nbsp;
+/** The latest leg (swing low up to swing high) of BUY-frame candles and what price did after it. */
+export function scanLeg(c: Candle[], a: number): Leg | null {
+    const hi = pivotHighs(c, SMC_PIVOT_SIDE);
+    const lo = pivotLows(c, SMC_PIVOT_SIDE);
+    if (!hi.length) <span class="branch-0 cbranch-no" title="branch not covered" >return null;</span>
+    const highIdx = hi[hi.length - 1];
+    if (c.length - 1 - highIdx &gt; LEG_MAX_AGE) <span class="branch-0 cbranch-no" title="branch not covered" >return null;</span>
+    const high = c[highIdx].high;
+    // the start of the leg: the latest swing low before the high that really is the lowest point of the climb, and makes a leg tall enough
+    let lowIdx = -1;
+    for (let k = lo.length - 1; k &gt;= 0; k--) {
+        const i = lo[k];
+        if (i &gt;= highIdx) <span class="branch-0 cbranch-no" title="branch not covered" >continue;</span>
+        let lowest = true;
+        for (let j = i; j &lt;= highIdx &amp;&amp; lowest; j++) if (c[j].low &lt; c[i].low) <span class="branch-0 cbranch-no" title="branch not covered" >lowest = false;</span>
+        if (lowest &amp;&amp; high - c[i].low &gt;= MIN_LEG_ATR * a) {
+            lowIdx = i;
+            break;
+        }
+    }
+    if (lowIdx &lt; 0) <span class="branch-0 cbranch-no" title="branch not covered" >return null;</span>
+    const low = c[lowIdx].low;
+&nbsp;
+    // the POC: the price level most candles of the leg traded through
+    const step = (high - low) / BINS;
+    const hits = new Array&lt;number&gt;(BINS).fill(0);
+    const real = hasVolume(c, lowIdx, highIdx); // crypto: weigh by the REAL traded volume; otherwise by time spent
+    for (let k = lowIdx; k &lt;= highIdx; k++) {
+        const b0 = Math.max(0, Math.floor((c[k].low - low) / step));
+        const b1 = Math.min(BINS - 1, Math.floor((c[k].high - low) / step));
+        const w = real <span class="branch-0 cbranch-no" title="branch not covered" >? (c[k].volume ?? 0) / (b1 - b0 + 1) </span>: 1;
+        for (let b = b0; b &lt;= b1; b++) hits[b] += w;
+    }
+    let best = 0;
+    for (let b = 1; b &lt; BINS; b++) if (hits[b] &gt;= hits[best]) best = b;
+    const poc = low + (best + 0.5) * step;
+    const zoneTop = poc + ZONE_ATR * a;
+    const zoneBottom = Math.max(low, poc - ZONE_ATR * a);
+&nbsp;
+    const leg: Leg = {
+        lowIdx, highIdx, low, high, poc, zoneTop, zoneBottom,
+        extendedIdx: null, invalidIdx: null, touchIdx: null, triggerIdx: null, entry: null, stopLoss: null, takeProfit: null, outcome: null,
+    };
+    const tp = high + EXTENSION * (high - low);
+    for (let k = highIdx + 1; k &lt; c.length; k++) {
+        const x = c[k];
+        if (leg.triggerIdx !== null) <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >            // after the entry: the stop first (a candle that hits both counts as a loss), then the target</span>
+<span class="cstat-no" title="statement not covered" >            if (x.low &lt;= (leg.stopLoss as number)) leg.outcome = { idx: k, kind: 'stop' };</span>
+<span class="cstat-no" title="statement not covered" >            else if (x.high &gt;= (leg.takeProfit as number)) leg.outcome = { idx: k, kind: 'target' };</span>
+<span class="cstat-no" title="statement not covered" >            if (leg.outcome) break;</span>
+<span class="cstat-no" title="statement not covered" >            continue;</span>
+<span class="cstat-no" title="statement not covered" >        }</span>
+        if (leg.touchIdx === null &amp;&amp; x.high &gt; high) <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >            leg.extendedIdx = k;</span>
+<span class="cstat-no" title="statement not covered" >            break;</span>
+<span class="cstat-no" title="statement not covered" >        }</span>
+        if (x.close &lt; low) <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >            leg.invalidIdx = k;</span>
+<span class="cstat-no" title="statement not covered" >            break;</span>
+<span class="cstat-no" title="statement not covered" >        }</span>
+        if (leg.touchIdx === null &amp;&amp; x.low &lt;= zoneTop) leg.touchIdx = k;
+        if (leg.touchIdx !== null &amp;&amp; x.low &lt;= zoneTop &amp;&amp; x.close &gt; x.open<span class="branch-0 cbranch-no" title="branch not covered" > &amp;&amp; x.close &gt; poc)</span> <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >            let lowest = zoneBottom;</span>
+<span class="cstat-no" title="statement not covered" >            for (let j = leg.touchIdx; j &lt;= k; j++) lowest = Math.min(lowest, c[j].low);</span>
+<span class="cstat-no" title="statement not covered" >            const stop = lowest - SL_BUFFER_ATR * a;</span>
+<span class="cstat-no" title="statement not covered" >            if (x.close &gt; stop &amp;&amp; tp &gt; x.close) {</span>
+<span class="cstat-no" title="statement not covered" >                leg.triggerIdx = k;</span>
+<span class="cstat-no" title="statement not covered" >                leg.entry = x.close;</span>
+<span class="cstat-no" title="statement not covered" >                leg.stopLoss = stop;</span>
+<span class="cstat-no" title="statement not covered" >                leg.takeProfit = tp;</span>
+<span class="cstat-no" title="statement not covered" >            }</span>
+<span class="cstat-no" title="statement not covered" >        }</span>
+    }
+    return leg;
+}
+&nbsp;
+export function analyseVolumeProfile(candlesRaw: Candle[], kind: MarketKind, forming?: Candle | null, now?: number): Analysis {
+    void kind;
+    const c = candlesRaw.slice(-MAX_CANDLES);
+    const last = c.length ? c[c.length - 1] <span class="branch-0 cbranch-no" title="branch not covered" >: null;</span>
+    const base: Analysis = {
+        strategyId: VP_ID as unknown as SweepStrategyId,
+        strategyName: VP_NAME,
+        state: 'no_data',
+        statusText: 'No candle data yet',
+        range: null,
+        sweep: null,
+        plan: null,
+        lastPrice: forming <span class="branch-0 cbranch-no" title="branch not covered" >? forming.close </span>: last ? last.close <span class="branch-0 cbranch-no" title="branch not covered" >: null,</span>
+        atr: atr(c),
+        warnings: [],
+        candlesAnalysed: c.length,
+        watch: null,
+        candlesSince: null,
+        candlesLeft: null,
+        sessionNow: last ? sessionAt(last.time) <span class="branch-0 cbranch-no" title="branch not covered" >: '',</span>
+        lastCandleTime: last ? last.time <span class="branch-0 cbranch-no" title="branch not covered" >: null,</span>
+        bos: null,
+        fvg: null,
+        entryTime: null,
+        stages: [],
+    };
+    const stage = (label: string, state: Stage['state'], note?: string): Stage =&gt; ({ label, state, note });
+    const waiting = (state: SetupState, text: string, warnings: string[] = []): Analysis =&gt; ({
+        ...base,
+        state,
+        statusText: text,
+        warnings,
+        stages: [
+            stage('Direction: the swings are rising (buy) or falling (sell)', 'now', text),
+            stage('Volume profile drawn over the latest leg', 'todo'),
+            stage('POC found', 'todo'),
+            stage('Price pulls back into the POC', 'todo'),
+            stage('Reaction at the POC', 'todo'),
+            stage('Entry', 'todo'),
+        ],
+    });
+    if (c.length &lt; MIN_CANDLES || !last) {
+        return waiting('no_data', 'Not enough candles loaded yet', [`Fewer than ${MIN_CANDLES} candles loaded: not enough to analyse.`]);
+    }
+    const len = c.length &gt; 1 ? c[c.length - 1].time - c[c.length - 2].time <span class="branch-0 cbranch-no" title="branch not covered" >: 0;</span>
+    if (now !== undefined<span class="branch-0 cbranch-no" title="branch not covered" > &amp;&amp; len &gt; 0<span class="branch-0 cbranch-no" title="branch not covered" > </span>&amp;&amp; now - (last.time + len) &gt; STALE_AFTER_CANDLES * len)</span> <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >        const ageMin = Math.round((now - (last.time + len)) / 60);</span>
+<span class="cstat-no" title="statement not covered" >        return waiting('stale', `Waiting for fresh data: the newest candle is ${ageMin} min old`, [</span>
+<span class="cstat-no" title="statement not covered" >            'The market feed is not delivering new candles (market closed or feed problem). Nothing is analysed on old data.',</span>
+<span class="cstat-no" title="statement not covered" >        ]);</span>
+<span class="cstat-no" title="statement not covered" >    }</span>
+    const a = base.atr;
+    if (!a || a &lt;= 0) <span class="branch-0 cbranch-no" title="branch not covered" >return waiting('no_data', 'Cannot measure the normal candle size yet');</span>
+&nbsp;
+    // 1. the sentiment from the swings: rising = look for buys, falling = look for sells (a SELL is the same thing on mirrored prices)
+    const mirrored = c.map(mirror);
+    const bull = trendOf(c, 'BUY').sentiment === 'BULLISH';
+    const bear = !bull &amp;&amp; trendOf(mirrored, 'BUY').sentiment === 'BULLISH';
+    if (!bull &amp;&amp; !bear) <span class="branch-0 cbranch-no" title="branch not covered" >return waiting('waiting_bos', 'Waiting for a clear direction: the swing highs and lows are not both rising (buy) or both falling (sell) yet');</span>
+    const buy = bull;
+    const side: Side = buy ? 'BUY' : 'SELL';
+    const w = buy ? c : mirrored;
+    const R = (m: number) =&gt; (buy ? m : -m);
+    const T = (i: number) =&gt; c[i].time;
+    const startWord = buy ? 'swing low' : 'swing high';
+    const endWord = buy ? 'swing high' : 'swing low';
+&nbsp;
+    const leg = scanLeg(w, a);
+    if (!leg) <span class="branch-0 cbranch-no" title="branch not covered" >return waiting('waiting_bos', `The direction is ${side}, but there is no clear recent leg (${startWord} to ${endWord}, at least ${MIN_LEG_ATR} x the normal candle) to measure yet`);</span>
+    if (leg.extendedIdx !== null) <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >        return waiting('waiting_bos', `The direction is ${side}, but price made a new ${endWord} before pulling back: waiting for the new ${endWord} to form`);</span>
+<span class="cstat-no" title="statement not covered" >    }</span>
+&nbsp;
+    const lastClose = forming <span class="branch-0 cbranch-no" title="branch not covered" >? forming.close </span>: last.close;
+    const wp = buy ? lastClose : -lastClose;
+    const n = c.length;
+    const pocText = px(R(leg.poc));
+    const legText = `${startWord} ${px(R(leg.low))} to ${endWord} ${px(R(leg.high))}`;
+&nbsp;
+    // ---- the trade plan (only once the reaction candle has closed)
+    let plan: TradePlan | null = null;
+    if (leg.triggerIdx !== null<span class="branch-0 cbranch-no" title="branch not covered" > &amp;&amp; leg.entry !== null<span class="branch-0 cbranch-no" title="branch not covered" > </span>&amp;&amp; leg.stopLoss !== null<span class="branch-0 cbranch-no" title="branch not covered" > </span>&amp;&amp; leg.takeProfit !== null)</span> <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >        const risk = leg.entry - leg.stopLoss;</span>
+<span class="cstat-no" title="statement not covered" >        const reward = leg.takeProfit - leg.entry;</span>
+<span class="cstat-no" title="statement not covered" >        if (risk &gt; 0 &amp;&amp; reward &gt; 0) {</span>
+<span class="cstat-no" title="statement not covered" >            plan = {</span>
+<span class="cstat-no" title="statement not covered" >                planned: false,</span>
+<span class="cstat-no" title="statement not covered" >                side,</span>
+<span class="cstat-no" title="statement not covered" >                entry: R(leg.entry),</span>
+<span class="cstat-no" title="statement not covered" >                stopLoss: R(leg.stopLoss),</span>
+<span class="cstat-no" title="statement not covered" >                takeProfit: R(leg.takeProfit),</span>
+<span class="cstat-no" title="statement not covered" >                midpoint: R((leg.entry + leg.takeProfit) / 2),</span>
+<span class="cstat-no" title="statement not covered" >                risk,</span>
+<span class="cstat-no" title="statement not covered" >                reward,</span>
+<span class="cstat-no" title="statement not covered" >                rr: reward / risk,</span>
+<span class="cstat-no" title="statement not covered" >            };</span>
+<span class="cstat-no" title="statement not covered" >        }</span>
+<span class="cstat-no" title="statement not covered" >    }</span>
+&nbsp;
+    // ---- state
+    let state: SetupState;
+    let text: string;
+    const warnings: string[] = [];
+    if (leg.outcome<span class="branch-0 cbranch-no" title="branch not covered" > &amp;&amp; plan)</span> <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >        if (leg.outcome.kind === 'target') {</span>
+<span class="cstat-no" title="statement not covered" >            state = 'target_reached';</span>
+<span class="cstat-no" title="statement not covered" >            text = `Target reached: price continued to ${px(plan.takeProfit)}`;</span>
+<span class="cstat-no" title="statement not covered" >        } else {</span>
+<span class="cstat-no" title="statement not covered" >            state = 'invalidated';</span>
+<span class="cstat-no" title="statement not covered" >            text = `Stop loss was hit after the entry at ${px(plan.entry)}`;</span>
+<span class="cstat-no" title="statement not covered" >        }</span>
+    } else if (plan) <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >        const share = (wp - (leg.entry as number)) / ((leg.takeProfit as number) - (leg.entry as number));</span>
+<span class="cstat-no" title="statement not covered" >        if (share &gt; LATE_SHARE) {</span>
+<span class="cstat-no" title="statement not covered" >            state = 'expired';</span>
+<span class="cstat-no" title="statement not covered" >            text = `The ${side} entry at ${px(plan.entry)} has passed: price already ran more than half way to the target`;</span>
+<span class="cstat-no" title="statement not covered" >        } else if (plan.rr &lt; MIN_RR) {</span>
+<span class="cstat-no" title="statement not covered" >            state = 'poor_market';</span>
+<span class="cstat-no" title="statement not covered" >            text = `Waiting for the market to be good: reward is only 1 : ${plan.rr.toFixed(2)} (minimum is 1 : ${MIN_RR})`;</span>
+<span class="cstat-no" title="statement not covered" >            warnings.push(`Reward is only 1 : ${plan.rr.toFixed(2)}, the minimum is 1 : ${MIN_RR}.`);</span>
+<span class="cstat-no" title="statement not covered" >        } else {</span>
+<span class="cstat-no" title="statement not covered" >            state = 'ready';</span>
+<span class="cstat-no" title="statement not covered" >            text = `${side} entry confirmed: price pulled back to the POC ${pocText} and reacted. Stop ${px(plan.stopLoss)}, target ${px(plan.takeProfit)}`;</span>
+<span class="cstat-no" title="statement not covered" >        }</span>
+    } else if (leg.triggerIdx !== null) <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >        state = 'poor_market';</span>
+<span class="cstat-no" title="statement not covered" >        text = 'The reaction candle closed, but the stop distance is not usable. Waiting.';</span>
+    } else if (leg.invalidIdx !== null) <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >        state = 'invalidated';</span>
+<span class="cstat-no" title="statement not covered" >        text = `A candle closed beyond the start of the leg (${px(R(leg.low))}): the idea is cancelled. Waiting for a new leg`;</span>
+    } else if (leg.touchIdx === null) <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >        state = 'waiting_for_sweep';</span>
+<span class="cstat-no" title="statement not covered" >        text = `Direction is ${side} (${buy ? 'rising' : 'falling'} swings). Volume profile from ${legText}: POC at ${pocText}. Waiting for price to pull back to the POC`;</span>
+    } else {
+        state = 'sweep_in_progress';
+        text = `Price is at the POC ${pocText}. Waiting for the reaction: a ${buy ? 'green' : 'red'} candle that closes back ${buy ? 'above' : 'below'} the POC`;
+    }
+&nbsp;
+    // ---- stages
+    const done = [true, true, true, leg.touchIdx !== null, leg.triggerIdx !== null, leg.triggerIdx !== null<span class="branch-0 cbranch-no" title="branch not covered" > &amp;&amp; state === 'ready']</span>;
+    const labels = [
+        `Direction: ${buy ? 'rising' : 'falling'} swings, so ${side}`,
+        `Volume profile drawn: ${legText}`,
+        `POC found at ${pocText}`,
+        'Price pulls back into the POC',
+        `Reaction at the POC (a ${buy ? 'green' : 'red'} candle closes back out)`,
+        'Entry',
+    ];
+    let nowSet = false;
+    const stages: Stage[] = labels.map((label, i) =&gt; {
+        if (done[i]) return stage(label, 'done');
+        if (!nowSet &amp;&amp; !['invalidated', 'target_reached', 'expired'].includes(state)) {
+            nowSet = true;
+            return stage(label, 'now', text);
+        }
+        return stage(label, 'todo');
+    });
+&nbsp;
+    // ---- the overlay the chart draws
+    const tpFar = leg.high + EXTENSION * (leg.high - leg.low);
+    let area: SmcOverlay['area'] = null;
+    if (!plan &amp;&amp; leg.invalidIdx === null &amp;&amp; tpFar &gt; leg.poc) {
+        area = { entry: R(leg.poc), stopLoss: R(leg.zoneBottom - 0.3 * a), takeProfit: R(tpFar), fromTime: last.time };
+    }
+    const zTop = Math.max(R(leg.zoneTop), R(leg.zoneBottom));
+    const zBottom = Math.min(R(leg.zoneTop), R(leg.zoneBottom));
+    const trend = trendOf(c, side);
+    const overlay: SmcOverlay = {
+        key: '',
+        side,
+        noHistory: true,
+        zone: {
+            top: zTop,
+            bottom: zBottom,
+            startTime: T(leg.highIdx),
+            label: `${side} ENTRY AREA · POC ZONE`,
+            touched: leg.touchIdx !== null,
+        },
+        bos: { price: R(leg.low), fromTime: T(leg.lowIdx), toTime: null, label: startWord.toUpperCase() },
+        target: { price: R(leg.high), fromTime: T(leg.highIdx), toTime: null, label: `${endWord.toUpperCase()} 🎯` },
+        minor: null,
+        major: null,
+        poc: { price: R(leg.poc), fromTime: T(leg.lowIdx), toTime: null, label: 'POC · MOST TRADED', nearZone: true },
+        mss: null,
+        internals: [],
+        area,
+        plan: plan <span class="branch-0 cbranch-no" title="branch not covered" >? { entry: plan.entry, stopLoss: plan.stopLoss, takeProfit: plan.takeProfit, fromTime: T(leg.triggerIdx as number), planned: false } </span>: null,
+        entryTime: leg.triggerIdx !== null <span class="branch-0 cbranch-no" title="branch not covered" >? T(leg.triggerIdx) </span>: null,
+        exit: leg.outcome <span class="branch-0 cbranch-no" title="branch not covered" >? { time: T(leg.outcome.idx), kind: leg.outcome.kind } </span>: null,
+        facts: [
+            { label: 'Direction', value: `${side} (${buy ? 'rising' : 'falling'} swing highs and lows)` },
+            { label: 'Volume profile leg', value: legText },
+            { label: 'POC (most-traded price of the leg)', value: `${pocText} (time at price: Deriv candles carry no volume)` },
+            ...(area ? [{ label: `${side} entry area`, value: `POC zone ${px(zBottom)} to ${px(zTop)}, target ${px(area.takeProfit)}` }] <span class="branch-0 cbranch-no" title="branch not covered" >: [])</span>,
+            ...(plan <span class="branch-0 cbranch-no" title="branch not covered" >? [{ label: 'Plan', value: `entry ${px(plan.entry)}, stop ${px(plan.stopLoss)}, target ${px(plan.takeProfit)} (1 : ${plan.rr.toFixed(1)})` }] </span>: []),
+            { label: 'Market sentiment', value: `${trend.sentiment}: the setup goes with it` },
+        ],
+        trend,
+        partialTp: null,
+    };
+    overlay.key = [
+        'vp', side, state, leg.lowIdx, leg.highIdx, leg.poc, leg.touchIdx, leg.triggerIdx, leg.outcome<span class="branch-0 cbranch-no" title="branch not covered" >?.idx,</span> overlay.plan<span class="branch-0 cbranch-no" title="branch not covered" >?.entry,</span> overlay.plan<span class="branch-0 cbranch-no" title="branch not covered" >?.stopLoss,</span> trend.swings.length, trend.swings[trend.swings.length - 1]?.time, n,
+    ].join('|');
+&nbsp;
+    return {
+        ...base,
+        state,
+        statusText: text,
+        plan,
+        warnings,
+        candlesSince: leg.triggerIdx !== null <span class="branch-0 cbranch-no" title="branch not covered" >? n - 1 - leg.triggerIdx </span>: null,
+        bos: { side, level: R(leg.low), swingTime: T(leg.lowIdx), bosTime: T(leg.highIdx) },
+        entryTime: overlay.entryTime,
+        stages,
+        smc: overlay,
+    };
+}
+&nbsp;</pre></td></tr></table></pre>
+
+                <div class='push'></div><!-- for sticky footer -->
+            </div><!-- /wrapper -->
+            <div class='footer quiet pad2 space-top1 center small'>
+                Code coverage generated by
+                <a href="https://istanbul.js.org/" target="_blank" rel="noopener noreferrer">istanbul</a>
+                at 2026-12-03T10:34:08.405Z
+            </div>
+        <script src="../prettify.js"></script>
+        <script>
+            window.onload = function () {
+                prettyPrint();
+            };
+        </script>
+        <script src="../sorter.js"></script>
+        <script src="../block-navigation.js"></script>
+    </body>
+</html>
+    

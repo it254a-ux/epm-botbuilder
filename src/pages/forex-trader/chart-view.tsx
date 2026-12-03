@@ -607,15 +607,26 @@ const ChartView = forwardRef<ChartViewHandle, Props>(function ChartView(
         rightExtra.current = 0;
     };
 
-    // How a chart opens: each candle about 8 pixels wide, sitting at the latest price (zoom out or in from there).
-    // This is set in pixels, not as "a number of candles", so it stays right when the chart box is resized afterwards
-    // (a chart that opened while its box was still small used to stay squeezed into thin slivers).
+    // How a chart opens, on every refresh, visit, market or timeframe change: the same view as the Smart Money reference
+    // screenshot. Candles about 10 pixels apart, the newest one about 87% of the way across, the rest of the width left for
+    // the zones and levels drawn after it. It is set in pixels (not "a number of candles") so it stays right when the box is resized.
+    // Only the person's own zoom or drag changes it afterwards, and a new candle keeps flowing in from the right.
+    const OPEN_BAR_SPACING = 10;
+    const OPEN_RIGHT_SHARE = 0.13;
     const openView = () => {
         const ts = chartRef.current?.timeScale();
         if (!ts) return;
-        // about a third of the chart is left empty on the right, for the boxes and levels drawn after the last candle
-        const w = hostRef.current?.clientWidth || window.innerWidth;
-        ts.applyOptions({ barSpacing: 8, rightOffset: Math.max(6, Math.round((w * 0.35) / 8) - rightExtra.current) });
+        const host = hostRef.current?.clientWidth || window.innerWidth;
+        let axis = 75;
+        try {
+            axis = chartRef.current?.priceScale('right').width() || 75;
+        } catch {
+            /* keep the usual width */
+        }
+        const plot = Math.max(host - axis, 100);
+        // empty candle slots wanted right of the newest candle, minus the ones the drawing already adds (it can go below zero)
+        const gap = Math.round((plot * OPEN_RIGHT_SHARE) / OPEN_BAR_SPACING);
+        ts.applyOptions({ barSpacing: OPEN_BAR_SPACING, rightOffset: gap - rightExtra.current });
         ts.scrollToRealTime();
     };
 
