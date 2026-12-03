@@ -127,7 +127,7 @@ function tradeLink(siteUrl, symbol, side) {
 }
 
 /** Short, clean message for a priority market: the card with the numbers, the picture does the rest. */
-function formatPriorityEntry(r, symbolName, cfg) {
+function formatPriorityEntry(r, symbolName, cfg, { siteUrl, symbol } = {}) {
     const px = engine.px;
     const sell = r.side !== 'BUY';
     const side = sell ? 'SELL' : 'BUY';
@@ -142,13 +142,14 @@ function formatPriorityEntry(r, symbolName, cfg) {
         ].join('\n') + '</blockquote>',
         '',
         `🕒 ${gmtStamp(r.touchTime)}`,
+        ...(siteUrl ? ['', `🔗 <a href="${escapeHtml(tradeLink(siteUrl, symbol, r.side))}">Open ${escapeHtml(symbolName)} on the website to trade</a>`] : []),
         '<i>Signals only, not financial advice.</i>',
     ].join('\n');
 }
 
 /** The Telegram text. No stop-loss line: the trade is a Deriv multiplier whose stake is the stop. Uses Telegram HTML. */
 function formatSmcEntry(r, symbolName, cfg, { siteUrl, symbol, newsNote, htf } = {}) {
-    if (isPriority(symbolName)) return formatPriorityEntry(r, symbolName, cfg);
+    if (isPriority(symbolName)) return formatPriorityEntry(r, symbolName, cfg, { siteUrl, symbol });
     const px = engine.px;
     const sell = r.side !== 'BUY';
     const side = sell ? 'SELL' : 'BUY';

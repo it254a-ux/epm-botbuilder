@@ -42,3 +42,13 @@ describe('tradeLink', () => {
         expect(touch.tradeLink('https://x.y/signals.html', null, 'BUY')).toBe('https://x.y/signals.html');
     });
 });
+
+describe('priority message link', () => {
+    const touch = require('../smc-touch');
+    it('carries the trade link in the text, so WhatsApp (no buttons) has it too', () => {
+        const r = { side: 'SELL', entry: 50980.75, touchTime: 1796293740, tf: 900 };
+        const text = touch.formatSmcEntry(r, 'Wall Street 30', { tpMultiple: 0.35, multiplier: 100 }, { siteUrl: 'https://executiveprimemarkets.site/signals.html', symbol: 'WLDAUD' });
+        expect(text).toContain('PRIORITY SIGNAL');
+        expect(text).toContain('https://executiveprimemarkets.site/?symbol=WLDAUD&amp;side=SELL&amp;strategy=34&amp;mode=mtf#forex_live');
+    });
+});
