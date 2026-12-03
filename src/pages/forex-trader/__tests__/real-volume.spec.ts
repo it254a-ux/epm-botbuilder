@@ -35,8 +35,8 @@ describe('tick volume (gold, forex, indices)', () => {
         const times = [95, 100, 101, 102, 160, 161, 200, 210, 230];
         const ws = { send: async () => ({ history: { times } }) };
         const m = await loadTickVolume(ws, 'frxXAUUSD', 60, 1);
-        expect(m.has(60)).toBe(false); // oldest (95 -> candle 60): incomplete
-        expect(m.get(120)?.volume).toBe(3);
+        expect(m.has(60)).toBe(false); // oldest candle (ticks 95..102): incomplete
+        expect(m.get(120)?.volume).toBe(2);
         expect(m.get(180)?.volume).toBe(3);
     });
 });
