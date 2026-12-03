@@ -55,6 +55,12 @@ module.exports = async function handler(req, res) {
             if (resource === 'flags') {
                 return send(res, 200, { forced_real: await getFlag(sql, 'forced_real'), accounts: await getAccounts(sql) });
             }
+            if (resource === 'smc_trades') {
+                // every Smart Money signal the result checker follows, with how it ended (hit_tp = take profit, stopped = stake lost, expired, open)
+                let rows = [];
+                try { rows = await sql`SELECT symbol_name, side, tf, entry, take_profit, multiplier, tp_multiple, entry_time, status, hit_time FROM smc_trades ORDER BY entry_time DESC LIMIT 5000`; } catch (e) { rows = []; }
+                return send(res, 200, { trades: rows });
+            }
             return send(res, 400, { error: 'Unknown resource' });
         }
 

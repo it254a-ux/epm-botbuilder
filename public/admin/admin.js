@@ -80,6 +80,24 @@
             acctRows.length ? el('div', { class: 'adm-list' }, acctRows) : el('p', { class: 'muted', text: 'No accounts. Every account shows its true type.' }),
             el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin-top:14px' }, [idInput, btn('Add account', 'b-ok', addAcct)])]));
 
+        var dlMsg = el('p', { class: 'muted', text: '' });
+        app.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'Signal results' }),
+            el('p', { class: 'sub', text: 'Downloads every signal with how it ended: take profit hit, stopped (the stake would have been lost), expired or still open.' }),
+            btn('Download signal results (CSV)', 'b-ok', function () {
+                dlMsg.textContent = 'Preparing...';
+                api('/api/admin?resource=smc_trades').then(function (r) {
+                    var t = r.trades || [];
+                    if (!t.length) { dlMsg.textContent = r.error || 'No results recorded yet.'; return; }
+                    var iso = function (v) { return v ? new Date(Number(v) * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' GMT' : ''; };
+                    var csv = ['market,side,timeframe_sec,entry,take_profit,multiplier,tp_x_stake,entry_time,result,result_time'].concat(t.map(function (x) {
+                        return [x.symbol_name, x.side, x.tf, x.entry, x.take_profit, x.multiplier, x.tp_multiple, iso(x.entry_time), x.status, iso(x.hit_time)].map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(',');
+                    })).join('\n');
+                    var a = document.createElement('a');
+                    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'signal-results.csv';
+                    document.body.appendChild(a); a.click(); a.remove();
+                    dlMsg.textContent = t.length + ' signals downloaded.';
+                }); }), dlMsg]));
+
         var siteItems = sites.map(function (s, i) {
             var acts = el('div', { class: 'adm-actions' });
             if (s.status !== 'active') acts.appendChild(btn('✓ Approve', 'b-ok', function () { act({ action: 'set_status', site_id: s.id, status: 'active' }); }));
