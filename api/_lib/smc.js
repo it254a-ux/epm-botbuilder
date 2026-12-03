@@ -28,6 +28,7 @@ exports.analyseSmc = analyseSmc;
  *     A stop and the target in the same candle counts as a loss.
  * Closed candles only. Anything missing, old or unclear: no signal.
  */
+const real_volume_1 = require("./real-volume");
 const smc_control_1 = require("./smc-control");
 const engine_1 = require("./engine");
 exports.SMC_ID = 34;
@@ -48,7 +49,14 @@ const STRONG_BODY_SHARE = 0.5;
 const STALE_AFTER_CANDLES = 3;
 /** If price already ran this share of the way to the target after the entry, the entry has passed. */
 const LATE_SHARE = 0.5;
-const mirror = (c) => ({ time: c.time, open: -c.open, high: -c.low, low: -c.high, close: -c.close });
+const mirror = (c) => ({
+    time: c.time,
+    open: -c.open,
+    high: -c.low,
+    low: -c.high,
+    close: -c.close,
+    ...(c.volume !== undefined ? { volume: c.volume, buyVolume: c.volume - (c.buyVolume ?? 0) } : {}),
+});
 exports.mirror = mirror;
 function pivotHighs(c, side) {
     const out = [];
@@ -324,11 +332,13 @@ function scanOne(c, a, best, lows, highs, nc) {
         const BINS = 24;
         const step = (zoneTop - targetPrice) / BINS;
         const hits = new Array(BINS).fill(0);
+        const real = (0, real_volume_1.hasVolume)(c, hIdx, targetIdx); // crypto: weigh by the REAL traded volume; otherwise by time spent
         for (let k = hIdx; k <= targetIdx; k++) {
             const b0 = Math.max(0, Math.floor((c[k].low - targetPrice) / step));
             const b1 = Math.min(BINS - 1, Math.floor((c[k].high - targetPrice) / step));
+            const w = real ? (c[k].volume ?? 0) / (b1 - b0 + 1) : 1;
             for (let b = b0; b <= b1; b++)
-                hits[b] += 1;
+                hits[b] += w;
         }
         let best = 0;
         for (let b = 1; b < BINS; b++)
