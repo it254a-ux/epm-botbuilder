@@ -3,6 +3,8 @@
 
 function toWhatsAppText(html) {
     return String(html || '')
+        // WhatsApp has no clickable words: a link is written out in full so it is tappable
+        .replace(/<a\s+[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gi, (_m, href, label) => `${label}: ${href}`)
         .replace(/<\/?b>|<\/?strong>/gi, '*')
         .replace(/<\/?i>|<\/?em>/gi, '_')
         .replace(/<br\s*\/?>/gi, '\n')
