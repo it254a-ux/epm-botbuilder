@@ -162,3 +162,12 @@ describe('openForSignal and monitor with a fake Deriv', () => {
         expect(rec.lossStreak).toBe(0);
     });
 });
+
+describe('login without a refresh token', () => {
+    test('a login that has not expired is used; an expired one asks the person to sign in again', async () => {
+        const env = { AUTOTRADE_SECRET: 'x'.repeat(32) };
+        const mk = exp => ({ login: AT.encrypt({ access_token: 'a', refresh_token: '', expires_at: exp }, env), clientId: 'c' });
+        await expect(AT.freshLogin(mk(2000000000), 1700000000000, jest.fn(), env)).resolves.toMatchObject({ access_token: 'a' });
+        await expect(AT.freshLogin(mk(1600000000), 1700000000000, jest.fn(), env)).rejects.toThrow(/sign in on the site again/i);
+    });
+});

@@ -42,15 +42,13 @@ module.exports = async function handler(req, res) {
         if (action === 'save') {
             if (!AT.FREE_FOR_NOW) return send(res, 402, { error: 'This feature needs a subscription.' });
             if (process.env.AUTO_TRADE_OFF === 'on') return send(res, 503, { error: 'Auto-trade is switched off by the admin.' });
-            if (b.enabled && !b.refreshToken) return send(res, 400, { error: 'The login is missing. Sign out and sign in again, then retry.' });
             const rec = existing || { accountId: String(acc.account_id).toUpperCase(), trades: [], tradesToday: 0, lossStreak: 0 };
             rec.accountType = acc.account_type;
             rec.currency = acc.currency;
             rec.clientId = clientId;
             rec.settings = AT.cleanSettings(b.settings || rec.settings || {});
-            if (b.refreshToken) {
-                rec.login = AT.encrypt({ access_token: accessToken, refresh_token: String(b.refreshToken), expires_at: Number(b.expiresAt) || 0 });
-            }
+            // always keep the newest login the page sends (a refresh token is stored only when Deriv gave one)
+            rec.login = AT.encrypt({ access_token: accessToken, refresh_token: b.refreshToken ? String(b.refreshToken) : '', expires_at: Number(b.expiresAt) || 0 });
             rec.enabled = !!b.enabled;
             if (rec.enabled) { rec.lossStreak = 0; rec.note = ''; }
             await AT.saveRecord(sql, rec);

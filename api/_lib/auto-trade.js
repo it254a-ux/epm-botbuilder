@@ -158,6 +158,8 @@ async function verifyAccount(accessToken, clientId, accountId, fetchFn = fetch, 
 async function freshLogin(rec, now, fetchFn = fetch, env = process.env) {
     const login = decrypt(rec.login, env);
     if (login.expires_at && login.expires_at - 90 > Math.floor(now / 1000)) return login;
+    // Deriv gives websites no refresh token: the login lasts until it expires (about 30 days), then the person signs in again
+    if (!login.refresh_token) throw new Error('The Deriv login has expired. Sign in on the site again and turn auto-trade on again.');
     const res = await fetchFn(`${authBase(env)}/token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -348,5 +350,5 @@ async function monitor(sql, opts = {}) {
 
 module.exports = {
     DEFAULTS, LEVELS, FREE_FOR_NOW, cleanSettings, levelReached, decide, encrypt, decrypt, loadRecord, saveRecord, listAccountIds,
-    publicView, sessionOf, allowedSessions, verifyAccount, buyRequest, blockReason, openForSignal, monitor, settle, rollDay, openTrades, apiBase,
+    publicView, sessionOf, allowedSessions, verifyAccount, buyRequest, blockReason, openForSignal, monitor, settle, rollDay, openTrades, apiBase, freshLogin,
 };
