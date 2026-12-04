@@ -126,6 +126,12 @@
                 btn('Partly respecting it (' + GROUPS.partly.length + ' markets)', 'b-info', function () { downloadResults('Partly respecting it', 'signal-results-partly.csv', GROUPS.partly); }),
                 btn('Not respecting it (' + GROUPS.not.length + ' markets)', 'b-warn', function () { downloadResults('Not respecting it', 'signal-results-not-respecting.csv', GROUPS.not); }),
                 btn('All signals', 'b-gold', function () { downloadResults('All signals', 'signal-results.csv', null); })]),
+            el('div', { style: 'margin-top:10px' }, [btn('Fill in the ladder data now', 'b-info', function () {
+                dlMsg.textContent = 'Working... this can take up to a minute. Press it again until it says 0 signals.';
+                api('/api/admin', 'POST', { action: 'ladder_study' }).then(function (r) {
+                    dlMsg.textContent = r && r.report ? 'Done: ' + r.report.studied + ' signals filled in (' + r.report.symbols + ' markets). Press again if the number is not 0, then download.' : ((r && r.error) || 'Something went wrong.');
+                }).catch(function () { dlMsg.textContent = 'Could not reach the server. Try again.'; });
+            })]),
             el('p', { class: 'muted', style: 'margin-top:8px', text: 'Respecting: Wall Street 30, US Tech 100, US 500, USD/CHF, NZD/USD, USD/JPY. Partly: AUD/USD, GBP/USD, EUR/USD. Not: Gold, BTC, ETH, USD/CAD.' }), dlMsg]));
 
         var siteItems = sites.map(function (s, i) {

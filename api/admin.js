@@ -76,6 +76,23 @@ module.exports = async function handler(req, res) {
             (await sql`SELECT id, domain, plan, status, custom_domain_requested, commission_rate_override FROM sites WHERE id = ${siteId} LIMIT 1`)[0];
 
         switch (body.action) {
+            case 'ladder_study': {
+                // fill in "what would the profit ladder have paid" for the signals not studied yet, right now (normally the signal run does it)
+                const deriv = require('./_lib/deriv');
+                const smcResult = require('./_lib/smc-result');
+                let client;
+                try {
+                    client = await deriv.connect();
+                    const report = await smcResult.runStudy(sql, {
+                        now: Math.floor(Date.now() / 1000),
+                        maxSymbols: 8,
+                        getM1Back: (symbol, since) => deriv.getCandlesBack(client, symbol, 60, Math.min(8, Math.max(0.1, (Math.floor(Date.now() / 1000) - since) / 86400 + 0.05))),
+                    });
+                    return send(res, 200, { ok: true, report });
+                } catch (e) {
+                    return send(res, 502, { error: 'Could not reach Deriv: ' + e.message });
+                } finally { try { client && client.close(); } catch (e) { /* ignore */ } }
+            }
             case 'set_flag': {
                 if (body.key !== 'forced_real' || typeof body.on !== 'boolean') return send(res, 400, { error: 'Bad request' });
                 await setFlag(sql, body.key, body.on);
