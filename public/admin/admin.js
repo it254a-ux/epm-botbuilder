@@ -73,7 +73,7 @@
                         if (confirm('Stop showing ' + id + ' as "Real Account"?')) act({ action: 'set_accounts', accounts: accts.filter(function (x) { return x !== id; }) }); })])]);
         });
         app.appendChild(el('div', { class: 'card' }, [el('div', { class: 'adm-head' }, [el('h2', { text: 'Accounts shown as Real Account' }), swState, sw]),
-            el('p', { class: 'sub', text: 'Add an account, change one to a different account, or remove it. It takes effect on the site within a few seconds.' }),
+            
             el('div', { class: 'adm-acct-line' }, [
                 acctRows.length ? el('div', { class: 'adm-list adm-list--one' }, acctRows) : el('p', { class: 'muted', text: 'No accounts. Every account shows its true type.' }),
                 el('div', { class: 'adm-add' }, [idInput, btn('Add account', 'b-ok', addAcct)])])]));
