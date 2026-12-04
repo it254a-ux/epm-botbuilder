@@ -118,3 +118,9 @@ body.adm{font-size:13.5px}
 .adm-item--row .adm-actions button{width:auto}
 .adm-acct-line .adm-add{flex:1 1 280px;margin-top:0;max-width:none;align-self:center}
 @media (max-width:560px){.adm-item--row{grid-template-columns:1fr auto}}
+/* Account label and Real Account cards side by side */
+.adm-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:14px;margin-bottom:14px;align-items:stretch}
+.adm-pair .card{margin-bottom:0}
+.adm-pair .adm-switch-text{min-width:0}
+.adm-pair .adm-acct-line .adm-add{flex:1 1 100%}
+@media (max-width:900px){.adm-pair{grid-template-columns:1fr}}
