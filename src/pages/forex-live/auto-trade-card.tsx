@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getActiveLoginId, getAuthInfo, getDerivAccounts } from '@/external/deriv-core';
+import { useApiBase } from '@/hooks/useApiBase';
+import { isDemoAccount } from '@/utils/account-helpers';
+import { useForcedRealAccounts, useForcedRealEnabled } from '@/utils/forced-real-flag';
 
 /**
  * Auto-trade on priority signals (free for now). The switch asks the server to open a trade on every priority-market signal with the
@@ -29,7 +32,7 @@ interface Status {
     trades?: Trade[];
 }
 
-const DEFAULT: Settings = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0.15 };
+const DEFAULT: Settings = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0 };
 
 interface Acc {
     id: string;
@@ -49,7 +52,13 @@ const credentials = (accountId?: string) => {
         const a = getAuthInfo();
         const id = accountId || getActiveLoginId();
         if (!a || !id) return null;
-        return { accessToken: a.access_token, refreshToken: a.refresh_token, expiresAt: a.expires_at, accountId: id, clientId: process.env.NEXT_PUBLIC_DERIV_APP_ID || '' };
+        return {
+            accessToken: a.access_token,
+            refreshToken: a.refresh_token,
+            expiresAt: a.expires_at,
+            accountId: id,
+            clientId: process.env.NEXT_PUBLIC_DERIV_APP_ID || '',
+        };
     } catch {
         return null;
     }
@@ -74,11 +83,34 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [open, setOpen] = useState(false);
-    const accounts = accountList();
+    const { accountList: apiAccounts, activeLoginid } = useApiBase();
+    const forcedOn = useForcedRealEnabled();
+    const forcedIds = useForcedRealAccounts();
+    // the same accounts the header switcher shows; falls back to the saved list, then to the account in use
+    const accounts: Acc[] = (() => {
+        const fromApi = (apiAccounts || []).map(a => ({
+            id: a.loginid,
+            type: isDemoAccount(a.loginid) ? 'demo' : 'real',
+            currency: a.currency || '',
+        }));
+        if (fromApi.length) return fromApi;
+        const saved = accountList();
+        if (saved.length) return saved;
+        const id = activeLoginid || getActiveLoginId() || '';
+        return id ? [{ id, type: isDemoAccount(id) ? 'demo' : 'real', currency: currency || '' }] : [];
+    })();
     const [account, setAccount] = useState<string>(() => {
-        try { return getActiveLoginId() || accountList()[0]?.id || ''; } catch { return ''; }
+        try {
+            return getActiveLoginId() || accountList()[0]?.id || '';
+        } catch {
+            return '';
+        }
     });
     const picked = accounts.find(a => a.id === account);
+    useEffect(() => {
+        if (!account && accounts[0]) setAccount(accounts[0].id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [accounts.length, activeLoginid]);
 
     const refresh = useCallback(async () => {
         if (!account || !credentials(account)) return;
@@ -106,7 +138,13 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
         setBusy(true);
         setError('');
         try {
-            if (!on && picked?.type === 'real' && !window.confirm(`Turn on auto-trade on your REAL account ${picked.id}? It will open real-money trades on every priority signal, up to ${form.maxPerDay} a day with ${form.stake} ${currency || '$'} each.`)) {
+            if (
+                !on &&
+                picked?.type === 'real' &&
+                !window.confirm(
+                    `Turn on auto-trade on your REAL account ${picked.id}? It will open real-money trades on every priority signal, up to ${form.maxPerDay} a day with ${form.stake} ${currency || '$'} each.`
+                )
+            ) {
                 setBusy(false);
                 return;
             }
@@ -133,31 +171,64 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
     const field = (key: keyof Settings, label: string, step = 1) => (
         <label>
             <span>{label}</span>
-            <input type='number' min='0' step={step} inputMode='decimal' value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: Number(e.target.value) }))} />
+            <input
+                type='number'
+                min='0'
+                step={step}
+                inputMode='decimal'
+                value={form[key]}
+                onChange={e => setForm(f => ({ ...f, [key]: Number(e.target.value) }))}
+            />
         </label>
     );
 
     return (
-        <div className='fl-auto'>
+        <div className={`fl-auto${on ? ' is-on' : ''}`}>
             <div className='fl-auto__head'>
                 <div>
-                    <b>Auto-trade priority signals</b> <em>Free for now</em>
+                    <b>Auto-trade priority signals</b>
                     <small>
-                        Trades the priority markets for you, even when this page is closed. Most you lose: the stake. Profit locks as it climbs. Trades 03:00–19:00 Kenya time (it skips the evening).
+                        Trades the priority markets for you, even when this page is closed. Most you lose: the stake.
+                        Runs 03:00–19:00 Kenya time.
                     </small>
+                    <span className={`fl-auto__pill${on ? ' is-on' : ''}`}>
+                        {on ? 'Running' : 'Off'} <em>· Free for now</em>
+                    </span>
                 </div>
-                <button type='button' className={`fl-auto__switch${on ? ' is-on' : ''}`} disabled={!signedIn || busy || !account} onClick={toggle} aria-pressed={on} aria-label='Auto-trade on or off'>
+                <button
+                    type='button'
+                    className={`fl-auto__switch${on ? ' is-on' : ''}`}
+                    disabled={!signedIn || busy || !account}
+                    onClick={toggle}
+                    aria-pressed={on}
+                    aria-label='Auto-trade on or off'
+                >
                     <span />
                 </button>
             </div>
+            <div className='fl-auto__ladder'>
+                Profit lock
+                {[0.3, 0.5, 0.7, 0.9, 1.1].map(l => (
+                    <i key={l}>{l}×</i>
+                ))}
+            </div>
             {!signedIn && <p className='fl-auto__note'>Sign in to use it.</p>}
-            {signedIn && accounts.length > 0 && (
+            {signedIn && (
                 <label className='fl-auto__acc'>
                     <span>Trade on account</span>
-                    <select value={account} disabled={on || busy} onChange={e => { setStatus(null); setAccount(e.target.value); }}>
+                    <select
+                        value={account}
+                        disabled={on || busy}
+                        onChange={e => {
+                            setStatus(null);
+                            setAccount(e.target.value);
+                        }}
+                    >
+                        {!accounts.length && <option value=''>Sign in to pick an account</option>}
                         {accounts.map(a => (
                             <option key={a.id} value={a.id}>
-                                {a.type === 'real' ? 'Real' : 'Demo'} · {a.id} · {a.currency}
+                                {a.type === 'real' || (forcedOn && forcedIds.includes(a.id)) ? 'Real' : 'Demo'} · {a.id}{' '}
+                                · {a.currency}
                             </option>
                         ))}
                     </select>
@@ -168,39 +239,53 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
             {status?.note && <p className='fl-auto__note'>{status.note}</p>}
             {on && (
                 <p className='fl-auto__note'>
-                    ON · today {status?.tradesToday ?? 0}/{status?.settings?.maxPerDay ?? form.maxPerDay} trades · losses in a row {status?.lossStreak ?? 0}/{status?.settings?.maxLosses ?? form.maxLosses}
+                    ON · today {status?.tradesToday ?? 0}/{status?.settings?.maxPerDay ?? form.maxPerDay} trades ·
+                    losses in a row {status?.lossStreak ?? 0}/{status?.settings?.maxLosses ?? form.maxLosses}
                 </p>
             )}
-            <button type='button' className='fl-auto__more' onClick={() => setOpen(o => !o)}>
+            <button type='button' className={`fl-auto__more${open ? ' is-open' : ''}`} onClick={() => setOpen(o => !o)}>
                 {open ? 'Hide settings' : 'Settings and trades'}
             </button>
-            {open && (
-                <div className='fl-auto__body'>
-                    <div className='fl-auto__grid'>
-                        {field('stake', `Stake (${currency || '$'})`, 0.01)}
-                        {field('maxPerDay', 'Trades per day')}
-                        {field('maxLosses', 'Stop after losses in a row')}
-                        {field('maxOpen', 'Open at once')}
-                        {field('room', 'Lock room (× stake)', 0.01)}
+            <div className={`fl-auto__fold${open ? ' is-open' : ''}`}>
+                <div>
+                    <div className='fl-auto__body'>
+                        <div className='fl-auto__grid'>
+                            {field('stake', `Stake (${currency || '$'})`, 0.01)}
+                            {field('maxPerDay', 'Trades per day')}
+                            {field('maxLosses', 'Stop after losses in a row')}
+                            {field('maxOpen', 'Open at once')}
+                        </div>
+                        <button
+                            type='button'
+                            className='fl-auto__save'
+                            disabled={!signedIn || busy}
+                            onClick={saveSettings}
+                        >
+                            Save settings
+                        </button>
+                        {(status?.trades || []).length ? (
+                            <ul className='fl-auto__list'>
+                                {(status?.trades || []).slice(0, 8).map(t => (
+                                    <li key={t.id}>
+                                        <span className={t.side === 'BUY' ? 'is-buy' : 'is-sell'}>{t.side}</span>{' '}
+                                        {t.name} · {t.status === 'open' ? 'open' : 'closed'}
+                                        {t.profit !== null && t.profit !== undefined ? (
+                                            <span
+                                                className={t.profit >= 0 ? 'is-up' : 'is-down'}
+                                            >{` ${t.profit >= 0 ? '+' : ''}${t.profit}`}</span>
+                                        ) : null}
+                                        {t.status === 'open' && t.lock !== null && t.lock !== undefined
+                                            ? ` · locked +${t.lock}×`
+                                            : ''}
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className='fl-auto__note'>No auto trades yet.</p>
+                        )}
                     </div>
-                    <button type='button' className='fl-auto__save' disabled={!signedIn || busy} onClick={saveSettings}>
-                        Save settings
-                    </button>
-                    {(status?.trades || []).length ? (
-                        <ul className='fl-auto__list'>
-                            {(status?.trades || []).slice(0, 8).map(t => (
-                                <li key={t.id}>
-                                    {t.side} {t.name} · {t.status === 'open' ? 'open' : 'closed'}
-                                    {t.profit !== null && t.profit !== undefined ? ` · ${t.profit >= 0 ? '+' : ''}${t.profit}` : ''}
-                                    {t.status === 'open' && t.lock !== null && t.lock !== undefined ? ` · locked +${t.lock}×` : ''}
-                                </li>
-                            ))}
-                        </ul>
-                    ) : (
-                        <p className='fl-auto__note'>No auto trades yet.</p>
-                    )}
                 </div>
-            )}
+            </div>
         </div>
     );
 };

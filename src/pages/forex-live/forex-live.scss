@@ -1672,70 +1672,115 @@
 
 // Auto-trade on priority signals (the switch under the Total take profit / Total stop loss row)
 .fl-auto {
-    margin-top: 10px;
-    padding: 10px;
-    border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.03);
+    --at-gold: #f5c451;
+    --at-green: #22d39a;
+    margin-top: 12px;
+    padding: 14px;
+    border: 1px solid rgba(245, 196, 81, 0.28);
+    border-radius: 16px;
+    background: linear-gradient(160deg, rgba(245, 196, 81, 0.09), rgba(255, 255, 255, 0.025) 45%, rgba(139, 123, 255, 0.07));
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     font-size: 12px;
+    transition: border-color 0.3s, box-shadow 0.3s;
+
+    &.is-on {
+        border-color: rgba(34, 211, 154, 0.5);
+        box-shadow: 0 10px 34px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(34, 211, 154, 0.12), 0 0 28px rgba(34, 211, 154, 0.12);
+    }
 
     &__head {
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         justify-content: space-between;
-        gap: 10px;
+        gap: 12px;
 
         b {
-            font-size: 12.5px;
-        }
-
-        em {
-            margin-left: 4px;
-            padding: 1px 6px;
-            border-radius: 999px;
-            font-style: normal;
-            font-size: 9px;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-            color: #22c55e;
-            border: 1px solid rgba(34, 197, 94, 0.5);
+            display: block;
+            font-size: 13.5px;
+            letter-spacing: 0.2px;
         }
 
         small {
             display: block;
             margin-top: 3px;
+            opacity: 0.65;
+            font-size: 11px;
+            line-height: 1.4;
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+    }
+
+    &__pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 6px;
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 700;
+        color: #93a0b8;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+
+        &::before {
+            content: '';
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        &.is-on {
+            color: var(--at-green);
+            background: rgba(34, 211, 154, 0.12);
+            border-color: rgba(34, 211, 154, 0.4);
+
+            &::before {
+                box-shadow: 0 0 0 0 rgba(34, 211, 154, 0.6);
+                animation: fl-auto-pulse 2s infinite;
+            }
+        }
+
+        em {
+            font-style: normal;
+            margin-left: 2px;
             opacity: 0.7;
-            line-height: 1.35;
+            font-weight: 600;
         }
     }
 
     &__switch {
         flex: none;
         position: relative;
-        width: 42px;
-        height: 24px;
-        border: 0;
+        width: 52px;
+        height: 28px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 999px;
-        background: rgba(148, 163, 184, 0.35);
+        background: rgba(255, 255, 255, 0.08);
         cursor: pointer;
-        transition: background 0.2s;
+        transition: background 0.3s, box-shadow 0.3s, border-color 0.3s;
 
         span {
             position: absolute;
             top: 3px;
             left: 3px;
-            width: 18px;
-            height: 18px;
+            width: 20px;
+            height: 20px;
             border-radius: 50%;
-            background: #fff;
-            transition: transform 0.2s;
+            background: linear-gradient(145deg, #fff, #c9d2e6);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+            transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1);
         }
 
         &.is-on {
-            background: #22c55e;
+            background: linear-gradient(135deg, #34e8b0, #18b987);
+            border-color: transparent;
+            box-shadow: 0 0 0 4px rgba(34, 211, 154, 0.16), 0 6px 20px rgba(34, 211, 154, 0.4);
 
             span {
-                transform: translateX(18px);
+                transform: translateX(24px);
             }
         }
 
@@ -1745,66 +1790,240 @@
         }
     }
 
+    &__ladder {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: 10px;
+        font-size: 10.5px;
+        color: #93a0b8;
+
+        i {
+            font-style: normal;
+            padding: 2px 8px;
+            border-radius: 7px;
+            font-weight: 700;
+            color: var(--at-gold);
+            background: rgba(245, 196, 81, 0.1);
+            border: 1px solid rgba(245, 196, 81, 0.28);
+        }
+    }
+
     &__note {
-        margin: 6px 0 0;
+        margin: 8px 0 0;
         opacity: 0.8;
+        line-height: 1.4;
     }
 
     &__err {
-        margin: 6px 0 0;
-        color: #ef4444;
+        margin: 8px 0 0;
+        padding: 6px 10px;
+        border-radius: 9px;
+        color: #ff8794;
+        background: rgba(255, 93, 115, 0.1);
+        border: 1px solid rgba(255, 93, 115, 0.3);
     }
 
     &__more,
     &__save {
-        margin-top: 8px;
-        padding: 4px 8px;
-        border: 1px solid rgba(148, 163, 184, 0.3);
-        border-radius: 8px;
-        background: transparent;
+        margin-top: 10px;
+        padding: 6px 12px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.06);
         color: inherit;
-        font-size: 11px;
+        font-size: 11.5px;
+        font-weight: 600;
         cursor: pointer;
+        transition: transform 0.15s, background 0.2s, border-color 0.2s;
+
+        &:hover {
+            transform: translateY(-1px);
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(245, 196, 81, 0.45);
+        }
+
+        &:active {
+            transform: scale(0.98);
+        }
+
+        &:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    }
+
+    &__more {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+
+        &::after {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-right: 2px solid currentColor;
+            border-bottom: 2px solid currentColor;
+            transform: rotate(45deg) translateY(-2px);
+            transition: transform 0.3s;
+        }
+
+        &.is-open::after {
+            transform: rotate(225deg) translateY(-2px);
+        }
+    }
+
+    &__save {
+        color: #1b1200;
+        border-color: transparent;
+        background: linear-gradient(135deg, #f5c451, #ff9f43);
+        box-shadow: 0 6px 18px rgba(245, 196, 81, 0.3);
+
+        &:hover {
+            background: linear-gradient(135deg, #f5c451, #ff9f43);
+            filter: brightness(1.08);
+        }
+    }
+
+    // opens and closes smoothly
+    &__fold {
+        display: grid;
+        grid-template-rows: 0fr;
+        transition: grid-template-rows 0.35s cubic-bezier(0.3, 0.9, 0.3, 1);
+
+        &.is-open {
+            grid-template-rows: 1fr;
+        }
+
+        > div {
+            overflow: hidden;
+            min-height: 0;
+        }
     }
 
     &__grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 8px;
-        margin-top: 8px;
+        gap: 10px;
+        margin-top: 12px;
 
         label {
             display: flex;
             flex-direction: column;
-            gap: 3px;
+            gap: 4px;
+            min-width: 0;
         }
 
         span {
-            font-size: 9px;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
+            font-size: 10.5px;
+            font-weight: 600;
             opacity: 0.7;
+        }
+
+        input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 7px 10px;
+            font-size: 13px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(0, 0, 0, 0.28);
+            color: inherit;
+            transition: border-color 0.2s, box-shadow 0.2s;
+
+            &:focus {
+                outline: none;
+                border-color: var(--at-gold);
+                box-shadow: 0 0 0 3px rgba(245, 196, 81, 0.18);
+            }
         }
     }
 
     &__list {
-        margin: 8px 0 0;
-        padding-left: 16px;
+        display: grid;
+        gap: 5px;
+        margin: 12px 0 0;
+        padding: 0;
+        list-style: none;
         font-size: 11px;
-        opacity: 0.85;
+
+        li {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            padding: 6px 10px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+        }
+
+        .is-buy,
+        .is-sell {
+            padding: 1px 7px;
+            border-radius: 6px;
+            font-weight: 800;
+            font-size: 10px;
+        }
+
+        .is-buy {
+            color: #04261a;
+            background: var(--at-green);
+        }
+
+        .is-sell {
+            color: #fff;
+            background: #ff5d73;
+        }
+
+        .is-up {
+            color: var(--at-green);
+            font-weight: 700;
+        }
+
+        .is-down {
+            color: #ff8794;
+            font-weight: 700;
+        }
+    }
+}
+
+@keyframes fl-auto-pulse {
+    70% {
+        box-shadow: 0 0 0 7px rgba(34, 211, 154, 0);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(34, 211, 154, 0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fl-auto,
+    .fl-auto * {
+        transition: none !important;
+        animation: none !important;
     }
 }
 
 .fl-auto__acc {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    margin-top: 8px;
+    gap: 4px;
+    margin-top: 12px;
 
     span {
-        font-size: 9px;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
+        font-size: 10.5px;
+        font-weight: 600;
         opacity: 0.7;
+    }
+
+    select {
+        padding: 7px 10px;
+        font-size: 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(0, 0, 0, 0.28);
+        color: inherit;
     }
 }
