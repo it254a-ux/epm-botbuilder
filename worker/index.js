@@ -7,6 +7,7 @@ const SECRET_FREE_DEFAULTS = { FLAG_POLL_MS: '2500' }; // free plan allows 50 su
 const HANDLERS = {
     admin: () => import('../api/admin.js'),
     auth: () => import('../api/auth.js'),
+    'auto-trade': () => import('../api/auto-trade.js'),
     bots: () => import('../api/bots.js'),
     'forex-analyse': () => import('../api/forex-analyse.js'),
     'kronos-forecast': () => import('../api/kronos-forecast.js'),

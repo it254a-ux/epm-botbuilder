@@ -348,6 +348,18 @@ module.exports = async function handler(req, res) {
                                     });
                                     out.sent = true;
                                     summary.smc.alerts++;
+                                    // priority market: open it on every account that has auto-trade on (never holds up or breaks the alert)
+                                    if (smcTouch.isPriority(info.underlying_symbol_name)) {
+                                        try {
+                                            out.autoTrade = await Promise.race([
+                                                require('../auto-trade').openForSignal(sql, { symbol, side: r.side === 'BUY' ? 'BUY' : 'SELL', name: info.underlying_symbol_name, multiplier: smcCfg.multiplier }),
+                                                new Promise(resolve => setTimeout(() => resolve('timed out'), 15000)),
+                                            ]);
+                                        } catch (atErr) {
+                                            out.autoTrade = `failed: ${atErr.message}`;
+                                            console.error('signal-watch-mtf: auto-trade failed:', atErr.message);
+                                        }
+                                    }
                                     // remember the trade, so a message goes out when its take profit is reached
                                     try {
                                         await smcResult.recordTrade(sql, { key: alertKey, symbol, symbolName: info.underlying_symbol_name, side: r.side === 'BUY' ? 'BUY' : 'SELL', tf, entry: r.entry, takeProfit: smcTouch.stakeTpPrice(r.entry, smcCfg, r.side === 'BUY' ? 'BUY' : 'SELL'), multiplier: smcCfg.multiplier, tpMultiple: smcCfg.tpMultiple, entryTime: r.touchTime, plan: r });

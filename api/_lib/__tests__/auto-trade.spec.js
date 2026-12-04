@@ -1,0 +1,151 @@
+const AT = require('../auto-trade');
+
+// a tiny in-memory stand-in for the database (only the three queries auto-trade uses)
+function fakeSql() {
+    const store = new Map();
+    const fn = async (strings, ...values) => {
+        const text = strings.join('?');
+        if (/CREATE TABLE/i.test(text)) return [];
+        if (/SELECT value FROM app_values/i.test(text)) return store.has(values[0]) ? [{ value: store.get(values[0]) }] : [];
+        if (/SELECT key FROM app_values/i.test(text)) return [...store.keys()].filter(k => k.startsWith('auto_trade:')).map(key => ({ key }));
+        if (/INSERT INTO app_values/i.test(text)) { store.set(values[0], values[1]); return []; }
+        throw new Error('unexpected query ' + text);
+    };
+    fn.store = store;
+    return fn;
+}
+
+const env = { AUTOTRADE_SECRET: 'test-secret' };
+const NOW = Date.UTC(2026, 11, 3, 12, 0, 0);
+
+function record(over = {}) {
+    return {
+        accountId: 'VRTC1', accountType: 'demo', currency: 'USD', clientId: '1', enabled: true,
+        settings: AT.cleanSettings({}), trades: [], tradesToday: 0, lossStreak: 0,
+        login: AT.encrypt({ access_token: 'a', refresh_token: 'r', expires_at: 9999999999 }, env), ...over,
+    };
+}
+
+describe('profit lock ladder', () => {
+    it('reaches the levels', () => {
+        expect(AT.levelReached(0.3)).toBe(null);
+        expect(AT.levelReached(0.35)).toBe(0.35);
+        expect(AT.levelReached(0.6)).toBe(0.5);
+        expect(AT.levelReached(0.7)).toBe(0.7);
+        expect(AT.levelReached(0.99)).toBe(0.7);
+        expect(AT.levelReached(1.2)).toBe(1);
+        expect(AT.levelReached(1.5)).toBe(1.5);
+        expect(AT.levelReached(2.2)).toBe(2);
+    });
+    it('locks the level minus the room, only upwards, and closes when profit falls back to the lock', () => {
+        let t = { peak: 0, lock: null };
+        let d = AT.decide(t, 0.2, 1, 0.15); expect(d).toEqual({ peak: 0.2, lock: null, close: false });
+        d = AT.decide(t = { ...t, ...d }, 0.35, 1, 0.15); expect(d.lock).toBeCloseTo(0.2); expect(d.close).toBe(false);
+        d = AT.decide(t = { ...t, ...d }, 0.5, 1, 0.15); expect(d.lock).toBeCloseTo(0.35);
+        d = AT.decide(t = { ...t, ...d }, 0.4, 1, 0.15); expect(d.lock).toBeCloseTo(0.35); expect(d.close).toBe(false);
+        d = AT.decide(t = { ...t, ...d }, 0.35, 1, 0.15); expect(d.close).toBe(true);
+        d = AT.decide({ peak: 1.0, lock: 0.85 }, 0.8, 1, 0.15); expect(d.close).toBe(true);
+    });
+    it('works on any stake (profit as a multiple of the stake)', () => {
+        const d = AT.decide({ peak: 0, lock: null }, 3.5, 10, 0.15);
+        expect(d.lock).toBeCloseTo(0.2);
+        expect(AT.decide({ peak: 3.5, lock: 0.2 }, 2, 10, 0.15).close).toBe(true);
+    });
+});
+
+describe('settings and storage', () => {
+    it('keeps settings inside limits', () => {
+        const s = AT.cleanSettings({ stake: 99999, maxPerDay: 0, room: 5, stopLoss: 5 });
+        expect(s.stake).toBe(1000); expect(s.maxPerDay).toBe(1); expect(s.room).toBe(0.3); expect(s.stopLoss).toBe(0.95);
+        expect(AT.cleanSettings({})).toMatchObject({ stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0.15, stopLoss: 0.75 });
+    });
+    it('encrypts the login and reads it back; a wrong key cannot read it', () => {
+        const text = AT.encrypt({ refresh_token: 'secret-r' }, env);
+        expect(text).not.toContain('secret-r');
+        expect(AT.decrypt(text, env)).toEqual({ refresh_token: 'secret-r' });
+        expect(() => AT.decrypt(text, { AUTOTRADE_SECRET: 'other' })).toThrow();
+    });
+    it('the public view never shows the login', () => {
+        expect(JSON.stringify(AT.publicView(record()))).not.toMatch(/login|refresh|access/);
+    });
+});
+
+describe('who may trade', () => {
+    const sig = { symbol: 'frxUSDCHF', side: 'BUY' };
+    it('blocks real accounts, the daily limit, too many open, duplicates and the master switch', () => {
+        expect(AT.blockReason(record(), sig, NOW, {})).toBe('');
+        expect(AT.blockReason(record({ accountType: 'real' }), sig, NOW, {})).toMatch(/demo/);
+        expect(AT.blockReason(record({ accountType: 'real' }), sig, NOW, { AUTO_TRADE_ALLOW_REAL: 'on' })).toBe('');
+        expect(AT.blockReason(record({ enabled: false }), sig, NOW, {})).toBe('off');
+        expect(AT.blockReason(record({ day: '2026-12-03', tradesToday: 10 }), sig, NOW, {})).toMatch(/daily/);
+        expect(AT.blockReason(record({ day: '2026-12-02', tradesToday: 10 }), sig, NOW, {})).toBe('');
+        const open = n => Array.from({ length: n }, (_, i) => ({ id: i, symbol: 'x' + i, side: 'BUY', status: 'open', stake: 1 }));
+        expect(AT.blockReason(record({ trades: open(2) }), sig, NOW, {})).toMatch(/open/);
+        expect(AT.blockReason(record({ trades: [{ id: 1, symbol: 'frxUSDCHF', side: 'BUY', status: 'open', stake: 1 }] }), sig, NOW, {})).toMatch(/same/);
+        expect(AT.blockReason(record(), sig, NOW, { AUTO_TRADE_OFF: 'on' })).toMatch(/admin/);
+    });
+    it('the buy request has only the stop loss (0.75 x stake) and the right contract', () => {
+        const r = AT.buyRequest(record(), { symbol: 'frxUSDCHF', side: 'SELL' });
+        expect(r.parameters).toMatchObject({ contract_type: 'MULTDOWN', underlying_symbol: 'frxUSDCHF', amount: 1, multiplier: 100, limit_order: { stop_loss: 0.75 } });
+        expect(r.parameters.limit_order.take_profit).toBeUndefined();
+    });
+});
+
+describe('openForSignal and monitor with a fake Deriv', () => {
+    const fakeSession = script => async () => ({ send: async req => script(req), close() {} });
+
+    it('opens a trade on an enabled demo account and counts it', async () => {
+        const sql = fakeSql();
+        await AT.saveRecord(sql, record());
+        const sent = [];
+        const res = await AT.openForSignal(sql, { symbol: 'frxUSDCHF', side: 'BUY', name: 'USD/CHF' }, {
+            now: () => NOW, env: {}, session: fakeSession(req => { sent.push(req); return { buy: { contract_id: 77 } }; }),
+        });
+        expect(res).toEqual([{ account: 'VRTC1', opened: 77 }]);
+        expect(sent[0].buy).toBe('1');
+        const rec = await AT.loadRecord(sql, 'VRTC1');
+        expect(rec.tradesToday).toBe(1);
+        expect(rec.trades[0]).toMatchObject({ id: 77, status: 'open', side: 'BUY' });
+    });
+
+    it('does nothing for a real account', async () => {
+        const sql = fakeSql();
+        await AT.saveRecord(sql, record({ accountType: 'real' }));
+        const res = await AT.openForSignal(sql, { symbol: 'frxUSDCHF', side: 'BUY' }, { now: () => NOW, env: {}, session: fakeSession(() => { throw new Error('must not be called'); }) });
+        expect(res[0].skipped).toMatch(/demo/);
+    });
+
+    it('moves the lock up and closes the trade when profit falls back', async () => {
+        const sql = fakeSql();
+        await AT.saveRecord(sql, record({ trades: [{ id: 5, symbol: 'frxUSDCHF', side: 'BUY', stake: 1, status: 'open', peak: 0, lock: null }] }));
+        const profits = [0.1, 0.36, 0.5, 0.4, 0.33]; // lock +0.20 at 0.36, +0.35 at 0.5; closes at 0.33
+        let i = 0; const sold = [];
+        const notes = [];
+        await AT.monitor(sql, {
+            now: () => NOW, windowMs: 1000, pollMs: 0, notify: m => notes.push(m),
+            session: fakeSession(req => {
+                if (req.proposal_open_contract) return { proposal_open_contract: { profit: profits[Math.min(i++, profits.length - 1)], is_sold: 0 } };
+                if (req.sell) { sold.push(req.sell); return { sell: { sold_for: 1.33 } }; }
+            }),
+        });
+        expect(sold).toEqual([5]);
+        const rec = await AT.loadRecord(sql, 'VRTC1');
+        expect(rec.trades[0]).toMatchObject({ status: 'closed', profit: 0.33 });
+        expect(rec.lossStreak).toBe(0);
+    });
+
+    it('stops itself after the allowed number of losses in a row', () => {
+        const rec = record({ settings: AT.cleanSettings({ maxLosses: 2 }) });
+        const t1 = { status: 'open' }; const t2 = { status: 'open' };
+        expect(AT.settle(rec, t1, -0.75)).toBe('');
+        expect(rec.enabled).toBe(true);
+        expect(AT.settle(rec, t2, -0.75)).toMatch(/stopped itself/);
+        expect(rec.enabled).toBe(false);
+    });
+
+    it('a win resets the loss streak', () => {
+        const rec = record({ lossStreak: 2 });
+        AT.settle(rec, { status: 'open' }, 0.3);
+        expect(rec.lossStreak).toBe(0);
+    });
+});

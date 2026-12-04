@@ -1,0 +1,345 @@
+// Auto-trade on priority signals, on the server (so it keeps trading when the browser is closed).
+//
+// How it works
+//   - The person turns it on in the Forex Live trade panel. The page sends the Deriv login (access + refresh token) of the account
+//     it is using. It is stored ENCRYPTED (AES-256-GCM) in the database; the key comes from AUTOTRADE_SECRET (or SIGNALS_SECRET).
+//   - When a priority-market Smart Money signal goes out, openForSignal() opens one multiplier trade on every account that has it on.
+//     The only order sent to Deriv is the stop loss: 0.75 x the stake (the most a trade can lose). There is no take profit.
+//   - monitor() (called every minute by a cron service, see api/auto-trade.js) watches the open trades and moves the profit lock up:
+//         profit reaches +0.35x stake  -> locks +0.20x      (the level reached, minus the room 0.15x)
+//         +0.50x -> +0.35x    +0.70x -> +0.55x    +1.00x -> +0.85x    then every +0.5x   (e.g. +1.50x -> +1.35x)
+//     The lock only goes up. When the profit falls back to the lock, the trade is closed at the market price.
+//   - Safety: demo accounts only (unless AUTO_TRADE_ALLOW_REAL=on), a limit of trades per day, a stop after some losses in a row,
+//     a limit of trades open at once, and an admin master switch (AUTO_TRADE_OFF=on stops everything).
+//
+// Nothing here talks to Deriv by itself: `deps.session(record)` returns the connection, so the logic can be tested with a fake.
+const crypto = require('crypto');
+
+const DEFAULTS = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0.15, stopLoss: 0.75, multiplier: 100 };
+const LEVELS = [0.35, 0.5, 0.7, 1.0];
+/** The first lock is triggered at LEVELS[0]. The service is free for now: flip this to require a subscription later. */
+const FREE_FOR_NOW = true;
+
+const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const money = v => Math.round(v * 100) / 100;
+
+/** Keeps every setting inside sensible limits (the page and the server both pass through this). */
+function cleanSettings(raw = {}) {
+    return {
+        stake: clamp(money(num(raw.stake, DEFAULTS.stake)), 0.35, 1000),
+        maxPerDay: clamp(Math.round(num(raw.maxPerDay, DEFAULTS.maxPerDay)), 1, 100),
+        maxLosses: clamp(Math.round(num(raw.maxLosses, DEFAULTS.maxLosses)), 1, 20),
+        maxOpen: clamp(Math.round(num(raw.maxOpen, DEFAULTS.maxOpen)), 1, 10),
+        room: clamp(Math.round(num(raw.room, DEFAULTS.room) * 100) / 100, 0.05, 0.3),
+        stopLoss: clamp(Math.round(num(raw.stopLoss, DEFAULTS.stopLoss) * 100) / 100, 0.1, 0.95),
+        multiplier: clamp(Math.round(num(raw.multiplier, DEFAULTS.multiplier)), 1, 1000),
+    };
+}
+
+// ---------- the profit lock ladder ----------
+/** The highest ladder level this profit (as a multiple of the stake) has reached, or null. */
+function levelReached(frac) {
+    let level = null;
+    for (const l of LEVELS) if (frac >= l - 1e-9) level = l;
+    if (frac >= 1.5 - 1e-9) level = Math.floor(frac * 2 + 1e-9) / 2; // beyond +1.0x a level every +0.5x
+    return level;
+}
+
+/**
+ * One look at an open trade. `trade` has peak (best profit so far) and lock (the locked profit, a multiple of the stake, or null).
+ * Returns the new peak and lock, and whether the trade must be closed now (profit fell back to the lock).
+ */
+function decide(trade, profit, stake, room) {
+    const peak = Math.max(Number(trade.peak) || 0, profit);
+    const level = levelReached(peak / stake);
+    let lock = trade.lock === null || trade.lock === undefined ? null : Number(trade.lock);
+    if (level !== null) {
+        const newLock = Math.round((level - room) * 10000) / 10000;
+        if (lock === null || newLock > lock) lock = newLock;
+    }
+    return { peak, lock, close: lock !== null && profit / stake <= lock + 1e-9 };
+}
+
+// ---------- the stored token ----------
+function secretKey(env = process.env) {
+    const material = env.AUTOTRADE_SECRET || env.SIGNALS_SECRET || env.TURSO_AUTH_TOKEN;
+    if (!material) throw new Error('The server has no secret to protect the token with (set AUTOTRADE_SECRET).');
+    return crypto.createHash('sha256').update(String(material)).digest();
+}
+function encrypt(obj, env = process.env) {
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv('aes-256-gcm', secretKey(env), iv);
+    const data = Buffer.concat([c.update(JSON.stringify(obj), 'utf8'), c.final()]);
+    return ['v1', iv.toString('base64'), c.getAuthTag().toString('base64'), data.toString('base64')].join('.');
+}
+function decrypt(text, env = process.env) {
+    const [v, iv, tag, data] = String(text || '').split('.');
+    if (v !== 'v1') throw new Error('Unreadable stored login.');
+    const d = crypto.createDecipheriv('aes-256-gcm', secretKey(env), Buffer.from(iv, 'base64'));
+    d.setAuthTag(Buffer.from(tag, 'base64'));
+    return JSON.parse(Buffer.concat([d.update(Buffer.from(data, 'base64')), d.final()]).toString('utf8'));
+}
+
+// ---------- storage: one small JSON row per account, in app_values ----------
+let tableReady = false;
+async function ensureTable(sql) {
+    if (tableReady) return;
+    await sql`CREATE TABLE IF NOT EXISTS app_values (
+        key        TEXT PRIMARY KEY,
+        value      TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`;
+    tableReady = true;
+}
+const recKey = id => `auto_trade:${String(id).toUpperCase()}`;
+async function loadRecord(sql, id) {
+    await ensureTable(sql);
+    const rows = await sql`SELECT value FROM app_values WHERE key = ${recKey(id)} LIMIT 1`;
+    if (!rows.length) return null;
+    try { return JSON.parse(rows[0].value); } catch { return null; }
+}
+async function saveRecord(sql, rec) {
+    await ensureTable(sql);
+    const value = JSON.stringify(rec);
+    await sql`INSERT INTO app_values (key, value, updated_at) VALUES (${recKey(rec.accountId)}, ${value}, now())
+              ON CONFLICT (key) DO UPDATE SET value = ${value}, updated_at = now()`;
+}
+async function listAccountIds(sql) {
+    await ensureTable(sql);
+    const rows = await sql`SELECT key FROM app_values WHERE key LIKE 'auto_trade:%'`;
+    return rows.map(r => String(r.key).slice('auto_trade:'.length));
+}
+
+const today = now => new Date(now).toISOString().slice(0, 10);
+/** A record seen on a new day starts its daily count again. */
+function rollDay(rec, now) {
+    const d = today(now);
+    if (rec.day !== d) { rec.day = d; rec.tradesToday = 0; }
+    return rec;
+}
+const openTrades = rec => (rec.trades || []).filter(t => t.status === 'open');
+
+/** The public view of a record (never any token). */
+function publicView(rec, now = Date.now()) {
+    if (!rec) return { enabled: false, saved: false, settings: cleanSettings({}), trades: [] };
+    rollDay(rec, now);
+    return {
+        saved: true,
+        enabled: !!rec.enabled,
+        accountId: rec.accountId,
+        accountType: rec.accountType,
+        currency: rec.currency,
+        settings: rec.settings,
+        tradesToday: rec.tradesToday || 0,
+        lossStreak: rec.lossStreak || 0,
+        note: rec.note || '',
+        free: FREE_FOR_NOW,
+        trades: (rec.trades || []).slice(-15).reverse(),
+    };
+}
+
+// ---------- Deriv login (the same calls the website makes) ----------
+const apiBase = (env = process.env) => env.DERIV_API_BASE || (env.NEXT_PUBLIC_DERIV_ENV === 'preview'
+    ? 'https://staging-api.derivws.com/trading/v1/options' : 'https://api.derivws.com/trading/v1/options');
+const authBase = (env = process.env) => env.DERIV_AUTH_BASE || (env.NEXT_PUBLIC_DERIV_ENV === 'preview'
+    ? 'https://staging-auth.deriv.com/oauth2' : 'https://auth.deriv.com/oauth2');
+
+/** Checks that this access token really belongs to this account (asks Deriv). Returns the account row. */
+async function verifyAccount(accessToken, clientId, accountId, fetchFn = fetch, env = process.env) {
+    const res = await fetchFn(`${apiBase(env)}/accounts`, { headers: { Authorization: `Bearer ${accessToken}`, 'Deriv-App-ID': String(clientId) } });
+    if (!res.ok) throw new Error('Deriv did not accept this login. Sign in again.');
+    const list = ((await res.json()).data) || [];
+    const acc = list.find(a => String(a.account_id).toUpperCase() === String(accountId).toUpperCase());
+    if (!acc) throw new Error('That account is not on this login.');
+    return acc;
+}
+
+/** Gives back a working access token, refreshing it when it is about to expire. Updates `rec.login` (encrypted) when refreshed. */
+async function freshLogin(rec, now, fetchFn = fetch, env = process.env) {
+    const login = decrypt(rec.login, env);
+    if (login.expires_at && login.expires_at - 90 > Math.floor(now / 1000)) return login;
+    const res = await fetchFn(`${authBase(env)}/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: login.refresh_token, client_id: String(rec.clientId) }).toString(),
+    });
+    if (!res.ok) throw new Error(`The Deriv login expired and could not be renewed (${res.status}). Turn auto-trade on again on the site.`);
+    const t = await res.json();
+    const next = {
+        access_token: t.access_token,
+        refresh_token: t.refresh_token || login.refresh_token,
+        expires_at: t.expires_at ?? Math.floor(now / 1000) + Number(t.expires_in || 3600),
+    };
+    rec.login = encrypt(next, env);
+    return next;
+}
+
+/** A connected, already signed-in Deriv socket for this account (the OTP address the website uses). */
+async function openSession(rec, now = Date.now(), env = process.env) {
+    const login = await freshLogin(rec, now, fetch, env);
+    const res = await fetch(`${apiBase(env)}/accounts/${rec.accountId}/otp`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${login.access_token}`, 'Deriv-App-ID': String(rec.clientId) },
+    });
+    if (!res.ok) throw new Error(`Could not open a trading session (${res.status}).`);
+    const url = ((await res.json()).data || {}).url;
+    return require('./deriv').connect(url);
+}
+
+// ---------- opening a trade ----------
+const CONTRACT = { BUY: 'MULTUP', SELL: 'MULTDOWN' };
+function buyRequest(rec, sig) {
+    const s = rec.settings;
+    return {
+        buy: '1',
+        price: s.stake,
+        parameters: {
+            contract_type: CONTRACT[sig.side === 'BUY' ? 'BUY' : 'SELL'],
+            underlying_symbol: sig.symbol,
+            currency: rec.currency,
+            basis: 'stake',
+            amount: s.stake,
+            multiplier: s.multiplier,
+            limit_order: { stop_loss: money(s.stake * s.stopLoss) },
+        },
+    };
+}
+
+/** Why this account must not open another trade right now, or '' when it may. */
+function blockReason(rec, sig, now, env = process.env) {
+    if (env.AUTO_TRADE_OFF === 'on') return 'switched off by the admin';
+    if (!rec.enabled) return 'off';
+    if (rec.accountType !== 'demo' && env.AUTO_TRADE_ALLOW_REAL !== 'on') return 'demo accounts only';
+    rollDay(rec, now);
+    if ((rec.tradesToday || 0) >= rec.settings.maxPerDay) return 'daily trade limit reached';
+    if (openTrades(rec).length >= rec.settings.maxOpen) return 'too many trades open';
+    if (openTrades(rec).some(t => t.symbol === sig.symbol && t.side === sig.side)) return 'same trade already open';
+    return '';
+}
+
+/**
+ * A priority signal has gone out: open it on every account that has auto-trade on.
+ * sig = { symbol: 'frxGBPUSD', side: 'BUY'|'SELL', name: 'Wall Street 30' }.  Never throws.
+ */
+async function openForSignal(sql, sig, deps = {}) {
+    const now = (deps.now || Date.now)();
+    const session = deps.session || openSession;
+    const out = [];
+    let ids = [];
+    try { ids = await listAccountIds(sql); } catch (e) { return [{ error: e.message }]; }
+    for (const id of ids) {
+        let rec;
+        try {
+            rec = await loadRecord(sql, id);
+            if (!rec) continue;
+            const why = blockReason(rec, sig, now, deps.env || process.env);
+            if (why) { out.push({ account: id, skipped: why }); if (why !== 'off') await saveRecord(sql, rec); continue; }
+            const client = await session(rec, now);
+            try {
+                const res = await client.send(buyRequest(rec, sig));
+                const b = res.buy || {};
+                const contractId = b.contract_id;
+                if (!contractId) throw new Error('Deriv did not return a trade number.');
+                rec.tradesToday = (rec.tradesToday || 0) + 1;
+                rec.trades = (rec.trades || []).concat({
+                    id: contractId, symbol: sig.symbol, name: sig.name || sig.symbol, side: sig.side,
+                    stake: rec.settings.stake, openedAt: Math.floor(now / 1000), peak: 0, lock: null, status: 'open', profit: null,
+                }).slice(-60);
+                rec.note = '';
+                out.push({ account: id, opened: contractId });
+            } finally { try { client.close(); } catch { /* ignore */ } }
+        } catch (e) {
+            out.push({ account: id, error: e.message });
+            if (rec) { rec.note = `Last trade could not open: ${e.message}`.slice(0, 200); }
+        }
+        if (rec) { try { await saveRecord(sql, rec); } catch { /* ignore */ } }
+    }
+    return out;
+}
+
+// ---------- watching the open trades ----------
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/** Applies the finished result of a trade to the record (loss streak, auto-off). Returns a Telegram text when it switched itself off. */
+function settle(rec, trade, profit) {
+    trade.status = 'closed';
+    trade.profit = money(profit);
+    if (profit < 0) rec.lossStreak = (rec.lossStreak || 0) + 1; else rec.lossStreak = 0;
+    if (rec.enabled && rec.lossStreak >= rec.settings.maxLosses) {
+        rec.enabled = false;
+        rec.note = `Stopped itself after ${rec.lossStreak} losses in a row.`;
+        return `⏸ Auto-trade stopped itself on ${rec.accountId}: ${rec.lossStreak} losses in a row. Turn it on again on the site when you want.`;
+    }
+    return '';
+}
+
+/**
+ * Looks at every open trade of one account for `windowMs`, every `pollMs`: updates the peak / lock and closes a trade whose profit
+ * fell back to its lock. Returns text messages to send (auto-off notices).
+ */
+async function watchAccount(sql, rec, { windowMs, pollMs, now, session }) {
+    const msgs = [];
+    if (!openTrades(rec).length) return msgs;
+    const client = await session(rec, now());
+    const stop = now() + windowMs;
+    try {
+        do {
+            for (const t of openTrades(rec)) {
+                let c;
+                try { c = (await client.send({ proposal_open_contract: 1, contract_id: t.id })).proposal_open_contract; } catch (e) { continue; }
+                if (!c) continue;
+                const profit = Number(c.profit);
+                if (c.is_sold === 1 || c.is_sold === true || c.status === 'sold' || c.status === 'won' || c.status === 'lost') {
+                    const m = settle(rec, t, Number.isFinite(profit) ? profit : Number(c.sell_price) - Number(c.buy_price));
+                    if (m) msgs.push(m);
+                    continue;
+                }
+                if (!Number.isFinite(profit)) continue;
+                const d = decide(t, profit, t.stake, rec.settings.room);
+                t.peak = d.peak; t.lock = d.lock; t.profit = money(profit);
+                if (d.close) {
+                    try {
+                        const sold = await client.send({ sell: t.id, price: 0 });
+                        const sp = sold.sell || {};
+                        const final = Number.isFinite(Number(sp.sold_for)) ? Number(sp.sold_for) - t.stake : profit;
+                        const m = settle(rec, t, final);
+                        if (m) msgs.push(m);
+                    } catch (e) { rec.note = `Could not close trade ${t.id}: ${e.message}`.slice(0, 200); }
+                }
+            }
+            if (!openTrades(rec).length) break;
+            await saveRecord(sql, rec);
+            if (now() + pollMs >= stop) break;
+            await sleep(pollMs);
+        } while (now() < stop);
+    } finally { try { client.close(); } catch { /* ignore */ } }
+    return msgs;
+}
+
+/** The every-minute job: watches the open trades of every account for about `windowMs`. */
+async function monitor(sql, opts = {}) {
+    const now = opts.now || Date.now;
+    const session = opts.session || openSession;
+    const windowMs = opts.windowMs ?? 40000;
+    const pollMs = opts.pollMs ?? 3000;
+    const report = [];
+    let ids = [];
+    try { ids = await listAccountIds(sql); } catch (e) { return [{ error: e.message }]; }
+    await Promise.all(ids.map(async id => {
+        try {
+            const rec = await loadRecord(sql, id);
+            if (!rec || !openTrades(rec).length) return;
+            const msgs = await watchAccount(sql, rec, { windowMs, pollMs, now, session });
+            await saveRecord(sql, rec);
+            report.push({ account: id, open: openTrades(rec).length });
+            if (opts.notify) for (const m of msgs) { try { await opts.notify(m); } catch { /* ignore */ } }
+        } catch (e) { report.push({ account: id, error: e.message }); }
+    }));
+    return report;
+}
+
+module.exports = {
+    DEFAULTS, LEVELS, FREE_FOR_NOW, cleanSettings, levelReached, decide, encrypt, decrypt, loadRecord, saveRecord, listAccountIds,
+    publicView, verifyAccount, buyRequest, blockReason, openForSignal, monitor, settle, rollDay, openTrades, apiBase,
+};

@@ -1,5 +1,6 @@
 import { useEffect, useState, type MutableRefObject } from 'react';
 import { setMeasureContext } from '../forex-trader/measure-context';
+import AutoTradeCard from './auto-trade-card';
 import ProfitEstimate from './profit-estimate';
 import { amountsFromPlan, type PlanLevels, type Side, type TradeInput } from './trade-engine';
 
@@ -243,6 +244,8 @@ const TradePanel = ({ symbol, currency, multipliers, disabled, pending, onTrade,
                     <input type='number' min='0' step='any' inputMode='decimal' placeholder='All trades of a click' value={prefs.groupSl} onChange={e => set({ groupSl: e.target.value })} />
                 </label>
             </div>
+
+            <AutoTradeCard currency={currency} signedIn={!disabled} />
 
             <ProfitEstimate symbol={symbol} currency={currency} stake={Number(prefs.stake)} multiplier={prefs.multiplier} count={prefs.count} />
 
