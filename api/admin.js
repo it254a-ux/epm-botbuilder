@@ -58,7 +58,7 @@ module.exports = async function handler(req, res) {
             if (resource === 'smc_trades') {
                 // every Smart Money signal the result checker follows, with how it ended (hit_tp = take profit, stopped = stake lost, expired, open)
                 let rows = [];
-                try { rows = await sql`SELECT symbol_name, side, tf, entry, take_profit, multiplier, tp_multiple, entry_time, status, hit_time, best_x, worst_x, best_time, ladder_x, ladder_status, ladder_time FROM smc_trades ORDER BY entry_time DESC LIMIT 5000`; } catch (e) {
+                try { rows = await sql`SELECT symbol_name, side, tf, entry, take_profit, multiplier, tp_multiple, entry_time, status, hit_time, best_x, worst_x, best_time, ladder_x, ladder_status, ladder_time, ladder75_x FROM smc_trades ORDER BY entry_time DESC LIMIT 5000`; } catch (e) {
                     // the ladder columns do not exist yet (the first signal run after the update adds them): the plain list still works
                     try { rows = await sql`SELECT symbol_name, side, tf, entry, take_profit, multiplier, tp_multiple, entry_time, status, hit_time FROM smc_trades ORDER BY entry_time DESC LIMIT 5000`; } catch (e2) { rows = []; }
                 }

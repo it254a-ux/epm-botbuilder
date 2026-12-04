@@ -2,12 +2,14 @@
 // Used by the admin download so the ladder can be judged on real past signals. Profit is counted as a multiple of the stake:
 // price move (as a fraction) x multiplier, so +0.35 means the trade is up 35% of its stake.
 //
-// The ladder (same rule as api/_lib/auto-trade.js): the most a trade can lose is -0.75; at +0.35 it locks +0.20, at +0.50 +0.35,
+// The ladder (same rule as api/_lib/auto-trade.js): the most a trade can lose is the whole stake (-1; the older version used -0.75, still
+// reported as ladder75 for comparison); at +0.35 it locks +0.20, at +0.50 +0.35,
 // at +0.70 +0.55, at +1.00 +0.85, then every +0.5 (the lock is always 0.15 below the level). The trade closes at the lock.
 // Candles do not show the order of moves inside one minute, so inside a candle the bad move is counted first (the careful way).
 const { levelReached } = require('./auto-trade');
 
-const STOP = 0.75;
+const STOP = 1;
+const STOP_OLD = 0.75;
 const ROOM = 0.15;
 const HORIZON = 48 * 3600;
 
@@ -17,6 +19,10 @@ const HORIZON = 48 * 3600;
  * when the best was reached, and what the ladder would have paid.
  */
 function study(t, m1, now) {
+    return { ...run(t, m1, now, STOP), ladder75: (({ ladderX, ladderStatus, ladderTime }) => ({ ladderX, ladderStatus, ladderTime }))(run(t, m1, now, STOP_OLD)) };
+}
+
+function run(t, m1, now, STOPLEVEL) {
     const buy = t.side === 'BUY';
     const mult = Number(t.multiplier);
     const end = Math.min(now, t.entryTime + HORIZON);
@@ -29,7 +35,7 @@ function study(t, m1, now) {
         lastClose = ((buy ? c.close - t.entry : t.entry - c.close) / t.entry) * mult;
         // the ladder: bad move first, against the stop that stood before this candle
         if (!ladder) {
-            const stop = lock === null ? -STOP : lock;
+            const stop = lock === null ? -STOPLEVEL : lock;
             if (adv <= stop + 1e-9) ladder = { x: stop, status: lock === null ? 'stopped' : 'locked', time: c.time };
             else {
                 peak = Math.max(peak, fav);
@@ -53,4 +59,4 @@ function study(t, m1, now) {
     return { bestX: r4(best), worstX: r4(worst), bestTime, ladderX: r4(ladder.x), ladderStatus: ladder.status, ladderTime: ladder.time, complete };
 }
 
-module.exports = { study, STOP, ROOM, HORIZON };
+module.exports = { study, STOP, STOP_OLD, ROOM, HORIZON };

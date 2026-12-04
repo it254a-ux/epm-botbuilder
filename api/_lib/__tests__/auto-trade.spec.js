@@ -56,8 +56,8 @@ describe('profit lock ladder', () => {
 describe('settings and storage', () => {
     it('keeps settings inside limits', () => {
         const s = AT.cleanSettings({ stake: 99999, maxPerDay: 0, room: 5, stopLoss: 5 });
-        expect(s.stake).toBe(1000); expect(s.maxPerDay).toBe(1); expect(s.room).toBe(0.3); expect(s.stopLoss).toBe(0.95);
-        expect(AT.cleanSettings({})).toMatchObject({ stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0.15, stopLoss: 0.75 });
+        expect(s.stake).toBe(1000); expect(s.maxPerDay).toBe(1); expect(s.room).toBe(0.3); expect(s.stopLoss).toBe(1);
+        expect(AT.cleanSettings({})).toMatchObject({ stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0.15, stopLoss: 1 });
     });
     it('encrypts the login and reads it back; a wrong key cannot read it', () => {
         const text = AT.encrypt({ refresh_token: 'secret-r' }, env);
@@ -93,10 +93,14 @@ describe('who may trade', () => {
         expect(AT.blockReason(record({ trades: [{ id: 1, symbol: 'frxUSDCHF', side: 'BUY', status: 'open', stake: 1 }] }), sig, NOW, {})).toMatch(/same/);
         expect(AT.blockReason(record(), sig, NOW, { AUTO_TRADE_OFF: 'on' })).toMatch(/admin/);
     });
-    it('the buy request has only the stop loss (0.75 x stake) and the right contract', () => {
+    it('the buy request has no take profit, and no stop loss order when the stop is the whole stake', () => {
         const r = AT.buyRequest(record(), { symbol: 'frxUSDCHF', side: 'SELL' });
-        expect(r.parameters).toMatchObject({ contract_type: 'MULTDOWN', underlying_symbol: 'frxUSDCHF', amount: 1, multiplier: 100, limit_order: { stop_loss: 0.75 } });
-        expect(r.parameters.limit_order.take_profit).toBeUndefined();
+        expect(r.parameters).toMatchObject({ contract_type: 'MULTDOWN', underlying_symbol: 'frxUSDCHF', amount: 1, multiplier: 100 });
+        expect(r.parameters.limit_order).toBeUndefined();
+    });
+    it('a smaller stop loss is sent as an order', () => {
+        const r = AT.buyRequest(record({ settings: AT.cleanSettings({ stopLoss: 0.75 }) }), { symbol: 'frxUSDCHF', side: 'BUY' });
+        expect(r.parameters.limit_order).toEqual({ stop_loss: 0.75 });
     });
 });
 

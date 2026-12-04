@@ -196,7 +196,7 @@ const SweepSniper = ({ symbol, currency, multipliers, levels, onTrigger, status,
         setArmed(a);
     };
     const num = (v: string) => (v.trim() && Number(v) > 0 ? Number(v) : null);
-    const settingsRef = useRef({ count: 1, stake: null as number | null, multiplier: null as number | null, takeProfit: null as number | null, stopLoss: null as number | null, trailStart: null as number | null, trailGap: null as number | null, partialAt: null as number | null, partialCount: null as number | null });
+    const settingsRef = useRef({ count: 1, stake: null as number | null, multiplier: null as number | null, takeProfit: null as number | null, stopLoss: null as number | null, trailStart: null as number | null, trailGap: null as number | null, partialAt: null as number | null, partialCount: null as number | null, ladder: false });
     settingsRef.current = { count, stake: num(stake), multiplier: multipliers.includes(Number(mult)) ? Number(mult) : null, takeProfit: num(tp), stopLoss: num(sl), trailStart: num(tStart), trailGap: num(tGap), partialAt: num(pAt), partialCount: num(pCount), ladder: lad };
 
     // My target, read inside the price feed's callback through refs (same reason as above)
@@ -946,9 +946,9 @@ const SweepSniper = ({ symbol, currency, multipliers, levels, onTrigger, status,
                                 </div>
                             </label>
                         </div>
-                        <label className='sn-ladder' title='Each trade can lose at most 3/4 of its stake. At +0.35x it locks +0.20x, at +0.50x +0.35x, at +0.70x +0.55x, at +1x +0.85x, and so on every +0.5x. It closes when the profit falls back to the lock.'>
+                        <label className='sn-ladder' title='Each trade can lose at most its stake. At +0.35x it locks +0.20x, at +0.50x +0.35x, at +0.70x +0.55x, at +1x +0.85x, and so on every +0.5x. It closes when the profit falls back to the lock.'>
                             <input type='checkbox' checked={lad} disabled={on} onChange={e => setLad(e.target.checked)} />
-                            <span>Profit ladder: stop at ¾ of the stake, locks profit as it climbs</span>
+                            <span>Profit ladder: stop at the stake, locks profit as it climbs</span>
                         </label>
                     </div>
 

@@ -143,7 +143,7 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                 <div>
                     <b>Auto-trade priority signals</b> <em>Free for now</em>
                     <small>
-                        Trades the priority markets for you, even when this page is closed. Most you lose: ¾ of the stake. Profit locks as it climbs. Trades 03:00–19:00 Kenya time (it skips the evening).
+                        Trades the priority markets for you, even when this page is closed. Most you lose: the stake. Profit locks as it climbs. Trades 03:00–19:00 Kenya time (it skips the evening).
                     </small>
                 </div>
                 <button type='button' className={`fl-auto__switch${on ? ' is-on' : ''}`} disabled={!signedIn || busy || !account} onClick={toggle} aria-pressed={on} aria-label='Auto-trade on or off'>

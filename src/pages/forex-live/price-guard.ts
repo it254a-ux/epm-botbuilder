@@ -217,8 +217,8 @@ export function partialPick(group: GuardGroup, rows: Row[]): number[] {
 
 // ---- Profit ladder (the same rule the server's auto-trade uses: api/_lib/auto-trade.js) ----
 export const LADDER_LEVELS = [0.35, 0.5, 0.7, 1.0];
-/** The most a laddered trade can lose, as a multiple of its stake (set as the trade's stop loss when it opens). */
-export const LADDER_STOP = 0.75;
+/** The most a laddered trade can lose, as a multiple of its stake: 1 = the whole stake (no stop loss order, Deriv's own stop-out). */
+export const LADDER_STOP = 1;
 export const LADDER_ROOM = 0.15;
 
 /** The highest ladder level this profit (a multiple of the stake) has reached, or null. Beyond +1.0x a level every +0.5x. */

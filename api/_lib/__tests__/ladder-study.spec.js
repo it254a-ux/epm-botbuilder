@@ -7,10 +7,12 @@ const t = { side: 'BUY', entry: 100, multiplier: 100, entryTime: T0 };
 const NOW = T0 + 3 * 3600;
 
 describe('ladder study', () => {
-    it('a trade that never reaches +0.35 and falls to -0.75 is stopped there (not -1)', () => {
+    it('a trade that never reaches +0.35 and falls to -0.75 is stopped at -0.75 by the older version, and still alive with the whole-stake stop', () => {
         const r = study(t, [candle(1, 100, 100.1, 99.9, 100), candle(2, 100, 100.05, 99.2, 99.3)], NOW);
-        expect(r.ladderStatus).toBe('stopped');
-        expect(r.ladderX).toBe(-0.75);
+        expect(r.ladder75).toMatchObject({ ladderStatus: 'stopped', ladderX: -0.75 });
+        expect(r.ladderStatus).toBe('open');
+        const r2 = study(t, [candle(1, 100, 100.1, 99.9, 100), candle(2, 100, 100.05, 98.9, 99)], NOW);
+        expect(r2).toMatchObject({ ladderStatus: 'stopped', ladderX: -1 });
     });
     it('reaching +0.35 then falling back closes at the first lock +0.20', () => {
         const r = study(t, [candle(1, 100, 100.36, 100, 100.3), candle(2, 100.3, 100.31, 100.19, 100.2)], NOW);

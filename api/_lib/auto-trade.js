@@ -4,7 +4,7 @@
 //   - The person turns it on in the Forex Live trade panel. The page sends the Deriv login (access + refresh token) of the account
 //     it is using. It is stored ENCRYPTED (AES-256-GCM) in the database; the key comes from AUTOTRADE_SECRET (or SIGNALS_SECRET).
 //   - When a priority-market Smart Money signal goes out, openForSignal() opens one multiplier trade on every account that has it on.
-//     The only order sent to Deriv is the stop loss: 0.75 x the stake (the most a trade can lose). There is no take profit.
+//     No take profit. The most a trade can lose is the whole stake (Deriv's own stop-out); a smaller stop loss can be chosen (settings.stopLoss < 1).
 //   - monitor() (called every minute by a cron service, see api/auto-trade.js) watches the open trades and moves the profit lock up:
 //         profit reaches +0.35x stake  -> locks +0.20x      (the level reached, minus the room 0.15x)
 //         +0.50x -> +0.35x    +0.70x -> +0.55x    +1.00x -> +0.85x    then every +0.5x   (e.g. +1.50x -> +1.35x)
@@ -15,7 +15,7 @@
 // Nothing here talks to Deriv by itself: `deps.session(record)` returns the connection, so the logic can be tested with a fake.
 const crypto = require('crypto');
 
-const DEFAULTS = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0.15, stopLoss: 0.75, multiplier: 100 };
+const DEFAULTS = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0.15, stopLoss: 1, multiplier: 100 };
 const LEVELS = [0.35, 0.5, 0.7, 1.0];
 /** The first lock is triggered at LEVELS[0]. The service is free for now: flip this to require a subscription later. */
 const FREE_FOR_NOW = true;
@@ -32,7 +32,7 @@ function cleanSettings(raw = {}) {
         maxLosses: clamp(Math.round(num(raw.maxLosses, DEFAULTS.maxLosses)), 1, 20),
         maxOpen: clamp(Math.round(num(raw.maxOpen, DEFAULTS.maxOpen)), 1, 10),
         room: clamp(Math.round(num(raw.room, DEFAULTS.room) * 100) / 100, 0.05, 0.3),
-        stopLoss: clamp(Math.round(num(raw.stopLoss, DEFAULTS.stopLoss) * 100) / 100, 0.1, 0.95),
+        stopLoss: clamp(Math.round(num(raw.stopLoss, DEFAULTS.stopLoss) * 100) / 100, 0.1, 1),
         multiplier: clamp(Math.round(num(raw.multiplier, DEFAULTS.multiplier)), 1, 1000),
     };
 }
@@ -201,7 +201,7 @@ function buyRequest(rec, sig) {
             basis: 'stake',
             amount: s.stake,
             multiplier: s.multiplier,
-            limit_order: { stop_loss: money(s.stake * s.stopLoss) },
+            ...(s.stopLoss < 1 ? { limit_order: { stop_loss: money(s.stake * s.stopLoss) } } : {}),
         },
     };
 }
