@@ -16,7 +16,7 @@ function fakeSql() {
 }
 
 const env = { AUTOTRADE_SECRET: 'test-secret' };
-const NOW = Date.UTC(2026, 11, 3, 12, 0, 0);
+const NOW = Date.UTC(2026, 11, 3, 13, 0, 0); // 13:00 GMT: the London + New York overlap
 
 function record(over = {}) {
     return {
@@ -67,6 +67,16 @@ describe('settings and storage', () => {
     });
     it('the public view never shows the login', () => {
         expect(JSON.stringify(AT.publicView(record()))).not.toMatch(/login|refresh|access/);
+    });
+});
+
+describe('trading hours', () => {
+    it('trades Asia, London and the overlap, not the New York evening or late night', () => {
+        const at = h => Date.UTC(2026, 11, 3, h, 30, 0);
+        const sig = { symbol: 'frxUSDCHF', side: 'BUY' };
+        [3, 9, 13, 15].forEach(h => expect(AT.blockReason(record(), sig, at(h), {})).toBe(''));
+        [16, 19, 20, 22].forEach(h => expect(AT.blockReason(record(), sig, at(h), {})).toMatch(/outside/));
+        expect(AT.blockReason(record(), sig, at(19), { AUTO_TRADE_SESSIONS: 'asian,london,overlap,newyork' })).toBe('');
     });
 });
 

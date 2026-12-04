@@ -206,10 +206,19 @@ function buyRequest(rec, sig) {
     };
 }
 
+// Auto-trade skips the New York evening (16:00-21:00 GMT) and late night: its signals lost more than they won so far.
+// It trades the Asian, London and London+New York overlap hours. Change with AUTO_TRADE_SESSIONS="asian,london,overlap,newyork".
+const sessionOf = ms => {
+    const h = new Date(ms).getUTCHours();
+    return h < 7 ? 'asian' : h < 12 ? 'london' : h < 16 ? 'overlap' : h < 21 ? 'newyork' : 'late';
+};
+const allowedSessions = (env = process.env) => String(env.AUTO_TRADE_SESSIONS === undefined ? 'asian,london,overlap' : env.AUTO_TRADE_SESSIONS).split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+
 /** Why this account must not open another trade right now, or '' when it may. */
 function blockReason(rec, sig, now, env = process.env) {
     if (env.AUTO_TRADE_OFF === 'on') return 'switched off by the admin';
     if (!rec.enabled) return 'off';
+    if (!allowedSessions(env).includes(sessionOf(now))) return 'outside the auto-trade hours (00:00-16:00 GMT)';
     rollDay(rec, now);
     if ((rec.tradesToday || 0) >= rec.settings.maxPerDay) return 'daily trade limit reached';
     if (openTrades(rec).length >= rec.settings.maxOpen) return 'too many trades open';
@@ -340,5 +349,5 @@ async function monitor(sql, opts = {}) {
 
 module.exports = {
     DEFAULTS, LEVELS, FREE_FOR_NOW, cleanSettings, levelReached, decide, encrypt, decrypt, loadRecord, saveRecord, listAccountIds,
-    publicView, verifyAccount, buyRequest, blockReason, openForSignal, monitor, settle, rollDay, openTrades, apiBase,
+    publicView, sessionOf, allowedSessions, verifyAccount, buyRequest, blockReason, openForSignal, monitor, settle, rollDay, openTrades, apiBase,
 };
