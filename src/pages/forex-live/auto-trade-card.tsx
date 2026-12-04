@@ -113,6 +113,7 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
     }, [accounts.length, activeLoginid]);
 
     const syncedToken = useRef('');
+    const [ask, setAsk] = useState(false);
     const refresh = useCallback(async () => {
         if (!account || !credentials(account)) return;
         try {
@@ -192,15 +193,10 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
     return (
         <div className={`fl-auto${on ? ' is-on' : ''}`}>
             <div className='fl-auto__head'>
-                <div>
-                    <b>Auto-trade priority signals</b>
-                    <small>
-                        Trades the priority markets for you, even when this page is closed. Most you lose: the stake.
-                        Runs 03:00–19:00 Kenya time.
-                    </small>
-                    <span className={`fl-auto__pill${on ? ' is-on' : ''}`}>
-                        {on ? 'Running' : 'Off'} <em>· Free for now</em>
-                    </span>
+                <div className='fl-auto__title'>
+                    <b>Auto-trade</b>
+                    <span className={`fl-auto__pill${on ? ' is-on' : ''}`}>{on ? 'On' : 'Off'}</span>
+                    <span className='fl-auto__free'>Free</span>
                 </div>
                 <button
                     type='button'
@@ -213,35 +209,77 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                     <span />
                 </button>
             </div>
-            <div className='fl-auto__ladder'>
-                Profit lock
-                {[0.3, 0.5, 0.7, 0.9, 1.1].map(l => (
-                    <i key={l}>{l}×</i>
-                ))}
+            <p className='fl-auto__lead'>
+                Trades the priority signals for you, even when this page is closed. Most you lose: the stake. Runs
+                03:00–19:00 Kenya time.
+            </p>
+            <div className='fl-auto__steps'>
+                <span className='fl-auto__steps-label'>Profit lock steps</span>
+                <div>
+                    {[0.3, 0.5, 0.7, 0.9, 1.1].map((l, i, all) => (
+                        <span key={l}>
+                            {l}×{i < all.length - 1 && <em>›</em>}
+                        </span>
+                    ))}
+                </div>
             </div>
             {!signedIn && <p className='fl-auto__note'>Sign in to use it.</p>}
             {signedIn && (
-                <label className='fl-auto__acc'>
+                <div className='fl-auto__acc'>
                     <span>Trade on account</span>
-                    <select
-                        value={account}
-                        disabled={on || busy}
-                        onChange={e => {
-                            setStatus(null);
-                            setAccount(e.target.value);
-                        }}
-                    >
-                        {!accounts.length && <option value=''>Sign in to pick an account</option>}
-                        {accounts.map(a => (
-                            <option key={a.id} value={a.id}>
-                                {a.type === 'real' || (forcedOn && forcedIds.includes(a.id)) ? 'Real' : 'Demo'} · {a.id}{' '}
-                                · {a.currency}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                    <div className='fl-auto__selwrap'>
+                        <select
+                            value={account}
+                            disabled={busy}
+                            tabIndex={on ? -1 : 0}
+                            style={on ? { pointerEvents: 'none', opacity: 0.75 } : undefined}
+                            onChange={e => {
+                                setStatus(null);
+                                setAccount(e.target.value);
+                            }}
+                        >
+                            {!accounts.length && <option value=''>Sign in to pick an account</option>}
+                            {accounts.map(a => (
+                                <option key={a.id} value={a.id}>
+                                    {a.type === 'real' || (forcedOn && forcedIds.includes(a.id)) ? 'Real' : 'Demo'} ·{' '}
+                                    {a.id} · {a.currency}
+                                </option>
+                            ))}
+                        </select>
+                        {on && (
+                            <button
+                                type='button'
+                                className='fl-auto__selcover'
+                                aria-label='Change account'
+                                onClick={() => setAsk(true)}
+                            />
+                        )}
+                    </div>
+                </div>
             )}
-            {on && <p className='fl-auto__note'>To change the account, switch it off first.</p>}
+            {ask && (
+                <div className='fl-auto__modal' role='dialog' aria-modal='true' onClick={() => setAsk(false)}>
+                    <div className='fl-auto__dialog' onClick={e => e.stopPropagation()}>
+                        <b>Turn auto-trade off first</b>
+                        <p>Auto-trade is running on {picked?.id}. To use another account, turn it off, pick the account, then turn it on again.</p>
+                        <div>
+                            <button
+                                type='button'
+                                className='fl-auto__dlg-off'
+                                onClick={async () => {
+                                    setAsk(false);
+                                    await toggle();
+                                }}
+                            >
+                                Turn it off now
+                            </button>
+                            <button type='button' className='fl-auto__dlg-keep' onClick={() => setAsk(false)}>
+                                Keep it on
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
             {error && <p className='fl-auto__err'>{error}</p>}
             {status?.note && <p className='fl-auto__note'>{status.note}</p>}
             {on && (
