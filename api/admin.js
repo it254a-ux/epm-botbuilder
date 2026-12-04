@@ -82,7 +82,12 @@ module.exports = async function handler(req, res) {
                 const smcResult = require('./_lib/smc-result');
                 let client;
                 try {
-                    client = await deriv.connect();
+                    for (let i = 0; i < 4 && !client; i++) {
+                        try { client = await deriv.connect(); } catch (e) {
+                            if (i === 3 || !/429/.test(e.message)) throw e; // Deriv says "too many connections": wait a little and try again
+                            await new Promise(r => setTimeout(r, 2500));
+                        }
+                    }
                     const report = await smcResult.runStudy(sql, {
                         now: Math.floor(Date.now() / 1000),
                         maxSymbols: 8,
