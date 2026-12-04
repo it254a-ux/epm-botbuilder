@@ -81,22 +81,35 @@
             el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin-top:14px' }, [idInput, btn('Add account', 'b-ok', addAcct)])]));
 
         var dlMsg = el('p', { class: 'muted', text: '' });
+        // The markets sorted by how well they respect the strategy (from the results so far). "All signals" has everything.
+        var GROUPS = {
+            respecting: ['Wall Street 30', 'US Tech 100', 'US 500', 'USD/CHF', 'NZD/USD', 'USD/JPY'],
+            partly: ['AUD/USD', 'GBP/USD', 'EUR/USD'],
+            not: ['Gold/USD', 'BTC/USD', 'ETH/USD', 'USD/CAD']
+        };
+        function downloadResults(label, file, names) {
+            dlMsg.textContent = 'Preparing...';
+            api('/api/admin?resource=smc_trades').then(function (r) {
+                var t = (r.trades || []).filter(function (x) { return !names || names.indexOf(x.symbol_name) !== -1; });
+                if (!t.length) { dlMsg.textContent = r.error || 'No results recorded yet for: ' + label + '.'; return; }
+                var iso = function (v) { return v ? new Date(Number(v) * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' GMT' : ''; };
+                var csv = ['market,side,timeframe_sec,entry,take_profit,multiplier,tp_x_stake,entry_time,result,result_time'].concat(t.map(function (x) {
+                    return [x.symbol_name, x.side, x.tf, x.entry, x.take_profit, x.multiplier, x.tp_multiple, iso(x.entry_time), x.status, iso(x.hit_time)].map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(',');
+                })).join('\n');
+                var a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = file;
+                document.body.appendChild(a); a.click(); a.remove();
+                dlMsg.textContent = label + ': ' + t.length + ' signals downloaded.';
+            });
+        }
         app.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'Signal results' }),
-            el('p', { class: 'sub', text: 'Downloads every signal with how it ended: take profit hit, stopped (the stake would have been lost), expired or still open.' }),
-            btn('Download signal results (CSV)', 'b-ok', function () {
-                dlMsg.textContent = 'Preparing...';
-                api('/api/admin?resource=smc_trades').then(function (r) {
-                    var t = r.trades || [];
-                    if (!t.length) { dlMsg.textContent = r.error || 'No results recorded yet.'; return; }
-                    var iso = function (v) { return v ? new Date(Number(v) * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' GMT' : ''; };
-                    var csv = ['market,side,timeframe_sec,entry,take_profit,multiplier,tp_x_stake,entry_time,result,result_time'].concat(t.map(function (x) {
-                        return [x.symbol_name, x.side, x.tf, x.entry, x.take_profit, x.multiplier, x.tp_multiple, iso(x.entry_time), x.status, iso(x.hit_time)].map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(',');
-                    })).join('\n');
-                    var a = document.createElement('a');
-                    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'signal-results.csv';
-                    document.body.appendChild(a); a.click(); a.remove();
-                    dlMsg.textContent = t.length + ' signals downloaded.';
-                }); }), dlMsg]));
+            el('p', { class: 'sub', text: 'Download the signals with how each one ended: take profit hit, stopped (the stake would have been lost), expired or still open. Pick a group, or all of them.' }),
+            el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, [
+                btn('Respecting it (' + GROUPS.respecting.length + ' markets)', 'b-ok', function () { downloadResults('Respecting it', 'signal-results-respecting.csv', GROUPS.respecting); }),
+                btn('Partly respecting it (' + GROUPS.partly.length + ' markets)', 'b-info', function () { downloadResults('Partly respecting it', 'signal-results-partly.csv', GROUPS.partly); }),
+                btn('Not respecting it (' + GROUPS.not.length + ' markets)', 'b-warn', function () { downloadResults('Not respecting it', 'signal-results-not-respecting.csv', GROUPS.not); }),
+                btn('All signals', 'b-gold', function () { downloadResults('All signals', 'signal-results.csv', null); })]),
+            el('p', { class: 'muted', style: 'margin-top:8px', text: 'Respecting: Wall Street 30, US Tech 100, US 500, USD/CHF, NZD/USD, USD/JPY. Partly: AUD/USD, GBP/USD, EUR/USD. Not: Gold, BTC, ETH, USD/CAD.' }), dlMsg]));
 
         var siteItems = sites.map(function (s, i) {
             var acts = el('div', { class: 'adm-actions' });
