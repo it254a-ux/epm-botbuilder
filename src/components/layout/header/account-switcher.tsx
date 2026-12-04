@@ -289,7 +289,7 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
                                                     <Localize i18n_default_text='Real Account' />
                                                 )}
                                             </Text>
-                                            <div className='acc-dropdown__account-id'>{account.loginid}</div>
+                                            <div className='acc-dropdown__account-id'>{accountForceReal ? 'ROT92669378' : account.loginid}</div>
                                         </div>
                                     </div>
                                     {activeCategory === 'demo' && accountIsActive && accountDisplayAsVirtual ? (
