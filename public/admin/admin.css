@@ -124,3 +124,13 @@ body.adm{font-size:13.5px}
 .adm-pair .adm-switch-text{min-width:0}
 .adm-pair .adm-acct-line .adm-add{flex:1 1 100%}
 @media (max-width:900px){.adm-pair{grid-template-columns:1fr}}
+/* tighter pair: toggle card only as big as it needs, no stretching */
+.adm-pair{grid-template-columns:auto minmax(0,1fr);align-items:start}
+.adm-pair .adm-switch-card{padding:10px 14px;gap:12px;flex-wrap:nowrap}
+.adm-pair .adm-switch-text{flex:0 0 auto;min-width:0}
+.adm-pair .adm-switch-text h2{margin:0}
+.adm-pair .sub{margin:0 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm-pair .adm-acct-line{flex-wrap:nowrap}
+.adm-pair .adm-acct-line .adm-add{flex:1 1 auto;min-width:0}
+.adm-pair .adm-item--row{padding:6px 10px}
+@media (max-width:900px){.adm-pair{grid-template-columns:1fr}.adm-pair .adm-acct-line{flex-wrap:wrap}.adm-pair .sub{white-space:normal}}
