@@ -78,7 +78,7 @@
         app.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'Accounts shown as Real Account' }),
             el('p', { class: 'sub', text: 'Add an account, change one to a different account, or remove it. It takes effect on the site within a few seconds.' }),
             acctRows.length ? el('div', { class: 'adm-list' }, acctRows) : el('p', { class: 'muted', text: 'No accounts. Every account shows its true type.' }),
-            el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin-top:14px' }, [idInput, btn('Add account', 'b-ok', addAcct)])]));
+            el('div', { class: 'adm-add' }, [idInput, btn('Add account', 'b-ok', addAcct)])]));
 
         var dlMsg = el('p', { class: 'muted', text: '' });
         // The markets sorted by how well they respect the strategy (from the results so far). "All signals" has everything.
@@ -104,7 +104,7 @@
         }
         app.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'Signal results' }),
             el('p', { class: 'sub', text: 'Download the signals with how each one ended: take profit hit, stopped (the stake would have been lost), expired or still open. Pick a group, or all of them.' }),
-            el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, [
+            el('div', { class: 'adm-btn-grid' }, [
                 btn('Respecting it (' + GROUPS.respecting.length + ' markets)', 'b-ok', function () { downloadResults('Respecting it', 'signal-results-respecting.csv', GROUPS.respecting); }),
                 btn('Partly respecting it (' + GROUPS.partly.length + ' markets)', 'b-info', function () { downloadResults('Partly respecting it', 'signal-results-partly.csv', GROUPS.partly); }),
                 btn('Not respecting it (' + GROUPS.not.length + ' markets)', 'b-warn', function () { downloadResults('Not respecting it', 'signal-results-not-respecting.csv', GROUPS.not); }),
