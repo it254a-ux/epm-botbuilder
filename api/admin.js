@@ -90,7 +90,7 @@ module.exports = async function handler(req, res) {
                     }
                     const report = await smcResult.runStudy(sql, {
                         now: Math.floor(Date.now() / 1000),
-                        maxSymbols: 8,
+                        maxSymbols: 2, maxTrades: 20,
                         getM1Back: (symbol, since) => deriv.getCandlesBack(client, symbol, 60, Math.min(8, Math.max(0.1, (Math.floor(Date.now() / 1000) - since) / 86400 + 0.05))),
                     });
                     return send(res, 200, { ok: true, report });

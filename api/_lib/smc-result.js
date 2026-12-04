@@ -167,14 +167,18 @@ function readResultConfig(env = process.env) {
  * Fills in what the profit ladder would have paid for signals that have not been studied yet (see ladder-study.js).
  * A few markets per run, so a run stays short; the oldest history is read page by page by getM1Back(symbol, sinceSeconds).
  */
-async function runStudy(sql, { getM1Back, now, maxSymbols = 6 }) {
+async function runStudy(sql, { getM1Back, now, maxSymbols = 6, maxTrades = 120 }) {
     await ensureTable(sql);
     const { study } = require('./ladder-study');
     const rows = await sql`SELECT * FROM smc_trades WHERE (study_done IS NULL OR study_done = 0 OR ladder75_x IS NULL) AND entry_time < ${now - 300} ORDER BY entry_time DESC LIMIT 120`;
     const bySymbol = new Map();
     for (const r of rows) { if (!bySymbol.has(r.symbol)) bySymbol.set(r.symbol, []); bySymbol.get(r.symbol).push(r); }
     const report = { studied: 0, symbols: 0 };
-    for (const [symbol, list] of [...bySymbol].slice(0, maxSymbols)) {
+    let budget = maxTrades; // the host limits how many calls one request may make, so a press does a small batch
+    for (const [symbol, all] of [...bySymbol].slice(0, maxSymbols)) {
+        if (budget <= 0) break;
+        const list = all.slice(0, budget);
+        budget -= list.length;
         try {
             const since = Math.min(...list.map(r => Number(r.entry_time)));
             const m1 = await getM1Back(symbol, since);
@@ -187,6 +191,7 @@ async function runStudy(sql, { getM1Back, now, maxSymbols = 6 }) {
             report.symbols++;
         } catch (err) { console.error(`smc-result: ladder study failed for ${symbol}:`, err.message); }
     }
+    report.left = Math.max(0, rows.length - report.studied);
     return report;
 }
 
