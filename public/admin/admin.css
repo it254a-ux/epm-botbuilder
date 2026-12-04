@@ -142,3 +142,10 @@ body.adm{font-size:13.5px}
 .adm-head .adm-switch[aria-checked=true]::after{transform:translateX(28px)}
 .adm-head .adm-state{min-width:0;font-size:.8rem}
 .adm .adm-head ~ .adm-acct-line{flex-wrap:nowrap}
+/* slim stat row: number and label on one line */
+.adm-stats{gap:8px;margin-bottom:10px}
+.adm-stat{display:flex;align-items:baseline;gap:8px;padding:6px 12px;border-radius:10px}
+.adm-stat b{display:inline;font-size:1.05rem;line-height:1.2}
+.adm-stat span{font-size:.7rem}
+.adm-stat::before{width:3px}
+.adm-stat::after{width:60px;height:60px;right:-20px;top:-20px}
