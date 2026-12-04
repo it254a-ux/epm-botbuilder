@@ -66,7 +66,7 @@
         };
         idInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') addAcct(); });
         var acctRows = accts.map(function (id) {
-            return el('div', { class: 'adm-item' }, [el('div', { class: 'adm-main' }, [el('div', { class: 'adm-name' }, [el('span', { text: id })])]),
+            return el('div', { class: 'adm-item adm-item--row' }, [el('div', { class: 'adm-main' }, [el('div', { class: 'adm-name' }, [el('span', { text: id })])]),
                 el('div', { class: 'adm-actions' }, [
                     btn('Change', 'b-info', function () {
                         var v = prompt('Change ' + id + ' to which account ID?', id);
@@ -77,8 +77,9 @@
         });
         app.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'Accounts shown as Real Account' }),
             el('p', { class: 'sub', text: 'Add an account, change one to a different account, or remove it. It takes effect on the site within a few seconds.' }),
-            acctRows.length ? el('div', { class: 'adm-list' }, acctRows) : el('p', { class: 'muted', text: 'No accounts. Every account shows its true type.' }),
-            el('div', { class: 'adm-add' }, [idInput, btn('Add account', 'b-ok', addAcct)])]));
+            el('div', { class: 'adm-acct-line' }, [
+                acctRows.length ? el('div', { class: 'adm-list adm-list--one' }, acctRows) : el('p', { class: 'muted', text: 'No accounts. Every account shows its true type.' }),
+                el('div', { class: 'adm-add' }, [idInput, btn('Add account', 'b-ok', addAcct)])])]));
 
         var dlMsg = el('p', { class: 'muted', text: '' });
         // The markets sorted by how well they respect the strategy (from the results so far). "All signals" has everything.
