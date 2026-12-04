@@ -70,3 +70,7 @@ export const useForcedRealEnabled = (): boolean => useSyncExternalStore(subscrib
 /** the account IDs that are shown as "Real Account" while the switch is on (changed from the Admin page). */
 export const useForcedRealAccounts = (): string[] =>
     useSyncExternalStore(subscribe, () => accounts, () => accounts);
+
+/** For plain-DOM code: the current switch state, and a way to hear about changes (this also starts the live updates). */
+export const getForcedRealState = () => ({ on, accounts });
+export const onForcedRealChange = (fn: () => void) => subscribe(fn);

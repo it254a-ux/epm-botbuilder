@@ -16,6 +16,7 @@ import { getAccountId } from './utils/account-helpers';
 import { performVersionCheck } from './utils/version-check';
 import { clearStaleServiceWorkers } from './utils/clear-stale-service-workers';
 import './styles/index.scss';
+import { startAccountAlias } from './utils/account-alias';
 
 // Configure MobX to handle multiple instances in production builds
 configure({ isolateGlobalState: true });
@@ -75,4 +76,5 @@ loadSiteSettings().then(async settings => {
     applyPrimaryColorFromConfig();
 
     root.render(<AuthWrapper />);
+    startAccountAlias();
 });
