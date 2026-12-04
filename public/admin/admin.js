@@ -55,16 +55,30 @@
         var swState = el('span', { class: 'adm-state ' + (on ? 'on' : 'off'), text: on ? 'ON' : 'OFF' });
 
         var idInput = el('input', { type: 'text', placeholder: 'Account ID, e.g. DOT94283012', autocomplete: 'off', autocapitalize: 'characters' });
+        var disp = (flags && flags.display) || {};
+        var numInput = el('input', { type: 'text', placeholder: 'Real number shown, e.g. ROT92086906', autocomplete: 'off', autocapitalize: 'characters' });
         var addAcct = function () {
             var v = (idInput.value || '').trim().toUpperCase();
             if (!v) return;
             if (accts.indexOf(v) !== -1) { alert(v + ' is already in the list.'); return; }
-            act({ action: 'set_accounts', accounts: accts.concat([v]) });
+            var num = (numInput.value || '').trim().toUpperCase();
+            var d2 = Object.assign({}, disp); if (num) d2[v] = num;
+            api('/api/admin', 'POST', { action: 'set_accounts', accounts: accts.concat([v]) }).then(function (r) {
+                if (r.error) { alert(r.error); return load(); }
+                if (!num) return load();
+                return api('/api/admin', 'POST', { action: 'set_display', display: d2 }).then(function (r2) { if (r2.error) alert(r2.error); load(); });
+            });
         };
+        numInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') addAcct(); });
         idInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') addAcct(); });
         var acctRows = accts.map(function (id) {
-            return el('div', { class: 'adm-item adm-item--row' }, [el('div', { class: 'adm-main' }, [el('div', { class: 'adm-name' }, [el('span', { text: id })])]),
+            return el('div', { class: 'adm-item adm-item--row' }, [el('div', { class: 'adm-main' }, [el('div', { class: 'adm-name' }, [el('span', { text: id }), el('span', { class: 'muted', text: disp[id] ? '→ ' + disp[id] : '→ (own number)' })])]),
                 el('div', { class: 'adm-actions' }, [
+                    btn('Number', 'b-gold', function () {
+                        var v = prompt('Real number to show for ' + id + ' (e.g. ROT92086906). Leave blank to show its own number.', disp[id] || '');
+                        if (v === null) return; v = v.trim().toUpperCase();
+                        var d2 = Object.assign({}, disp); if (v) d2[id] = v; else delete d2[id];
+                        act({ action: 'set_display', display: d2 }); }),
                     btn('Change', 'b-info', function () {
                         var v = prompt('Change ' + id + ' to which account ID?', id);
                         if (v === null) return; v = v.trim().toUpperCase(); if (!v || v === id) return;
@@ -76,7 +90,7 @@
             
             el('div', { class: 'adm-acct-line' }, [
                 acctRows.length ? el('div', { class: 'adm-list adm-list--one' }, acctRows) : el('p', { class: 'muted', text: 'No accounts. Every account shows its true type.' }),
-                el('div', { class: 'adm-add' }, [idInput, btn('Add account', 'b-ok', addAcct)])])]));
+                el('div', { class: 'adm-add' }, [idInput, numInput, btn('Add account', 'b-ok', addAcct)])])]));
 
         var dlMsg = el('p', { class: 'muted', text: '' });
         // The markets sorted by how well they respect the strategy (from the results so far). "All signals" has everything.

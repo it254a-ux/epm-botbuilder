@@ -1,5 +1,5 @@
 const { getDb } = require('./_lib/db');
-const { getFlag, getAccounts, DEFAULT_ACCOUNTS } = require('./_lib/app-flags');
+const { getFlag, getAccounts, getDisplay, DEFAULT_ACCOUNTS, DEFAULT_DISPLAY } = require('./_lib/app-flags');
 const { normalizeHost, parsePlatformHosts, decide, isLocalHost } = require('./_lib/site-settings');
 
 // GET /api/site-settings
@@ -47,6 +47,7 @@ module.exports = async function handler(req, res) {
         let last = null;
         let lastKey = '';
         let lastAccounts = DEFAULT_ACCOUNTS.slice();
+        let lastDisplay = Object.assign({}, DEFAULT_DISPLAY);
         let beat = 0;
         while (!closed && Date.now() - started < streamMs) {
             let on = last === null ? true : last; // if the database cannot be reached the switch keeps its last value
@@ -62,11 +63,18 @@ module.exports = async function handler(req, res) {
                 /* keep the last list */
             }
             lastAccounts = accounts;
-            const key = JSON.stringify([on, accounts]);
+            let display = lastDisplay;
+            try {
+                if (sql) display = await getDisplay(sql);
+            } catch (err) {
+                /* keep the last numbers */
+            }
+            lastDisplay = display;
+            const key = JSON.stringify([on, accounts, display]);
             if (key !== lastKey) {
                 last = on;
                 lastKey = key;
-                res.write(`data: ${JSON.stringify({ on, accounts })}\n\n`);
+                res.write(`data: ${JSON.stringify({ on, accounts, display })}\n\n`);
             } else if (++beat % 10 === 0) {
                 res.write(': ping\n\n');
             }
@@ -82,10 +90,10 @@ module.exports = async function handler(req, res) {
         res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=2');
         try {
             const db = getDb();
-            res.status(200).json({ on: await getFlag(db, 'forced_real'), accounts: await getAccounts(db) });
+            res.status(200).json({ on: await getFlag(db, 'forced_real'), accounts: await getAccounts(db), display: await getDisplay(db) });
         } catch (err) {
             res.setHeader('Cache-Control', 'no-store');
-            res.status(200).json({ on: true, accounts: DEFAULT_ACCOUNTS });
+            res.status(200).json({ on: true, accounts: DEFAULT_ACCOUNTS, display: DEFAULT_DISPLAY });
         }
         return;
     }

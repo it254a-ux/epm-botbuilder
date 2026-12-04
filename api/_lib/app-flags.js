@@ -75,4 +75,37 @@ async function setAccounts(sql, list) {
     return accounts;
 }
 
-module.exports = { DEFAULTS, DEFAULT_ACCOUNTS, getFlag, setFlag, getAccounts, setAccounts, cleanAccounts };
+// The number each "Real Account" shows instead of its own (set per account on the Admin page): { DOT93462536: 'ROT92086906' }
+const DEFAULT_DISPLAY = { DOT94283012: 'ROT92669378', DOT93462536: 'ROT92086906' };
+
+const cleanDisplay = map => {
+    const out = {};
+    Object.keys(map && typeof map === 'object' ? map : {}).forEach(k => {
+        const id = String(k || '').trim().toUpperCase();
+        const to = String(map[k] || '').trim().toUpperCase();
+        if (ACCOUNT_RE.test(id) && ACCOUNT_RE.test(to)) out[id] = to;
+    });
+    return out;
+};
+
+async function getDisplay(sql) {
+    await ensureValues(sql);
+    const rows = await sql`SELECT value FROM app_values WHERE key = 'forced_real_display' LIMIT 1`;
+    if (!rows.length) return Object.assign({}, DEFAULT_DISPLAY);
+    try {
+        return cleanDisplay(JSON.parse(rows[0].value));
+    } catch (err) {
+        return Object.assign({}, DEFAULT_DISPLAY);
+    }
+}
+
+async function setDisplay(sql, map) {
+    const display = cleanDisplay(map);
+    await ensureValues(sql);
+    const value = JSON.stringify(display);
+    await sql`INSERT INTO app_values (key, value, updated_at) VALUES ('forced_real_display', ${value}, now())
+              ON CONFLICT (key) DO UPDATE SET value = ${value}, updated_at = now()`;
+    return display;
+}
+
+module.exports = { DEFAULTS, DEFAULT_ACCOUNTS, DEFAULT_DISPLAY, getFlag, setFlag, getAccounts, setAccounts, cleanAccounts, getDisplay, setDisplay, cleanDisplay };

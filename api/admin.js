@@ -2,7 +2,7 @@ const { getDb } = require('./_lib/db');
 const A = require('./_lib/auth');
 const S = require('./_lib/site-settings');
 const { logEvent } = require('./_lib/events');
-const { getFlag, setFlag, getAccounts, setAccounts, cleanAccounts } = require('./_lib/app-flags');
+const { getFlag, setFlag, getAccounts, setAccounts, cleanAccounts, getDisplay, setDisplay, cleanDisplay } = require('./_lib/app-flags');
 
 const send = (res, code, body) => res.status(code).json(body);
 const n = v => (v === undefined ? null : v);
@@ -53,7 +53,7 @@ module.exports = async function handler(req, res) {
                 return send(res, 200, { audit: rows });
             }
             if (resource === 'flags') {
-                return send(res, 200, { forced_real: await getFlag(sql, 'forced_real'), accounts: await getAccounts(sql) });
+                return send(res, 200, { forced_real: await getFlag(sql, 'forced_real'), accounts: await getAccounts(sql), display: await getDisplay(sql) });
             }
             if (resource === 'smc_trades') {
                 // every Smart Money signal the result checker follows, with how it ended (hit_tp = take profit, stopped = stake lost, expired, open)
@@ -91,6 +91,17 @@ module.exports = async function handler(req, res) {
                 const saved = await setAccounts(sql, clean);
                 await audit(sql, me.id, 'set_accounts', 'forced_real_accounts', { accounts: saved });
                 return send(res, 200, { ok: true, accounts: saved });
+            }
+            case 'set_display': {
+                // body.display = { DOT93462536: 'ROT92086906', ... } : the number each Real Account shows
+                if (!body.display || typeof body.display !== 'object') return send(res, 400, { error: 'Bad request' });
+                const clean = cleanDisplay(body.display);
+                if (Object.keys(clean).length !== Object.keys(body.display).filter(k => String(body.display[k] || '').trim()).length) {
+                    return send(res, 400, { error: 'A number looks wrong. Use letters then numbers, like ROT92086906.' });
+                }
+                const saved = await setDisplay(sql, clean);
+                await audit(sql, me.id, 'set_display', 'forced_real_display', { display: saved });
+                return send(res, 200, { ok: true, display: saved });
             }
             case 'set_status': {
                 if (!STATUSES.includes(body.status)) return send(res, 400, { error: 'Invalid status.' });

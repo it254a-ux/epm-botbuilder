@@ -5,10 +5,12 @@ import { useSyncExternalStore } from 'react';
 let on = true;
 // the accounts shown as "Real Account" (the admin can change this list; until it answers, the first one stays)
 let accounts: string[] = ['DOT94283012'];
+// the number each of those accounts shows instead of its own (set on the Admin page)
+let display: Record<string, string> = { DOT94283012: 'ROT92669378', DOT93462536: 'ROT92086906' };
 let started = false;
 const listeners = new Set<() => void>();
 
-const apply = (next: unknown, nextAccounts?: unknown) => {
+const apply = (next: unknown, nextAccounts?: unknown, nextDisplay?: unknown) => {
     let changed = false;
     if (typeof next === 'boolean' && next !== on) {
         on = next;
@@ -21,13 +23,23 @@ const apply = (next: unknown, nextAccounts?: unknown) => {
             changed = true;
         }
     }
+    if (nextDisplay && typeof nextDisplay === 'object') {
+        const d: Record<string, string> = {};
+        Object.entries(nextDisplay as Record<string, unknown>).forEach(([k, v]) => {
+            if (typeof v === 'string') d[k] = v;
+        });
+        if (JSON.stringify(d) !== JSON.stringify(display)) {
+            display = d;
+            changed = true;
+        }
+    }
     if (changed) listeners.forEach(l => l());
 };
 
 const load = () => {
     fetch('/api/site-settings?flag=forced_real', { credentials: 'same-origin', cache: 'no-store' })
         .then(r => (r.ok ? r.json() : null))
-        .then(j => apply(j && j.on, j && j.accounts))
+        .then(j => apply(j && j.on, j && j.accounts, j && j.display))
         .catch(() => {});
 };
 
@@ -42,7 +54,7 @@ const subscribe = (listener: () => void) => {
             es.onmessage = e => {
                 try {
                     const d = JSON.parse(e.data);
-                    apply(d.on, d.accounts);
+                    apply(d.on, d.accounts, d.display);
                 } catch {
                     /* ignore a broken message */
                 }
@@ -72,5 +84,9 @@ export const useForcedRealAccounts = (): string[] =>
     useSyncExternalStore(subscribe, () => accounts, () => accounts);
 
 /** For plain-DOM code: the current switch state, and a way to hear about changes (this also starts the live updates). */
-export const getForcedRealState = () => ({ on, accounts });
+export const getForcedRealState = () => ({ on, accounts, display });
 export const onForcedRealChange = (fn: () => void) => subscribe(fn);
+
+/** the number each Real Account shows instead of its own. */
+export const useForcedRealDisplay = (): Record<string, string> =>
+    useSyncExternalStore(subscribe, () => display, () => display);
