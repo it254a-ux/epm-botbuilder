@@ -9,6 +9,7 @@ import { useApiBase } from '@/hooks/useApiBase';
 import { useLiveAccountBalances } from '@/hooks/useLiveAccountBalances';
 import { useStore } from '@/hooks/useStore';
 import { isDemoAccount, rememberSelectedLoginId } from '@/utils/account-helpers';
+import { realDisplayId } from '@/utils/account-alias';
 import { useForcedRealAccounts, useForcedRealEnabled } from '@/utils/forced-real-flag';
 import { useLiveEquity } from '@/utils/live-equity';
 import { Localize } from '@deriv-com/translations';
@@ -289,7 +290,7 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
                                                     <Localize i18n_default_text='Real Account' />
                                                 )}
                                             </Text>
-                                            <div className='acc-dropdown__account-id'>{accountForceReal ? 'ROT92669378' : account.loginid}</div>
+                                            <div className='acc-dropdown__account-id'>{accountForceReal ? realDisplayId(account.loginid) : account.loginid}</div>
                                         </div>
                                     </div>
                                     {activeCategory === 'demo' && accountIsActive && accountDisplayAsVirtual ? (
