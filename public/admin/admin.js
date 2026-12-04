@@ -55,7 +55,7 @@
         var pair = el('div', { class: 'adm-pair' });
         pair.appendChild(el('div', { class: 'card adm-switch-card' }, [
             el('div', { class: 'adm-switch-text' }, [el('h2', { text: 'Account label' }),
-                el('p', { class: 'sub', text: 'The accounts listed below are shown as "Real Account" while this switch is ON. Switch it OFF and they show as Demo like the others. The balance is always the true balance.' })]),
+                ]),
             el('span', { class: 'adm-state ' + (on ? 'on' : 'off'), text: on ? 'ON' : 'OFF' }), sw]));
 
         var idInput = el('input', { type: 'text', placeholder: 'Account ID, e.g. DOT94283012', autocomplete: 'off', autocapitalize: 'characters' });
