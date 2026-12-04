@@ -74,8 +74,7 @@ describe('who may trade', () => {
     const sig = { symbol: 'frxUSDCHF', side: 'BUY' };
     it('blocks real accounts, the daily limit, too many open, duplicates and the master switch', () => {
         expect(AT.blockReason(record(), sig, NOW, {})).toBe('');
-        expect(AT.blockReason(record({ accountType: 'real' }), sig, NOW, {})).toMatch(/demo/);
-        expect(AT.blockReason(record({ accountType: 'real' }), sig, NOW, { AUTO_TRADE_ALLOW_REAL: 'on' })).toBe('');
+        expect(AT.blockReason(record({ accountType: 'real' }), sig, NOW, {})).toBe('');
         expect(AT.blockReason(record({ enabled: false }), sig, NOW, {})).toBe('off');
         expect(AT.blockReason(record({ day: '2026-12-03', tradesToday: 10 }), sig, NOW, {})).toMatch(/daily/);
         expect(AT.blockReason(record({ day: '2026-12-02', tradesToday: 10 }), sig, NOW, {})).toBe('');
@@ -108,11 +107,11 @@ describe('openForSignal and monitor with a fake Deriv', () => {
         expect(rec.trades[0]).toMatchObject({ id: 77, status: 'open', side: 'BUY' });
     });
 
-    it('does nothing for a real account', async () => {
+    it('does nothing when the account has it switched off', async () => {
         const sql = fakeSql();
-        await AT.saveRecord(sql, record({ accountType: 'real' }));
+        await AT.saveRecord(sql, record({ enabled: false }));
         const res = await AT.openForSignal(sql, { symbol: 'frxUSDCHF', side: 'BUY' }, { now: () => NOW, env: {}, session: fakeSession(() => { throw new Error('must not be called'); }) });
-        expect(res[0].skipped).toMatch(/demo/);
+        expect(res[0].skipped).toBe('off');
     });
 
     it('moves the lock up and closes the trade when profit falls back', async () => {

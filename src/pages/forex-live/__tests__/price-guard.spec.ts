@@ -126,3 +126,28 @@ describe('Trailing stop and partial close', () => {
         expect(partialPick({ ...grp, partialDone: true }, mk([2, 1, 0.5]))).toEqual([]);
     });
 });
+
+describe('profit ladder', () => {
+    const { ladderPick, levelReached } = require('../price-guard');
+    const group = () => ({ ids: [1], side: 'BUY', takeProfit: null, stopLoss: null, done: false, ladder: { room: 0.15 } });
+    const row = (profit: number) => [{ id: 1, profit, result: null, closed: false, stake: 1 }];
+    it('reaches the levels, and keeps climbing every 0.5x', () => {
+        expect(levelReached(0.3)).toBe(null);
+        expect(levelReached(0.35)).toBe(0.35);
+        expect(levelReached(1.2)).toBe(1);
+        expect(levelReached(10.2)).toBe(10);
+    });
+    it('closes a trade when its profit falls back to the lock, never before', () => {
+        const g: any = group();
+        expect(ladderPick(g, row(0.2))).toEqual([]);
+        expect(ladderPick(g, row(0.36))).toEqual([]); // lock +0.20
+        expect(ladderPick(g, row(0.5))).toEqual([]); // lock +0.35
+        expect(ladderPick(g, row(0.4))).toEqual([]);
+        expect(ladderPick(g, row(0.35))).toEqual([1]);
+    });
+    it('does nothing without a ladder, or for a closed trade', () => {
+        const g: any = { ...group(), ladder: null };
+        expect(ladderPick(g, row(5))).toEqual([]);
+        expect(ladderPick(group() as any, [{ id: 1, profit: 5, result: 5, closed: true, stake: 1 }])).toEqual([]);
+    });
+});

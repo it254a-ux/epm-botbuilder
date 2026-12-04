@@ -118,6 +118,9 @@ function priorityButtons(siteUrl) {
  * The address that lands on the Forex page of the website with this market, side and the Smart Money strategy already
  * picked (the page reads these from the address). Falls back to the plain site address when the market is unknown.
  */
+/** One line for the signal: the profit ladder exists only on our platform (other brokers trade the fixed take profit above). */
+const LADDER_NOTE = '🪜 On our platform, the Sniper bot and Auto-trade ride the trend with a profit ladder instead of a fixed target.';
+
 function tradeLink(siteUrl, symbol, side) {
     if (!siteUrl || !symbol) return siteUrl;
     try {
@@ -142,7 +145,7 @@ function formatPriorityEntry(r, symbolName, cfg, { siteUrl, symbol } = {}) {
         ].join('\n') + '</blockquote>',
         '',
         `🕒 ${gmtStamp(r.touchTime)}`,
-        ...(siteUrl ? ['', `🔗 <a href="${escapeHtml(tradeLink(siteUrl, symbol, r.side))}">Open ${escapeHtml(symbolName)} on the website to trade</a>`] : []),
+        ...(siteUrl ? ['', `🔗 <a href="${escapeHtml(tradeLink(siteUrl, symbol, r.side))}">Open ${escapeHtml(symbolName)} on the website to trade</a>`, LADDER_NOTE] : []),
         '<i>Signals only, not financial advice.</i>',
     ].join('\n');
 }
@@ -170,7 +173,7 @@ function formatSmcEntry(r, symbolName, cfg, { siteUrl, symbol, newsNote, htf } =
     lines.push(`🌍 Session: ${engine.sessionAt(r.touchTime)}`);
     lines.push(`🕒 Entry hit: ${gmtStamp(r.touchTime)}`);
     if (newsNote) lines.push('', newsNote);
-    if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(tradeLink(siteUrl, symbol, r.side))}">Open ${escapeHtml(symbolName)} on the website to trade</a>`);
+    if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(tradeLink(siteUrl, symbol, r.side))}">Open ${escapeHtml(symbolName)} on the website to trade</a>`, LADDER_NOTE);
     lines.push('', '⚠️ Signals only, not financial advice.');
     return lines.join('\n');
 }

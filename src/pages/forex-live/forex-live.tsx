@@ -8,7 +8,7 @@ import type { PickPrice } from '../forex-trader/chart-view';
 import CompareCharts from '../forex-trader/compare-charts';
 import ForexTrader, { type ReportedPlan } from '../forex-trader/forex-trader';
 import ActivityPanel from './activity-panel';
-import { groupTotal, groupVerdict, partialPick, trailHit, type GuardGroup, type GuardLevels } from './price-guard';
+import { groupTotal, groupVerdict, ladderPick, LADDER_ROOM, LADDER_STOP, partialPick, trailHit, type GuardGroup, type GuardLevels } from './price-guard';
 import GroupsPanel, { type GroupRow } from './groups-panel';
 import SweepSniper, { type TargetLine } from './sweep-sniper';
 import { loadGroups, saveGroups } from './sniper-storage';
@@ -208,9 +208,10 @@ const ForexLive = observer(() => {
     const guardFire = useCallback(
         (
             side: Side,
-            s: { count: number; stake: number | null; multiplier: number | null; takeProfit: number | null; stopLoss: number | null; trailStart: number | null; trailGap: number | null; partialAt: number | null; partialCount: number | null }
+            s: { count: number; stake: number | null; multiplier: number | null; takeProfit: number | null; stopLoss: number | null; trailStart: number | null; trailGap: number | null; partialAt: number | null; partialCount: number | null; ladder?: boolean }
         ) => {
             fireRef.current?.(side, {
+                ...(s.ladder ? { stopLossShare: LADDER_STOP } : {}),
                 count: s.count,
                 stake: s.stake ?? undefined,
                 multiplier: s.multiplier ?? undefined,
@@ -219,6 +220,7 @@ const ForexLive = observer(() => {
                     trailGap: s.trailGap,
                     partialAt: s.count > 1 ? s.partialAt : null,
                     partialCount: s.partialCount,
+                    ...(s.ladder ? { ladder: { room: LADDER_ROOM } } : {}),
                 }),
             });
         },
@@ -234,6 +236,10 @@ const ForexLive = observer(() => {
                 g.partialDone = true;
                 void closeTrades(positions.filter(p => part.includes(p.id) && !p.closed));
                 return;
+            }
+            const lad = ladderPick(g, positions);
+            if (lad.length) {
+                void closeTrades(positions.filter(p => lad.includes(p.id) && !p.closed));
             }
             const verdict = groupVerdict(g, positions) ?? (trailHit(g, positions) ? 'sl' : null);
             if (!verdict) return;

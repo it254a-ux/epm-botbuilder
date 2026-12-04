@@ -17,6 +17,8 @@ export interface SavedSniper {
     tGap?: string;
     pAt?: string;
     pCount?: string;
+    /** Profit ladder on ('1') or off (''). */
+    lad?: string;
     on: boolean;
     mode: SniperMode;
     fired: Side[];
@@ -44,6 +46,7 @@ export function loadSniper(storage: Pick<Storage, 'getItem'> = localStorage): Sa
             tGap: typeof v.tGap === 'string' ? v.tGap : '',
             pAt: typeof v.pAt === 'string' ? v.pAt : '',
             pCount: typeof v.pCount === 'string' ? v.pCount : '',
+            lad: v.lad === '1' ? '1' : '',
             on: v.on === true,
             mode: v.mode === 'breakout' ? 'breakout' : 'reverse',
             fired: Array.isArray(v.fired) ? v.fired.filter((s): s is Side => s === 'BUY' || s === 'SELL') : [],

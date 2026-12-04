@@ -155,6 +155,9 @@ export interface GuardGroup {
     partialAt?: number | null;
     partialCount?: number | null;
     partialDone?: boolean;
+    /** Profit ladder: each trade closes on its own when its profit falls back to its lock (see ladderPick). `room` is a multiple of the stake. */
+    ladder?: { room: number } | null;
+    ladderState?: Record<number, { peak: number; lock: number | null }>;
     done: boolean;
 }
 
@@ -163,6 +166,7 @@ interface Row {
     profit: number | null;
     result: number | null;
     closed: boolean;
+    stake?: number;
 }
 
 /** Total profit of the group: open trades at their live profit, closed ones at their final result. */
@@ -209,4 +213,40 @@ export function partialPick(group: GuardGroup, rows: Row[]): number[] {
     const k = Math.min(Math.floor(group.partialCount), open.length - 1);
     if (k < 1) return [];
     return [...open].sort((a, b) => (b.profit ?? 0) - (a.profit ?? 0)).slice(0, k).map(r => r.id);
+}
+
+// ---- Profit ladder (the same rule the server's auto-trade uses: api/_lib/auto-trade.js) ----
+export const LADDER_LEVELS = [0.35, 0.5, 0.7, 1.0];
+/** The most a laddered trade can lose, as a multiple of its stake (set as the trade's stop loss when it opens). */
+export const LADDER_STOP = 0.75;
+export const LADDER_ROOM = 0.15;
+
+/** The highest ladder level this profit (a multiple of the stake) has reached, or null. Beyond +1.0x a level every +0.5x. */
+export function levelReached(frac: number): number | null {
+    let level: number | null = null;
+    for (const l of LADDER_LEVELS) if (frac >= l - 1e-9) level = l;
+    if (frac >= 1.5 - 1e-9) level = Math.floor(frac * 2 + 1e-9) / 2;
+    return level;
+}
+
+/**
+ * Looks at every open trade of a ladder group. A trade that has reached +0.35x locks (level - room); the lock only goes up;
+ * when its profit falls back to the lock the trade's id is returned, to be closed at the market price.
+ */
+export function ladderPick(group: GuardGroup, rows: Row[]): number[] {
+    if (group.done || group.active === false || !group.ladder) return [];
+    const state = (group.ladderState = group.ladderState || {});
+    const out: number[] = [];
+    for (const r of rows) {
+        if (!group.ids.includes(r.id) || r.closed || r.profit === null || !r.stake) continue;
+        const st = state[r.id] || (state[r.id] = { peak: 0, lock: null });
+        st.peak = Math.max(st.peak, r.profit);
+        const level = levelReached(st.peak / r.stake);
+        if (level !== null) {
+            const lock = Math.round((level - group.ladder.room) * 10000) / 10000;
+            if (st.lock === null || lock > st.lock) st.lock = lock;
+        }
+        if (st.lock !== null && r.profit / r.stake <= st.lock + 1e-9) out.push(r.id);
+    }
+    return out;
 }

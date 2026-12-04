@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getAccountType, getActiveLoginId, getAuthInfo } from '@/external/deriv-core';
+import { getActiveLoginId, getAuthInfo, getDerivAccounts } from '@/external/deriv-core';
 
 /**
  * Auto-trade on priority signals (free for now). The switch asks the server to open a trade on every priority-market signal with the
@@ -31,10 +31,23 @@ interface Status {
 
 const DEFAULT: Settings = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0.15 };
 
-const credentials = () => {
+interface Acc {
+    id: string;
+    type: string;
+    currency: string;
+}
+const accountList = (): Acc[] => {
+    try {
+        return (getDerivAccounts() || []).map(a => ({ id: a.account_id, type: a.account_type, currency: a.currency }));
+    } catch {
+        return [];
+    }
+};
+
+const credentials = (accountId?: string) => {
     try {
         const a = getAuthInfo();
-        const id = getActiveLoginId();
+        const id = accountId || getActiveLoginId();
         if (!a || !id) return null;
         return { accessToken: a.access_token, refreshToken: a.refresh_token, expiresAt: a.expires_at, accountId: id, clientId: process.env.NEXT_PUBLIC_DERIV_APP_ID || '' };
     } catch {
@@ -42,8 +55,8 @@ const credentials = () => {
     }
 };
 
-async function call(action: string, extra: Record<string, unknown> = {}): Promise<Status> {
-    const c = credentials();
+async function call(accountId: string, action: string, extra: Record<string, unknown> = {}): Promise<Status> {
+    const c = credentials(accountId);
     if (!c) throw new Error('Sign in first.');
     const res = await fetch('/api/auto-trade', {
         method: 'POST',
@@ -61,21 +74,23 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [open, setOpen] = useState(false);
-    const isDemo = (() => {
-        try { return getAccountType() !== 'real'; } catch { return true; }
-    })();
+    const accounts = accountList();
+    const [account, setAccount] = useState<string>(() => {
+        try { return getActiveLoginId() || accountList()[0]?.id || ''; } catch { return ''; }
+    });
+    const picked = accounts.find(a => a.id === account);
 
     const refresh = useCallback(async () => {
-        if (!credentials()) return;
+        if (!account || !credentials(account)) return;
         try {
-            const s = await call('status');
+            const s = await call(account, 'status');
             setStatus(s);
             if (s.settings) setForm(f => (busy ? f : { ...DEFAULT, ...s.settings }));
             setError('');
         } catch (e) {
             setError((e as Error).message);
         }
-    }, [busy]);
+    }, [busy, account]);
 
     useEffect(() => {
         if (!signedIn) return;
@@ -83,7 +98,7 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
         const t = setInterval(refresh, 30000);
         return () => clearInterval(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [signedIn]);
+    }, [signedIn, account]);
 
     const on = !!status?.enabled;
 
@@ -91,7 +106,11 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
         setBusy(true);
         setError('');
         try {
-            setStatus(await call(on ? 'disable' : 'save', on ? {} : { enabled: true, settings: form }));
+            if (!on && picked?.type === 'real' && !window.confirm(`Turn on auto-trade on your REAL account ${picked.id}? It will open real-money trades on every priority signal, up to ${form.maxPerDay} a day with ${form.stake} ${currency || '$'} each.`)) {
+                setBusy(false);
+                return;
+            }
+            setStatus(await call(account, on ? 'disable' : 'save', on ? {} : { enabled: true, settings: form }));
         } catch (e) {
             setError((e as Error).message);
         } finally {
@@ -103,7 +122,7 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
         setBusy(true);
         setError('');
         try {
-            setStatus(await call('save', { enabled: on, settings: form }));
+            setStatus(await call(account, 'save', { enabled: on, settings: form }));
         } catch (e) {
             setError((e as Error).message);
         } finally {
@@ -127,12 +146,24 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                         Trades the priority markets for you, even when this page is closed. Most you lose: ¾ of the stake. Profit locks as it climbs.
                     </small>
                 </div>
-                <button type='button' className={`fl-auto__switch${on ? ' is-on' : ''}`} disabled={!signedIn || busy || (!on && !isDemo)} onClick={toggle} aria-pressed={on} aria-label='Auto-trade on or off'>
+                <button type='button' className={`fl-auto__switch${on ? ' is-on' : ''}`} disabled={!signedIn || busy || !account} onClick={toggle} aria-pressed={on} aria-label='Auto-trade on or off'>
                     <span />
                 </button>
             </div>
             {!signedIn && <p className='fl-auto__note'>Sign in to use it.</p>}
-            {signedIn && !isDemo && !on && <p className='fl-auto__note'>Demo accounts only for now. Switch to your demo account to turn it on.</p>}
+            {signedIn && accounts.length > 0 && (
+                <label className='fl-auto__acc'>
+                    <span>Trade on account</span>
+                    <select value={account} disabled={on || busy} onChange={e => { setStatus(null); setAccount(e.target.value); }}>
+                        {accounts.map(a => (
+                            <option key={a.id} value={a.id}>
+                                {a.type === 'real' ? 'Real' : 'Demo'} · {a.id} · {a.currency}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
+            {on && <p className='fl-auto__note'>To change the account, switch it off first.</p>}
             {error && <p className='fl-auto__err'>{error}</p>}
             {status?.note && <p className='fl-auto__note'>{status.note}</p>}
             {on && (

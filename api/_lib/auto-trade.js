@@ -9,7 +9,7 @@
 //         profit reaches +0.35x stake  -> locks +0.20x      (the level reached, minus the room 0.15x)
 //         +0.50x -> +0.35x    +0.70x -> +0.55x    +1.00x -> +0.85x    then every +0.5x   (e.g. +1.50x -> +1.35x)
 //     The lock only goes up. When the profit falls back to the lock, the trade is closed at the market price.
-//   - Safety: demo accounts only (unless AUTO_TRADE_ALLOW_REAL=on), a limit of trades per day, a stop after some losses in a row,
+//   - Safety: the person picks the account (demo or real) on the page, a limit of trades per day, a stop after some losses in a row,
 //     a limit of trades open at once, and an admin master switch (AUTO_TRADE_OFF=on stops everything).
 //
 // Nothing here talks to Deriv by itself: `deps.session(record)` returns the connection, so the logic can be tested with a fake.
@@ -210,7 +210,6 @@ function buyRequest(rec, sig) {
 function blockReason(rec, sig, now, env = process.env) {
     if (env.AUTO_TRADE_OFF === 'on') return 'switched off by the admin';
     if (!rec.enabled) return 'off';
-    if (rec.accountType !== 'demo' && env.AUTO_TRADE_ALLOW_REAL !== 'on') return 'demo accounts only';
     rollDay(rec, now);
     if ((rec.tradesToday || 0) >= rec.settings.maxPerDay) return 'daily trade limit reached';
     if (openTrades(rec).length >= rec.settings.maxOpen) return 'too many trades open';

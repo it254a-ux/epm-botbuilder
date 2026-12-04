@@ -12,6 +12,8 @@ export interface FireOptions {
     /** A multiplier for these trades only (instead of the Multiplier box). */
     multiplier?: number;
     onOpened?: (id: number) => void;
+    /** Stop loss for these trades only, as a share of the stake (0.75 = the trade can lose at most 3/4 of its stake). */
+    stopLossShare?: number;
 }
 
 interface Props {
@@ -113,6 +115,7 @@ const TradePanel = ({ symbol, currency, multipliers, disabled, pending, onTrade,
         const own = (v: string) => (v.trim() && Number(v) > 0 ? Number(v) : null);
         const stake = useStake;
         let stopLoss = own(prefs.stopLoss) ?? (fromPlan && fromPlan.stopLoss > 0 ? fromPlan.stopLoss : null);
+        if (opts?.stopLossShare && opts.stopLossShare > 0 && opts.stopLossShare < 1) stopLoss = Math.round(stake * opts.stopLossShare * 100) / 100;
         // A stop loss at or above the stake can never trigger (a multiplier cannot lose more than its stake), and a
         // missing stop loss is allowed anyway: so the trade goes ahead without it instead of being refused.
         if (stopLoss !== null && stopLoss >= stake) {

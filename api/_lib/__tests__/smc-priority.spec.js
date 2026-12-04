@@ -13,9 +13,10 @@ describe('priority markets', () => {
         const r = { side: 'BUY', entry: 100, tf: 300, touchTime: 1764708480, zone: { top: 1, bottom: 1 } };
         const text = touch.formatSmcEntry(r, 'US 500', { tpMultiple: 0.35, multiplier: 100 }, { siteUrl: 'https://x.y' });
         expect(text).toContain('PRIORITY SIGNAL');
+        expect(text).toContain('profit ladder');
         expect(text).toContain('BUY · US 500');
         expect(text).not.toContain('Demand zone');
-        expect(text.split('\n').length).toBeLessThan(12);
+        expect(text.split('\n').length).toBeLessThan(13);
         const normal = touch.formatSmcEntry(r, 'Gold/USD', { tpMultiple: 0.35, multiplier: 100 }, { siteUrl: 'https://x.y' });
         expect(normal).toContain('Price has just reached the entry');
     });

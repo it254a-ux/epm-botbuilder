@@ -42,9 +42,6 @@ module.exports = async function handler(req, res) {
         if (action === 'save') {
             if (!AT.FREE_FOR_NOW) return send(res, 402, { error: 'This feature needs a subscription.' });
             if (process.env.AUTO_TRADE_OFF === 'on') return send(res, 503, { error: 'Auto-trade is switched off by the admin.' });
-            if (acc.account_type !== 'demo' && process.env.AUTO_TRADE_ALLOW_REAL !== 'on') {
-                return send(res, 403, { error: 'Auto-trade works on demo accounts only for now. Switch to your demo account.' });
-            }
             if (b.enabled && !b.refreshToken) return send(res, 400, { error: 'The login is missing. Sign out and sign in again, then retry.' });
             const rec = existing || { accountId: String(acc.account_id).toUpperCase(), trades: [], tradesToday: 0, lossStreak: 0 };
             rec.accountType = acc.account_type;
