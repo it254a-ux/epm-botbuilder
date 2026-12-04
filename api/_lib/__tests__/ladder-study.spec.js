@@ -14,17 +14,17 @@ describe('ladder study', () => {
         const r2 = study(t, [candle(1, 100, 100.1, 99.9, 100), candle(2, 100, 100.05, 98.9, 99)], NOW);
         expect(r2).toMatchObject({ ladderStatus: 'stopped', ladderX: -1 });
     });
-    it('reaching +0.35 then falling back closes at the first lock +0.20', () => {
+    it('reaching +0.30 then falling back closes at the first lock +0.30', () => {
         const r = study(t, [candle(1, 100, 100.36, 100, 100.3), candle(2, 100.3, 100.31, 100.19, 100.2)], NOW);
         expect(r.ladderStatus).toBe('locked');
-        expect(r.ladderX).toBe(0.2);
+        expect(r.ladderX).toBe(0.3);
         expect(r.bestX).toBeCloseTo(0.36, 4);
     });
     it('a trade that keeps running climbs the ladder and closes when it falls back', () => {
         const up = [100.4, 100.55, 100.75, 101.05, 101.6].map((h, i) => candle(i + 1, h - 0.1, h, h - 0.2, h - 0.05));
-        const r = study(t, [...up, candle(6, 101.5, 101.6, 101.3, 101.35)], NOW); // peak 1.6 -> level 1.5 -> lock 1.35
+        const r = study(t, [...up, candle(6, 101.5, 101.6, 101.05, 101.1)], NOW); // peak 1.6 -> top level 1.1 -> lock 1.1
         expect(r.ladderStatus).toBe('locked');
-        expect(r.ladderX).toBe(1.35);
+        expect(r.ladderX).toBe(1.1);
         expect(r.bestX).toBeCloseTo(1.6, 4);
     });
     it('a still-running trade is reported open at its last close', () => {
@@ -35,7 +35,7 @@ describe('ladder study', () => {
     it('SELL trades mirror it', () => {
         const s = { side: 'SELL', entry: 100, multiplier: 100, entryTime: T0 };
         const r = study(s, [candle(1, 100, 100, 99.6, 99.7), candle(2, 99.7, 99.85, 99.7, 99.8)], NOW);
-        expect(r.ladderX).toBe(0.2);
+        expect(r.ladderX).toBe(0.3);
     });
     it('best and worst stop counting once a whole stake would have been lost', () => {
         const r = study(t, [candle(1, 100, 100.1, 98.9, 99), candle(2, 99, 105, 99, 104)], NOW);
@@ -61,7 +61,7 @@ describe('runStudy', () => {
         };
         const out = await runStudy(sql, { now: T0 + 3 * 3600, getM1Back: async () => [candle(1, 100, 100.36, 100, 100.3), candle(2, 100.3, 100.31, 100.19, 100.2)] });
         expect(out).toEqual({ studied: 1, symbols: 1, left: 0 });
-        expect(updates[0]).toContain(0.2); // ladder_x
+        expect(updates[0]).toContain(0.3); // ladder_x
         expect(updates[0]).toContain('locked');
     });
 });

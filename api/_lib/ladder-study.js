@@ -3,14 +3,14 @@
 // price move (as a fraction) x multiplier, so +0.35 means the trade is up 35% of its stake.
 //
 // The ladder (same rule as api/_lib/auto-trade.js): the most a trade can lose is the whole stake (-1; the older version used -0.75, still
-// reported as ladder75 for comparison); at +0.35 it locks +0.20, at +0.50 +0.35,
-// at +0.70 +0.55, at +1.00 +0.85, then every +0.5 (the lock is always 0.15 below the level). The trade closes at the lock.
+// reported as ladder75 for comparison); at +0.30 it locks +0.30, at +0.50 +0.50, at +0.70 +0.70, at +0.90 +0.90, at +1.10 +1.10
+// (the lock sits exactly at the level reached). The trade closes at the lock.
 // Candles do not show the order of moves inside one minute, so inside a candle the bad move is counted first (the careful way).
 const { levelReached } = require('./auto-trade');
 
 const STOP = 1;
 const STOP_OLD = 0.75;
-const ROOM = 0.15;
+const ROOM = 0;
 const HORIZON = 48 * 3600;
 
 /**

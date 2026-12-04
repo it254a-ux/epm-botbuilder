@@ -28,28 +28,28 @@ function record(over = {}) {
 
 describe('profit lock ladder', () => {
     it('reaches the levels', () => {
-        expect(AT.levelReached(0.3)).toBe(null);
-        expect(AT.levelReached(0.35)).toBe(0.35);
+        expect(AT.levelReached(0.25)).toBe(null);
+        expect(AT.levelReached(0.3)).toBe(0.3);
         expect(AT.levelReached(0.6)).toBe(0.5);
         expect(AT.levelReached(0.7)).toBe(0.7);
-        expect(AT.levelReached(0.99)).toBe(0.7);
-        expect(AT.levelReached(1.2)).toBe(1);
-        expect(AT.levelReached(1.5)).toBe(1.5);
-        expect(AT.levelReached(2.2)).toBe(2);
+        expect(AT.levelReached(0.99)).toBe(0.9);
+        expect(AT.levelReached(1.2)).toBe(1.1);
+        expect(AT.levelReached(3)).toBe(1.1);
     });
-    it('locks the level minus the room, only upwards, and closes when profit falls back to the lock', () => {
+    it('locks exactly at the level reached, only upwards, and closes when profit falls back to the lock', () => {
         let t = { peak: 0, lock: null };
-        let d = AT.decide(t, 0.2, 1, 0.15); expect(d).toEqual({ peak: 0.2, lock: null, close: false });
-        d = AT.decide(t = { ...t, ...d }, 0.35, 1, 0.15); expect(d.lock).toBeCloseTo(0.2); expect(d.close).toBe(false);
-        d = AT.decide(t = { ...t, ...d }, 0.5, 1, 0.15); expect(d.lock).toBeCloseTo(0.35);
-        d = AT.decide(t = { ...t, ...d }, 0.4, 1, 0.15); expect(d.lock).toBeCloseTo(0.35); expect(d.close).toBe(false);
-        d = AT.decide(t = { ...t, ...d }, 0.35, 1, 0.15); expect(d.close).toBe(true);
-        d = AT.decide({ peak: 1.0, lock: 0.85 }, 0.8, 1, 0.15); expect(d.close).toBe(true);
+        let d = AT.decide(t, 0.2, 1, 0); expect(d).toEqual({ peak: 0.2, lock: null, close: false });
+        d = AT.decide(t = { ...t, ...d }, 0.3, 1, 0); expect(d.lock).toBeCloseTo(0.3); expect(d.close).toBe(true);
+        t = { peak: 0.3, lock: 0.3 };
+        d = AT.decide(t, 0.5, 1, 0); expect(d.lock).toBeCloseTo(0.5); expect(d.close).toBe(true);
+        d = AT.decide({ peak: 0.5, lock: 0.5 }, 0.4, 1, 0); expect(d.lock).toBeCloseTo(0.5); expect(d.close).toBe(true);
+        d = AT.decide({ peak: 0.45, lock: 0.3 }, 0.4, 1, 0); expect(d.lock).toBeCloseTo(0.3); expect(d.close).toBe(false);
+        d = AT.decide({ peak: 1.1, lock: 1.1 }, 1.0, 1, 0); expect(d.close).toBe(true);
     });
     it('works on any stake (profit as a multiple of the stake)', () => {
-        const d = AT.decide({ peak: 0, lock: null }, 3.5, 10, 0.15);
-        expect(d.lock).toBeCloseTo(0.2);
-        expect(AT.decide({ peak: 3.5, lock: 0.2 }, 2, 10, 0.15).close).toBe(true);
+        const d = AT.decide({ peak: 0, lock: null }, 3.5, 10, 0);
+        expect(d.lock).toBeCloseTo(0.3);
+        expect(AT.decide({ peak: 3.5, lock: 0.3 }, 2, 10, 0).close).toBe(true);
     });
 });
 
@@ -57,7 +57,7 @@ describe('settings and storage', () => {
     it('keeps settings inside limits', () => {
         const s = AT.cleanSettings({ stake: 99999, maxPerDay: 0, room: 5, stopLoss: 5 });
         expect(s.stake).toBe(1000); expect(s.maxPerDay).toBe(1); expect(s.room).toBe(0.3); expect(s.stopLoss).toBe(1);
-        expect(AT.cleanSettings({})).toMatchObject({ stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0.15, stopLoss: 1 });
+        expect(AT.cleanSettings({})).toMatchObject({ stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0, stopLoss: 1 });
     });
     it('encrypts the login and reads it back; a wrong key cannot read it', () => {
         const text = AT.encrypt({ refresh_token: 'secret-r' }, env);

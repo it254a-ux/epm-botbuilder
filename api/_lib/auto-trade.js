@@ -6,8 +6,8 @@
 //   - When a priority-market Smart Money signal goes out, openForSignal() opens one multiplier trade on every account that has it on.
 //     No take profit. The most a trade can lose is the whole stake (Deriv's own stop-out); a smaller stop loss can be chosen (settings.stopLoss < 1).
 //   - monitor() (called every minute by a cron service, see api/auto-trade.js) watches the open trades and moves the profit lock up:
-//         profit reaches +0.35x stake  -> locks +0.20x      (the level reached, minus the room 0.15x)
-//         +0.50x -> +0.35x    +0.70x -> +0.55x    +1.00x -> +0.85x    then every +0.5x   (e.g. +1.50x -> +1.35x)
+//         profit reaches +0.30x stake  -> locks +0.30x      (the lock sits exactly at the level reached)
+//         +0.50x -> +0.50x    +0.70x -> +0.70x    +0.90x -> +0.90x    +1.10x -> +1.10x
 //     The lock only goes up. When the profit falls back to the lock, the trade is closed at the market price.
 //   - Safety: the person picks the account (demo or real) on the page, a limit of trades per day, a stop after some losses in a row,
 //     a limit of trades open at once, and an admin master switch (AUTO_TRADE_OFF=on stops everything).
@@ -15,8 +15,8 @@
 // Nothing here talks to Deriv by itself: `deps.session(record)` returns the connection, so the logic can be tested with a fake.
 const crypto = require('crypto');
 
-const DEFAULTS = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0.15, stopLoss: 1, multiplier: 100 };
-const LEVELS = [0.35, 0.5, 0.7, 1.0];
+const DEFAULTS = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0, stopLoss: 1, multiplier: 100 };
+const LEVELS = [0.3, 0.5, 0.7, 0.9, 1.1];
 /** The first lock is triggered at LEVELS[0]. The service is free for now: flip this to require a subscription later. */
 const FREE_FOR_NOW = true;
 
@@ -31,7 +31,7 @@ function cleanSettings(raw = {}) {
         maxPerDay: clamp(Math.round(num(raw.maxPerDay, DEFAULTS.maxPerDay)), 1, 100),
         maxLosses: clamp(Math.round(num(raw.maxLosses, DEFAULTS.maxLosses)), 1, 20),
         maxOpen: clamp(Math.round(num(raw.maxOpen, DEFAULTS.maxOpen)), 1, 10),
-        room: clamp(Math.round(num(raw.room, DEFAULTS.room) * 100) / 100, 0.05, 0.3),
+        room: clamp(Math.round(num(raw.room, DEFAULTS.room) * 100) / 100, 0, 0.3),
         stopLoss: clamp(Math.round(num(raw.stopLoss, DEFAULTS.stopLoss) * 100) / 100, 0.1, 1),
         multiplier: clamp(Math.round(num(raw.multiplier, DEFAULTS.multiplier)), 1, 1000),
     };
@@ -42,7 +42,6 @@ function cleanSettings(raw = {}) {
 function levelReached(frac) {
     let level = null;
     for (const l of LEVELS) if (frac >= l - 1e-9) level = l;
-    if (frac >= 1.5 - 1e-9) level = Math.floor(frac * 2 + 1e-9) / 2; // beyond +1.0x a level every +0.5x
     return level;
 }
 
@@ -304,7 +303,7 @@ async function watchAccount(sql, rec, { windowMs, pollMs, now, session }) {
                     continue;
                 }
                 if (!Number.isFinite(profit)) continue;
-                const d = decide(t, profit, t.stake, rec.settings.room);
+                const d = decide(t, profit, t.stake, 0) /* the lock sits exactly at the level reached */;
                 t.peak = d.peak; t.lock = d.lock; t.profit = money(profit);
                 if (d.close) {
                     try {
