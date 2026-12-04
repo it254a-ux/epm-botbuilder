@@ -222,6 +222,15 @@ module.exports = async function handler(req, res) {
             } catch (err) {
                 console.error('signal-watch-mtf: smc results failed:', err.message);
             }
+            // what the profit ladder would have paid on past signals (for the admin download); a couple of markets per run
+            try {
+                summary.ladderStudy = await smcResult.runStudy(sql, {
+                    now: Math.floor(Date.now() / 1000),
+                    getM1Back: (symbol, since) => deriv.getCandlesBack(client, symbol, 60, Math.min(8, Math.max(0.1, (Math.floor(Date.now() / 1000) - since) / 86400 + 0.05))),
+                });
+            } catch (err) {
+                console.error('signal-watch-mtf: ladder study failed:', err.message);
+            }
         }
 
         const rows = sql ? await store.getWatchlist(sql) : [];

@@ -24,6 +24,10 @@ async function ensureTable(sql) {
         result_sent BOOLEAN NOT NULL DEFAULT false,
         created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
     )`;
+    // ladder study columns (see ladder-study.js); an old table gets them added, a column that exists is ignored
+    for (const col of ['best_x DOUBLE PRECISION', 'worst_x DOUBLE PRECISION', 'best_time BIGINT', 'ladder_x DOUBLE PRECISION', 'ladder_status TEXT', 'ladder_time BIGINT', 'study_done INTEGER']) {
+        try { await sql([`ALTER TABLE smc_trades ADD COLUMN ${col}`]); } catch (e) { /* already there */ }
+    }
     ready = true;
 }
 
@@ -159,4 +163,31 @@ function readResultConfig(env = process.env) {
     return { stakes: parseStakes(env.RESULT_STAKES), expirySeconds: Math.round((Number.isFinite(hours) && hours > 0 ? hours : 48) * 3600) };
 }
 
-module.exports = { recordTrade, evaluateTrade, formatTpHit, checkTrades, readResultConfig };
+/**
+ * Fills in what the profit ladder would have paid for signals that have not been studied yet (see ladder-study.js).
+ * A few markets per run, so a run stays short; the oldest history is read page by page by getM1Back(symbol, sinceSeconds).
+ */
+async function runStudy(sql, { getM1Back, now, maxSymbols = 2 }) {
+    await ensureTable(sql);
+    const { study } = require('./ladder-study');
+    const rows = await sql`SELECT * FROM smc_trades WHERE (study_done IS NULL OR study_done = 0) AND entry_time < ${now - 300} ORDER BY entry_time DESC LIMIT 120`;
+    const bySymbol = new Map();
+    for (const r of rows) { if (!bySymbol.has(r.symbol)) bySymbol.set(r.symbol, []); bySymbol.get(r.symbol).push(r); }
+    const report = { studied: 0, symbols: 0 };
+    for (const [symbol, list] of [...bySymbol].slice(0, maxSymbols)) {
+        try {
+            const since = Math.min(...list.map(r => Number(r.entry_time)));
+            const m1 = await getM1Back(symbol, since);
+            for (const r of list) {
+                const out = study({ side: r.side, entry: Number(r.entry), multiplier: Number(r.multiplier), entryTime: Number(r.entry_time) }, m1, now);
+                await sql`UPDATE smc_trades SET best_x = ${out.bestX}, worst_x = ${out.worstX}, best_time = ${out.bestTime}, ladder_x = ${out.ladderX},
+                          ladder_status = ${out.ladderStatus}, ladder_time = ${out.ladderTime}, study_done = ${out.complete ? 1 : 0} WHERE key = ${r.key}`;
+                report.studied++;
+            }
+            report.symbols++;
+        } catch (err) { console.error(`smc-result: ladder study failed for ${symbol}:`, err.message); }
+    }
+    return report;
+}
+
+module.exports = { runStudy, recordTrade, evaluateTrade, formatTpHit, checkTrades, readResultConfig };

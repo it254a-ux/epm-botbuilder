@@ -99,8 +99,8 @@
                 var t = (r.trades || []).filter(function (x) { return !names || names.indexOf(x.symbol_name) !== -1; });
                 if (!t.length) { dlMsg.textContent = r.error || 'No results recorded yet for: ' + label + '.'; return; }
                 var iso = function (v) { return v ? new Date(Number(v) * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' GMT' : ''; };
-                var csv = ['market,side,timeframe_sec,entry,take_profit,multiplier,tp_x_stake,entry_time,result,result_time'].concat(t.map(function (x) {
-                    return [x.symbol_name, x.side, x.tf, x.entry, x.take_profit, x.multiplier, x.tp_multiple, iso(x.entry_time), x.status, iso(x.hit_time)].map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(',');
+                var csv = ['market,side,timeframe_sec,entry,take_profit,multiplier,tp_x_stake,entry_time,result,result_time,fixed_result_x,best_x,worst_x,minutes_to_best,ladder_result_x,ladder_status,ladder_exit_time'].concat(t.map(function (x) {
+                    return [x.symbol_name, x.side, x.tf, x.entry, x.take_profit, x.multiplier, x.tp_multiple, iso(x.entry_time), x.status, iso(x.hit_time), x.status === 'hit_tp' ? x.tp_multiple : x.status === 'stopped' ? -1 : '', x.best_x, x.worst_x, x.best_time != null ? Math.round((Number(x.best_time) - Number(x.entry_time)) / 60) : '', x.ladder_x, x.ladder_status, iso(x.ladder_time)].map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(',');
                 })).join('\n');
                 var a = document.createElement('a');
                 a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = file;
