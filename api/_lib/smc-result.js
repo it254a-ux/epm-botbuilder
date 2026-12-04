@@ -167,7 +167,7 @@ function readResultConfig(env = process.env) {
  * Fills in what the profit ladder would have paid for signals that have not been studied yet (see ladder-study.js).
  * A few markets per run, so a run stays short; the oldest history is read page by page by getM1Back(symbol, sinceSeconds).
  */
-async function runStudy(sql, { getM1Back, now, maxSymbols = 2 }) {
+async function runStudy(sql, { getM1Back, now, maxSymbols = 6 }) {
     await ensureTable(sql);
     const { study } = require('./ladder-study');
     const rows = await sql`SELECT * FROM smc_trades WHERE (study_done IS NULL OR study_done = 0 OR ladder75_x IS NULL) AND entry_time < ${now - 300} ORDER BY entry_time DESC LIMIT 120`;
