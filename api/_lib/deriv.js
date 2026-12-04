@@ -7,11 +7,13 @@ const REQUEST_TIMEOUT_MS = 15000;
 
 function connect(url = process.env.DERIV_WS_URL || DEFAULT_URL, timeoutMs = 10000) {
     return new Promise((resolve, reject) => {
-        if (typeof WebSocket === 'undefined') {
+        // Cloudflare Workers cannot do `new WebSocket(url)` to the outside: they open it with fetch + an Upgrade header
+        const inWorkers = typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers';
+        if (!inWorkers && typeof WebSocket === 'undefined') {
             reject(new Error('This Node version has no built-in WebSocket (need Node 22 or newer)'));
             return;
         }
-        const ws = new WebSocket(url);
+        const ws = inWorkers ? null : new WebSocket(url);
         const pending = new Map();
         let nextId = 1;
         let opened = false;
@@ -31,7 +33,8 @@ function connect(url = process.env.DERIV_WS_URL || DEFAULT_URL, timeoutMs = 1000
             pending.clear();
         };
 
-        ws.addEventListener('message', ev => {
+        const attach = sock => {
+        sock.addEventListener('message', ev => {
             let msg;
             try { msg = JSON.parse(typeof ev.data === 'string' ? ev.data : String(ev.data)); } catch (e) { return; }
             const p = pending.get(msg.req_id);
@@ -41,14 +44,15 @@ function connect(url = process.env.DERIV_WS_URL || DEFAULT_URL, timeoutMs = 1000
             if (msg.error) p.reject(new Error(`${msg.error.code || 'DerivError'}: ${msg.error.message || 'request failed'}`));
             else p.resolve(msg);
         });
-        ws.addEventListener('close', () => failAll(new Error('Deriv connection closed')));
-        ws.addEventListener('error', () => {
+        sock.addEventListener('close', () => failAll(new Error('Deriv connection closed')));
+        sock.addEventListener('error', () => {
             if (!opened) {
                 clearTimeout(timer);
                 reject(new Error('Could not connect to Deriv'));
             }
         });
-        ws.addEventListener('open', () => {
+        };
+        const onOpen = sock => {
             opened = true;
             clearTimeout(timer);
             resolve({
@@ -60,16 +64,28 @@ function connect(url = process.env.DERIV_WS_URL || DEFAULT_URL, timeoutMs = 1000
                             rej(new Error('Deriv did not answer in time'));
                         }, REQUEST_TIMEOUT_MS);
                         pending.set(id, { resolve: res, reject: rej, timer: t });
-                        try { ws.send(JSON.stringify({ ...payload, req_id: id })); } catch (e) {
+                        try { sock.send(JSON.stringify({ ...payload, req_id: id })); } catch (e) {
                             pending.delete(id);
                             clearTimeout(t);
                             rej(e);
                         }
                     });
                 },
-                close() { try { ws.close(); } catch (e) { /* ignore */ } },
+                close() { try { sock.close(); } catch (e) { /* ignore */ } },
             });
-        });
+        };
+        if (inWorkers) {
+            fetch(url.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:'), { headers: { Upgrade: 'websocket' } }).then(r => {
+                const sock = r.webSocket;
+                if (!sock) throw new Error('no socket');
+                sock.accept();
+                attach(sock);
+                onOpen(sock);
+            }).catch(() => { clearTimeout(timer); reject(new Error('Could not connect to Deriv')); });
+        } else {
+            attach(ws);
+            ws.addEventListener('open', () => onOpen(ws));
+        }
     });
 }
 
