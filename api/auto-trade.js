@@ -34,6 +34,15 @@ module.exports = async function handler(req, res) {
 
         if (action === 'status') return send(res, 200, AT.publicView(existing));
 
+        if (action === 'login') {
+            // the page sends the newest login whenever it is open, so a new monthly sign-in reaches the server by itself
+            if (existing && existing.enabled) {
+                existing.login = AT.encrypt({ access_token: accessToken, refresh_token: b.refreshToken ? String(b.refreshToken) : '', expires_at: Number(b.expiresAt) || 0 });
+                await AT.saveRecord(sql, existing);
+            }
+            return send(res, 200, AT.publicView(existing));
+        }
+
         if (action === 'disable') {
             if (existing) { existing.enabled = false; existing.note = 'Turned off.'; await AT.saveRecord(sql, existing); }
             return send(res, 200, AT.publicView(existing));

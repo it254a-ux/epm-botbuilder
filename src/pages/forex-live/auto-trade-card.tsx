@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getActiveLoginId, getAuthInfo, getDerivAccounts } from '@/external/deriv-core';
 import { useApiBase } from '@/hooks/useApiBase';
 import { isDemoAccount } from '@/utils/account-helpers';
@@ -112,10 +112,17 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [accounts.length, activeLoginid]);
 
+    const syncedToken = useRef('');
     const refresh = useCallback(async () => {
         if (!account || !credentials(account)) return;
         try {
-            const s = await call(account, 'status');
+            let s = await call(account, 'status');
+            // keep the server's copy of the login fresh: send it again when it is a different one (a new sign-in)
+            const token = credentials(account)?.accessToken || '';
+            if (s.enabled && token && syncedToken.current !== token) {
+                s = await call(account, 'login');
+                syncedToken.current = token;
+            }
             setStatus(s);
             if (s.settings) setForm(f => (busy ? f : { ...DEFAULT, ...s.settings }));
             setError('');
