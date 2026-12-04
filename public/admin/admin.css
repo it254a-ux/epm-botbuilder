@@ -134,3 +134,11 @@ body.adm{font-size:13.5px}
 .adm-pair .adm-acct-line .adm-add{flex:1 1 auto;min-width:0}
 .adm-pair .adm-item--row{padding:6px 10px}
 @media (max-width:900px){.adm-pair{grid-template-columns:1fr}.adm-pair .adm-acct-line{flex-wrap:wrap}.adm-pair .sub{white-space:normal}}
+/* toggle lives in the Real Account card header */
+.adm-head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.adm-head h2{margin:0;flex:1}
+.adm-head .adm-switch{--w:56px;height:28px;flex:0 0 auto}
+.adm-head .adm-switch::after{width:20px;height:20px;top:3px;left:3px}
+.adm-head .adm-switch[aria-checked=true]::after{transform:translateX(28px)}
+.adm-head .adm-state{min-width:0;font-size:.8rem}
+.adm .adm-head ~ .adm-acct-line{flex-wrap:nowrap}
