@@ -8,7 +8,7 @@ const REQUEST_TIMEOUT_MS = 15000;
 function connect(url = process.env.DERIV_WS_URL || DEFAULT_URL, timeoutMs = 10000) {
     return new Promise((resolve, reject) => {
         // Cloudflare Workers cannot do `new WebSocket(url)` to the outside: they open it with fetch + an Upgrade header
-        const inWorkers = typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers';
+        const inWorkers = typeof WebSocketPair !== 'undefined' || (typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers');
         if (!inWorkers && typeof WebSocket === 'undefined') {
             reject(new Error('This Node version has no built-in WebSocket (need Node 22 or newer)'));
             return;
@@ -75,13 +75,13 @@ function connect(url = process.env.DERIV_WS_URL || DEFAULT_URL, timeoutMs = 1000
             });
         };
         if (inWorkers) {
-            fetch(url.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:'), { headers: { Upgrade: 'websocket' } }).then(r => {
+            fetch(url.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:'), { headers: { Upgrade: 'websocket', Origin: 'https://app.deriv.com' } }).then(r => {
                 const sock = r.webSocket;
-                if (!sock) throw new Error('no socket');
+                if (!sock) throw new Error('Deriv answered ' + r.status + ' instead of opening the connection');
                 sock.accept();
                 attach(sock);
                 onOpen(sock);
-            }).catch(() => { clearTimeout(timer); reject(new Error('Could not connect to Deriv')); });
+            }).catch(e => { clearTimeout(timer); reject(new Error('Could not connect to Deriv (' + ((e && e.message) || 'unknown') + ')')); });
         } else {
             attach(ws);
             ws.addEventListener('open', () => onOpen(ws));
