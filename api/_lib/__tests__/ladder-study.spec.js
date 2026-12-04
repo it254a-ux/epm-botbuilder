@@ -60,7 +60,7 @@ describe('runStudy', () => {
             return [];
         };
         const out = await runStudy(sql, { now: T0 + 3 * 3600, getM1Back: async () => [candle(1, 100, 100.36, 100, 100.3), candle(2, 100.3, 100.31, 100.19, 100.2)] });
-        expect(out).toEqual({ studied: 1, symbols: 1 });
+        expect(out).toEqual({ studied: 1, symbols: 1, left: 0 });
         expect(updates[0]).toContain(0.2); // ladder_x
         expect(updates[0]).toContain('locked');
     });
