@@ -209,10 +209,6 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                     <span />
                 </button>
             </div>
-            <p className='fl-auto__lead'>
-                Trades the priority signals for you, even when this page is closed. Most you lose: the stake. Runs
-                03:00–19:00 Kenya time.
-            </p>
             <div className='fl-auto__steps'>
                 <span className='fl-auto__steps-label'>Profit lock steps</span>
                 <div>
