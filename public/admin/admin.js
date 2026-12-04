@@ -85,6 +85,9 @@
         // The markets sorted by how well they respect the strategy (from the results so far). "All signals" has everything.
         var GROUPS = {
             respecting: ['Wall Street 30', 'US Tech 100', 'US 500', 'USD/CHF', 'NZD/USD', 'USD/JPY'],
+            // inside the respecting group: how fast the take profit usually comes
+            fast: ['Wall Street 30', 'US Tech 100', 'US 500'],
+            slow: ['USD/CHF', 'NZD/USD', 'USD/JPY'],
             partly: ['AUD/USD', 'GBP/USD', 'EUR/USD'],
             not: ['Gold/USD', 'BTC/USD', 'ETH/USD', 'USD/CAD']
         };
@@ -107,6 +110,8 @@
             el('p', { class: 'sub', text: 'Download the signals with how each one ended: take profit hit, stopped (the stake would have been lost), expired or still open. Pick a group, or all of them.' }),
             el('div', { class: 'adm-btn-grid' }, [
                 btn('Respecting it (' + GROUPS.respecting.length + ' markets)', 'b-ok', function () { downloadResults('Respecting it', 'signal-results-respecting.csv', GROUPS.respecting); }),
+                btn('Premium, fast (US indices)', 'b-ok', function () { downloadResults('Premium, fast', 'signal-results-premium-fast.csv', GROUPS.fast); }),
+                btn('Premium but slow (USD/CHF, NZD/USD, USD/JPY)', 'b-ok', function () { downloadResults('Premium but slow', 'signal-results-premium-slow.csv', GROUPS.slow); }),
                 btn('Partly respecting it (' + GROUPS.partly.length + ' markets)', 'b-info', function () { downloadResults('Partly respecting it', 'signal-results-partly.csv', GROUPS.partly); }),
                 btn('Not respecting it (' + GROUPS.not.length + ' markets)', 'b-warn', function () { downloadResults('Not respecting it', 'signal-results-not-respecting.csv', GROUPS.not); }),
                 btn('All signals', 'b-gold', function () { downloadResults('All signals', 'signal-results.csv', null); })]),
