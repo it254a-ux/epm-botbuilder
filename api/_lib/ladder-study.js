@@ -3,7 +3,7 @@
 // price move (as a fraction) x multiplier, so +0.35 means the trade is up 35% of its stake.
 //
 // The ladder (same rule as api/_lib/auto-trade.js): the most a trade can lose is the whole stake (-1; the older version used -0.75, still
-// reported as ladder75 for comparison); at +0.32 (after the fee, = the signal's 0.35 price move) it locks +0.32, at +0.50 +0.50, at +0.70 +0.70, at +0.90 +0.90, at +1.10 +1.10
+// reported as ladder75 for comparison); at +0.35 it locks +0.35, at +0.50 +0.50, at +0.70 +0.70, at +0.90 +0.90, at +1.10 +1.10
 // (the lock sits exactly at the level reached). The trade closes at the lock.
 // Candles do not show the order of moves inside one minute, so inside a candle the bad move is counted first (the careful way).
 const { levelReached } = require('./auto-trade');
@@ -12,9 +12,9 @@ const STOP = 1;
 const STOP_OLD = 0.75;
 const ROOM = 0;
 const HORIZON = 48 * 3600;
-// Deriv takes a fee on every trade (3% of the stake), so a real trade starts a little BELOW zero and the ladder levels are counted on that real profit.
-// The replay does the same: profit = price move x multiplier - fee. (The live bots already use Deriv's own profit figure, which includes the fee.)
-const feeNow = () => { const v = Number(process.env.LADDER_FEE); return process.env.LADDER_FEE !== undefined && Number.isFinite(v) ? v : 0.03; };
+// A fee on every trade (LADDER_FEE, a share of the stake) would make a real trade start a little BELOW zero. The commission is 0% now, so the default is 0;
+// the replay counts profit = price move x multiplier - fee. (The live bots use Deriv's own profit figure, which already includes any fee.)
+const feeNow = () => { const v = Number(process.env.LADDER_FEE); return process.env.LADDER_FEE !== undefined && Number.isFinite(v) ? v : 0; };
 
 /**
  * t = { side, entry, multiplier, entryTime }, m1 = candles oldest first ({ time, open, high, low, close }).
@@ -28,7 +28,7 @@ function study(t, m1, now) {
 
 // A test only (nothing trades with it): the same ladder with one extra first step, a lock at +0.10 (for example to see whether Gold would do better)
 function earlyLevel(peak) {
-    return peak >= 0.1 - 1e-9 && peak < 0.32 - 1e-9 ? 0.1 : levelReached(peak);
+    return peak >= 0.1 - 1e-9 && peak < 0.35 - 1e-9 ? 0.1 : levelReached(peak);
 }
 
 function run(t, m1, now, STOPLEVEL, levelOf = levelReached) {

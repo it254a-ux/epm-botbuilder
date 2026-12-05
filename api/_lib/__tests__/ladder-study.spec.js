@@ -6,8 +6,6 @@ const candle = (i, o, h, l, c) => ({ time: T0 + 60 * i, open: o, high: h, low: l
 const t = { side: 'BUY', entry: 100, multiplier: 100, entryTime: T0 };
 const NOW = T0 + 3 * 3600;
 
-process.env.LADDER_FEE = '0'; // the older tests count the price move only; the fee has its own test below
-
 describe('ladder study', () => {
     it('a trade that never reaches +0.35 and falls to -0.75 is stopped at -0.75 by the older version, and still alive with the whole-stake stop', () => {
         const r = study(t, [candle(1, 100, 100.1, 99.9, 100), candle(2, 100, 100.05, 99.2, 99.3)], NOW);
@@ -16,10 +14,10 @@ describe('ladder study', () => {
         const r2 = study(t, [candle(1, 100, 100.1, 99.9, 100), candle(2, 100, 100.05, 98.9, 99)], NOW);
         expect(r2).toMatchObject({ ladderStatus: 'stopped', ladderX: -1 });
     });
-    it('reaching +0.35 then falling back closes at the first lock +0.32', () => {
+    it('reaching +0.35 then falling back closes at the first lock +0.35', () => {
         const r = study(t, [candle(1, 100, 100.36, 100, 100.3), candle(2, 100.3, 100.31, 100.19, 100.2)], NOW);
         expect(r.ladderStatus).toBe('locked');
-        expect(r.ladderX).toBe(0.32);
+        expect(r.ladderX).toBe(0.35);
         expect(r.bestX).toBeCloseTo(0.36, 4);
     });
     it('a trade that keeps running climbs the ladder and closes when it falls back', () => {
@@ -37,7 +35,7 @@ describe('ladder study', () => {
     it('SELL trades mirror it', () => {
         const s = { side: 'SELL', entry: 100, multiplier: 100, entryTime: T0 };
         const r = study(s, [candle(1, 100, 100, 99.6, 99.7), candle(2, 99.7, 99.85, 99.7, 99.8)], NOW);
-        expect(r.ladderX).toBe(0.32);
+        expect(r.ladderX).toBe(0.35);
     });
     it('best and worst stop counting once a whole stake would have been lost', () => {
         const r = study(t, [candle(1, 100, 100.1, 98.9, 99), candle(2, 99, 105, 99, 104)], NOW);
@@ -63,7 +61,7 @@ describe('runStudy', () => {
         };
         const out = await runStudy(sql, { now: T0 + 3 * 3600, getM1Back: async () => [candle(1, 100, 100.36, 100, 100.3), candle(2, 100.3, 100.31, 100.19, 100.2)] });
         expect(out).toEqual({ studied: 1, symbols: 1, left: 0 });
-        expect(updates[0]).toContain(0.32); // ladder_x
+        expect(updates[0]).toContain(0.35); // ladder_x
         expect(updates[0]).toContain('locked');
     });
 });
@@ -79,16 +77,16 @@ describe('test variant: extra first lock at +0.10', () => {
 
 
 describe('the 3% fee', () => {
-    it('a trade starts below zero: a +0.34 move is only +0.31 after the fee, so it has not reached the first lock', () => {
+    it('a trade starts below zero: a +0.37 move is only +0.34 after a 3% fee, so it has not reached the first lock', () => {
         const t0 = { side: 'BUY', entry: 100, multiplier: 100, entryTime: T0 };
-        const candles = [candle(1, 100, 100.34, 100.05, 100.3)];
+        const candles = [candle(1, 100, 100.37, 100.05, 100.3)];
         process.env.LADDER_FEE = '0.03';
         try {
             const withFee = study(t0, candles, NOW);
-            expect(withFee.bestX).toBeCloseTo(0.31, 4);
+            expect(withFee.bestX).toBeCloseTo(0.34, 4);
             expect(withFee.ladderStatus).toBe('open');
-            process.env.LADDER_FEE = '0';
-            expect(study(t0, candles, NOW).bestX).toBeCloseTo(0.34, 4);
-        } finally { process.env.LADDER_FEE = '0'; }
+            delete process.env.LADDER_FEE;
+            expect(study(t0, candles, NOW).bestX).toBeCloseTo(0.37, 4);
+        } finally { delete process.env.LADDER_FEE; }
     });
 });
