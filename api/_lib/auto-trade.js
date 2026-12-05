@@ -16,7 +16,7 @@
 const crypto = require('crypto');
 
 const DEFAULTS = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0, stopLoss: 1, multiplier: 100 };
-const LEVELS = [0.3, 0.5, 0.7, 0.9, 1.1];
+const LEVELS = [0.35, 0.5, 0.7, 0.9, 1.1];
 /** The first lock is triggered at LEVELS[0]. The service is free for now: flip this to require a subscription later. */
 const FREE_FOR_NOW = true;
 
