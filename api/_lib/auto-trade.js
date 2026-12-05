@@ -218,8 +218,14 @@ const sessionOf = ms => {
 const allowedSessions = (env = process.env) => String(env.AUTO_TRADE_SESSIONS === undefined ? 'asian,london,overlap' : env.AUTO_TRADE_SESSIONS).split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
 
 /** Why this account must not open another trade right now, or '' when it may. */
+// Auto-trade trades only these markets (the three US indices). The premium signals for the other markets still go out; they are just not traded.
+// Change with AUTO_TRADE_MARKETS="Name,Name".
+const DEFAULT_AUTO_MARKETS = ['Wall Street 30', 'US Tech 100', 'US 500'];
+const autoMarkets = (env = process.env) => (env.AUTO_TRADE_MARKETS ? String(env.AUTO_TRADE_MARKETS).split(',').map(x => x.trim()).filter(Boolean) : DEFAULT_AUTO_MARKETS);
+
 function blockReason(rec, sig, now, env = process.env) {
     if (env.AUTO_TRADE_OFF === 'on') return 'switched off by the admin';
+    if (!autoMarkets(env).some(m => m.toLowerCase() === String(sig.name || '').toLowerCase())) return 'not an auto-trade market';
     if (!rec.enabled) return 'off';
     if (!allowedSessions(env).includes(sessionOf(now))) return 'outside the auto-trade hours (00:00-16:00 GMT)';
     rollDay(rec, now);
@@ -367,7 +373,7 @@ async function monitor(sql, opts = {}) {
     return report;
 }
 
-module.exports = { ownProfit,
+module.exports = { autoMarkets, ownProfit,
     DEFAULTS, LEVELS, FREE_FOR_NOW, cleanSettings, levelReached, decide, encrypt, decrypt, loadRecord, saveRecord, listAccountIds,
     publicView, sessionOf, allowedSessions, verifyAccount, buyRequest, blockReason, openForSignal, monitor, settle, rollDay, openTrades, apiBase, freshLogin,
 };

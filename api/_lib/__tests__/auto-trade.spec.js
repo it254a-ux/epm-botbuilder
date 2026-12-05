@@ -75,7 +75,7 @@ describe('settings and storage', () => {
 describe('trading hours', () => {
     it('trades Asia, London and the overlap, not the New York evening or late night', () => {
         const at = h => Date.UTC(2026, 11, 3, h, 30, 0);
-        const sig = { symbol: 'frxUSDCHF', side: 'BUY' };
+        const sig = { symbol: 'frxUSDCHF', side: 'BUY', name: 'US 500' };
         [3, 9, 13, 15].forEach(h => expect(AT.blockReason(record(), sig, at(h), {})).toBe(''));
         [16, 19, 20, 22].forEach(h => expect(AT.blockReason(record(), sig, at(h), {})).toMatch(/outside/));
         expect(AT.blockReason(record(), sig, at(19), { AUTO_TRADE_SESSIONS: 'asian,london,overlap,newyork' })).toBe('');
@@ -83,7 +83,7 @@ describe('trading hours', () => {
 });
 
 describe('who may trade', () => {
-    const sig = { symbol: 'frxUSDCHF', side: 'BUY' };
+    const sig = { symbol: 'frxUSDCHF', side: 'BUY', name: 'US 500' };
     it('blocks real accounts, the daily limit, too many open, duplicates and the master switch', () => {
         expect(AT.blockReason(record(), sig, NOW, {})).toBe('');
         expect(AT.blockReason(record({ accountType: 'real' }), sig, NOW, {})).toBe('');
@@ -94,6 +94,8 @@ describe('who may trade', () => {
         expect(AT.blockReason(record({ trades: open(2) }), sig, NOW, {})).toMatch(/open/);
         expect(AT.blockReason(record({ trades: [{ id: 1, symbol: 'frxUSDCHF', side: 'BUY', status: 'open', stake: 1 }] }), sig, NOW, {})).toMatch(/same/);
         expect(AT.blockReason(record(), sig, NOW, { AUTO_TRADE_OFF: 'on' })).toMatch(/admin/);
+        expect(AT.blockReason(record(), { ...sig, name: 'USD/CHF' }, NOW, {})).toMatch(/not an auto-trade market/);
+        expect(AT.blockReason(record(), { ...sig, name: 'USD/CHF' }, NOW, { AUTO_TRADE_MARKETS: 'USD/CHF,US 500' })).toBe('');
     });
     it('the buy request has no take profit, and no stop loss order when the stop is the whole stake', () => {
         const r = AT.buyRequest(record(), { symbol: 'frxUSDCHF', side: 'SELL' });
@@ -113,7 +115,7 @@ describe('openForSignal and monitor with a fake Deriv', () => {
         const sql = fakeSql();
         await AT.saveRecord(sql, record());
         const sent = [];
-        const res = await AT.openForSignal(sql, { symbol: 'frxUSDCHF', side: 'BUY', name: 'USD/CHF' }, {
+        const res = await AT.openForSignal(sql, { symbol: 'frxUSDCHF', side: 'BUY', name: 'US 500' }, {
             now: () => NOW, env: {}, session: fakeSession(req => { sent.push(req); return { buy: { contract_id: 77 } }; }),
         });
         expect(res).toEqual([{ account: 'VRTC1', opened: 77 }]);
@@ -126,7 +128,7 @@ describe('openForSignal and monitor with a fake Deriv', () => {
     it('does nothing when the account has it switched off', async () => {
         const sql = fakeSql();
         await AT.saveRecord(sql, record({ enabled: false }));
-        const res = await AT.openForSignal(sql, { symbol: 'frxUSDCHF', side: 'BUY' }, { now: () => NOW, env: {}, session: fakeSession(() => { throw new Error('must not be called'); }) });
+        const res = await AT.openForSignal(sql, { symbol: 'frxUSDCHF', side: 'BUY', name: 'US 500' }, { now: () => NOW, env: {}, session: fakeSession(() => { throw new Error('must not be called'); }) });
         expect(res[0].skipped).toBe('off');
     });
 
