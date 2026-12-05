@@ -6,6 +6,8 @@ const candle = (i, o, h, l, c) => ({ time: T0 + 60 * i, open: o, high: h, low: l
 const t = { side: 'BUY', entry: 100, multiplier: 100, entryTime: T0 };
 const NOW = T0 + 3 * 3600;
 
+process.env.LADDER_FEE = '0'; // the older tests count the price move only; the fee has its own test below
+
 describe('ladder study', () => {
     it('a trade that never reaches +0.35 and falls to -0.75 is stopped at -0.75 by the older version, and still alive with the whole-stake stop', () => {
         const r = study(t, [candle(1, 100, 100.1, 99.9, 100), candle(2, 100, 100.05, 99.2, 99.3)], NOW);
@@ -72,5 +74,21 @@ describe('test variant: extra first lock at +0.10', () => {
         const r = study(t0, [candle(1, 100, 100.15, 100.05, 100.1), candle(2, 100.1, 100.1, 98.9, 99)], NOW);
         expect(r.ladderX).toBe(-1);
         expect(r.early.ladderX).toBe(0.1);
+    });
+});
+
+
+describe('the 3% fee', () => {
+    it('a trade starts below zero: a +0.37 move is only +0.34 after the fee, so it has not reached the first lock', () => {
+        const t0 = { side: 'BUY', entry: 100, multiplier: 100, entryTime: T0 };
+        const candles = [candle(1, 100, 100.37, 100.05, 100.3)];
+        process.env.LADDER_FEE = '0.03';
+        try {
+            const withFee = study(t0, candles, NOW);
+            expect(withFee.bestX).toBeCloseTo(0.34, 4);
+            expect(withFee.ladderStatus).toBe('open');
+            process.env.LADDER_FEE = '0';
+            expect(study(t0, candles, NOW).bestX).toBeCloseTo(0.37, 4);
+        } finally { process.env.LADDER_FEE = '0'; }
     });
 });

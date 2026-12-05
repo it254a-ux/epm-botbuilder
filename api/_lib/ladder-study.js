@@ -12,6 +12,9 @@ const STOP = 1;
 const STOP_OLD = 0.75;
 const ROOM = 0;
 const HORIZON = 48 * 3600;
+// Deriv takes a fee on every trade (3% of the stake), so a real trade starts a little BELOW zero and the ladder levels are counted on that real profit.
+// The replay does the same: profit = price move x multiplier - fee. (The live bots already use Deriv's own profit figure, which includes the fee.)
+const feeNow = () => { const v = Number(process.env.LADDER_FEE); return process.env.LADDER_FEE !== undefined && Number.isFinite(v) ? v : 0.03; };
 
 /**
  * t = { side, entry, multiplier, entryTime }, m1 = candles oldest first ({ time, open, high, low, close }).
@@ -33,12 +36,13 @@ function run(t, m1, now, STOPLEVEL, levelOf = levelReached) {
     const mult = Number(t.multiplier);
     const end = Math.min(now, t.entryTime + HORIZON);
     let best = 0, worst = 0, bestTime = null, peak = 0, lock = null, ladder = null, lastClose = null, stakeGone = false;
+    const fee = feeNow();
     for (const c of m1) {
         if (c.time <= t.entryTime) continue;
         if (c.time > end) break;
-        const fav = ((buy ? c.high - t.entry : t.entry - c.low) / t.entry) * mult;
-        const adv = ((buy ? c.low - t.entry : t.entry - c.high) / t.entry) * mult;
-        lastClose = ((buy ? c.close - t.entry : t.entry - c.close) / t.entry) * mult;
+        const fav = ((buy ? c.high - t.entry : t.entry - c.low) / t.entry) * mult - fee;
+        const adv = ((buy ? c.low - t.entry : t.entry - c.high) / t.entry) * mult - fee;
+        lastClose = ((buy ? c.close - t.entry : t.entry - c.close) / t.entry) * mult - fee;
         // the ladder: bad move first, against the stop that stood before this candle
         if (!ladder) {
             const stop = lock === null ? -STOPLEVEL : lock;
@@ -65,4 +69,4 @@ function run(t, m1, now, STOPLEVEL, levelOf = levelReached) {
     return { bestX: r4(best), worstX: r4(worst), bestTime, ladderX: r4(ladder.x), ladderStatus: ladder.status, ladderTime: ladder.time, complete };
 }
 
-module.exports = { study, earlyLevel, STOP, STOP_OLD, ROOM, HORIZON };
+module.exports = { feeNow, study, earlyLevel, STOP, STOP_OLD, ROOM, HORIZON };
