@@ -19,10 +19,16 @@ const HORIZON = 48 * 3600;
  * when the best was reached, and what the ladder would have paid.
  */
 function study(t, m1, now) {
-    return { ...run(t, m1, now, STOP), ladder75: (({ ladderX, ladderStatus, ladderTime }) => ({ ladderX, ladderStatus, ladderTime }))(run(t, m1, now, STOP_OLD)) };
+    const pick = ({ ladderX, ladderStatus, ladderTime }) => ({ ladderX, ladderStatus, ladderTime });
+    return { ...run(t, m1, now, STOP), ladder75: pick(run(t, m1, now, STOP_OLD)), early: pick(run(t, m1, now, STOP, earlyLevel)) };
 }
 
-function run(t, m1, now, STOPLEVEL) {
+// A test only (nothing trades with it): the same ladder with one extra first step, a lock at +0.10 (for example to see whether Gold would do better)
+function earlyLevel(peak) {
+    return peak >= 0.1 - 1e-9 && peak < 0.35 - 1e-9 ? 0.1 : levelReached(peak);
+}
+
+function run(t, m1, now, STOPLEVEL, levelOf = levelReached) {
     const buy = t.side === 'BUY';
     const mult = Number(t.multiplier);
     const end = Math.min(now, t.entryTime + HORIZON);
@@ -39,7 +45,7 @@ function run(t, m1, now, STOPLEVEL) {
             if (adv <= stop + 1e-9) ladder = { x: stop, status: lock === null ? 'stopped' : 'locked', time: c.time };
             else {
                 peak = Math.max(peak, fav);
-                const level = levelReached(peak);
+                const level = levelOf(peak);
                 if (level !== null) lock = Math.max(lock === null ? -Infinity : lock, Math.round((level - ROOM) * 10000) / 10000);
             }
         }
@@ -59,4 +65,4 @@ function run(t, m1, now, STOPLEVEL) {
     return { bestX: r4(best), worstX: r4(worst), bestTime, ladderX: r4(ladder.x), ladderStatus: ladder.status, ladderTime: ladder.time, complete };
 }
 
-module.exports = { study, STOP, STOP_OLD, ROOM, HORIZON };
+module.exports = { study, earlyLevel, STOP, STOP_OLD, ROOM, HORIZON };

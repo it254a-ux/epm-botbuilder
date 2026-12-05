@@ -65,3 +65,12 @@ describe('runStudy', () => {
         expect(updates[0]).toContain('locked');
     });
 });
+
+describe('test variant: extra first lock at +0.10', () => {
+    it('a trade that goes up 0.15 and then to the stake loss is saved at +0.10 by the test lock, not by the real ladder', () => {
+        const t0 = { side: 'BUY', entry: 100, multiplier: 100, entryTime: T0 };
+        const r = study(t0, [candle(1, 100, 100.15, 100.05, 100.1), candle(2, 100.1, 100.1, 98.9, 99)], NOW);
+        expect(r.ladderX).toBe(-1);
+        expect(r.early.ladderX).toBe(0.1);
+    });
+});
