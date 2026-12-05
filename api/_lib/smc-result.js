@@ -170,7 +170,7 @@ function readResultConfig(env = process.env) {
 async function runStudy(sql, { getM1Back, now, maxSymbols = 6, maxTrades = 120 }) {
     await ensureTable(sql);
     const { study } = require('./ladder-study');
-    const rows = await sql`SELECT * FROM smc_trades WHERE (study_done IS NULL OR study_done = 0 OR ladder75_x IS NULL OR ladder_v IS NULL OR ladder_v < 4 OR ladder_g_x IS NULL) AND entry_time < ${now - 300} ORDER BY entry_time DESC LIMIT 120`;
+    const rows = await sql`SELECT * FROM smc_trades WHERE (study_done IS NULL OR study_done = 0 OR ladder75_x IS NULL OR ladder_v IS NULL OR ladder_v < 5 OR ladder_g_x IS NULL) AND entry_time < ${now - 300} ORDER BY entry_time DESC LIMIT 120`;
     const bySymbol = new Map();
     for (const r of rows) { if (!bySymbol.has(r.symbol)) bySymbol.set(r.symbol, []); bySymbol.get(r.symbol).push(r); }
     const report = { studied: 0, symbols: 0 };
@@ -185,7 +185,7 @@ async function runStudy(sql, { getM1Back, now, maxSymbols = 6, maxTrades = 120 }
             for (const r of list) {
                 const out = study({ side: r.side, entry: Number(r.entry), multiplier: Number(r.multiplier), entryTime: Number(r.entry_time) }, m1, now);
                 await sql`UPDATE smc_trades SET best_x = ${out.bestX}, worst_x = ${out.worstX}, best_time = ${out.bestTime}, ladder_x = ${out.ladderX},
-                          ladder_status = ${out.ladderStatus}, ladder_time = ${out.ladderTime}, ladder75_x = ${out.ladder75.ladderX}, ladder_g_x = ${out.early.ladderX}, study_done = ${out.complete ? 1 : 0}, ladder_v = 4 WHERE key = ${r.key}`;
+                          ladder_status = ${out.ladderStatus}, ladder_time = ${out.ladderTime}, ladder75_x = ${out.ladder75.ladderX}, ladder_g_x = ${out.early.ladderX}, study_done = ${out.complete ? 1 : 0}, ladder_v = 5 WHERE key = ${r.key}`;
                 report.studied++;
             }
             report.symbols++;

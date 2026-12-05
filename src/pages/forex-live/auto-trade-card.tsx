@@ -212,7 +212,7 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
             <div className='fl-auto__steps'>
                 <span className='fl-auto__steps-label'>Profit lock steps</span>
                 <div>
-                    {[0.35, 0.5, 0.7, 0.9, 1.1].map((l, i, all) => (
+                    {[0.32, 0.5, 0.7, 0.9, 1.1].map((l, i, all) => (
                         <span key={l}>
                             {l}×{i < all.length - 1 && <em>›</em>}
                         </span>

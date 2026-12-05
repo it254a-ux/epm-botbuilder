@@ -30,7 +30,9 @@ describe('profit lock ladder', () => {
     it('reaches the levels', () => {
         expect(AT.levelReached(0.25)).toBe(null);
         expect(AT.levelReached(0.3)).toBe(null);
-        expect(AT.levelReached(0.35)).toBe(0.35);
+        expect(AT.levelReached(0.35)).toBe(0.32);
+        expect(AT.levelReached(0.32)).toBe(0.32);
+        expect(AT.levelReached(0.31)).toBe(null);
         expect(AT.levelReached(0.6)).toBe(0.5);
         expect(AT.levelReached(0.7)).toBe(0.7);
         expect(AT.levelReached(0.99)).toBe(0.9);
@@ -40,17 +42,17 @@ describe('profit lock ladder', () => {
     it('locks exactly at the level reached, only upwards, and closes when profit falls back to the lock', () => {
         let t = { peak: 0, lock: null };
         let d = AT.decide(t, 0.2, 1, 0); expect(d).toEqual({ peak: 0.2, lock: null, close: false });
-        d = AT.decide(t = { ...t, ...d }, 0.35, 1, 0); expect(d.lock).toBeCloseTo(0.35); expect(d.close).toBe(true);
-        t = { peak: 0.35, lock: 0.35 };
+        d = AT.decide(t = { ...t, ...d }, 0.32, 1, 0); expect(d.lock).toBeCloseTo(0.32); expect(d.close).toBe(true);
+        t = { peak: 0.32, lock: 0.32 };
         d = AT.decide(t, 0.5, 1, 0); expect(d.lock).toBeCloseTo(0.5); expect(d.close).toBe(true);
         d = AT.decide({ peak: 0.5, lock: 0.5 }, 0.4, 1, 0); expect(d.lock).toBeCloseTo(0.5); expect(d.close).toBe(true);
-        d = AT.decide({ peak: 0.45, lock: 0.35 }, 0.4, 1, 0); expect(d.lock).toBeCloseTo(0.35); expect(d.close).toBe(false);
+        d = AT.decide({ peak: 0.45, lock: 0.32 }, 0.4, 1, 0); expect(d.lock).toBeCloseTo(0.32); expect(d.close).toBe(false);
         d = AT.decide({ peak: 1.1, lock: 1.1 }, 1.0, 1, 0); expect(d.close).toBe(true);
     });
     it('works on any stake (profit as a multiple of the stake)', () => {
         const d = AT.decide({ peak: 0, lock: null }, 3.5, 10, 0);
-        expect(d.lock).toBeCloseTo(0.35);
-        expect(AT.decide({ peak: 3.5, lock: 0.35 }, 2, 10, 0).close).toBe(true);
+        expect(d.lock).toBeCloseTo(0.32);
+        expect(AT.decide({ peak: 3.5, lock: 0.32 }, 2, 10, 0).close).toBe(true);
     });
 });
 

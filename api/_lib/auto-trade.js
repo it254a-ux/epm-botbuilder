@@ -6,7 +6,7 @@
 //   - When a priority-market Smart Money signal goes out, openForSignal() opens one multiplier trade on every account that has it on.
 //     No take profit. The most a trade can lose is the whole stake (Deriv's own stop-out); a smaller stop loss can be chosen (settings.stopLoss < 1).
 //   - monitor() (called every minute by a cron service, see api/auto-trade.js) watches the open trades and moves the profit lock up:
-//         profit reaches +0.35x stake  -> locks +0.35x      (the lock sits exactly at the level reached)
+//         profit reaches +0.32x stake  -> locks +0.32x      (the lock sits exactly at the level reached)
 //         +0.50x -> +0.50x    +0.70x -> +0.70x    +0.90x -> +0.90x    +1.10x -> +1.10x
 //     The profit is Deriv's own figure for the open trade, so it already includes Deriv's fee (a trade starts a little below zero).
 //     The lock only goes up. When the profit falls back to the lock, the trade is closed at the market price.
@@ -17,7 +17,7 @@
 const crypto = require('crypto');
 
 const DEFAULTS = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0, stopLoss: 1, multiplier: 100 };
-const LEVELS = [0.35, 0.5, 0.7, 0.9, 1.1];
+const LEVELS = [0.32, 0.5, 0.7, 0.9, 1.1];
 /** The first lock is triggered at LEVELS[0]. The service is free for now: flip this to require a subscription later. */
 const FREE_FOR_NOW = true;
 
