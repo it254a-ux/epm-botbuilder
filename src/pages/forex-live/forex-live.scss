@@ -2183,3 +2183,19 @@
         background: rgba(255, 255, 255, 0.09);
     }
 }
+
+/* Drop-down lists: the list the browser draws got a light background with light text, so some choices could not be read */
+.fl-auto select,
+.forex-live select {
+    color-scheme: dark;
+
+    option {
+        background-color: #141b2b;
+        color: #e8edf7;
+    }
+
+    option:checked {
+        background-color: #1f6feb;
+        color: #fff;
+    }
+}
