@@ -8,7 +8,8 @@
 //   - monitor() (called every minute by a cron service, see api/auto-trade.js) watches the open trades and moves the profit lock up:
 //         profit reaches +0.35x stake  -> locks +0.35x      (the lock sits exactly at the level reached)
 //         +0.50x -> +0.50x    +0.70x -> +0.70x    +0.90x -> +0.90x    +1.10x -> +1.10x
-//     The profit is Deriv's own figure for the open trade, so it already includes Deriv's fee (a trade starts a little below zero).
+//     The profit is the bot's OWN calculation from the live price (price move x multiplier x stake, so a trade starts at exactly zero);
+//     Deriv's figure is used only when the prices are missing.
 //     The lock only goes up. When the profit falls back to the lock, the trade is closed at the market price.
 //   - Safety: the person picks the account (demo or real) on the page, a limit of trades per day, a stop after some losses in a row,
 //     a limit of trades open at once, and an admin master switch (AUTO_TRADE_OFF=on stops everything).
@@ -285,6 +286,21 @@ function settle(rec, trade, profit) {
 }
 
 /**
+ * The bot's own profit for an open multiplier trade, as money: (price now - entry price) / entry price x multiplier x stake, the other way round for a
+ * sell. It is the pure price move, so a trade starts at exactly zero (no fee or spread inside it). Null when the prices are missing (then Deriv's own figure is used).
+ */
+function ownProfit(c, stake) {
+    const entry = Number(c.entry_spot ?? c.entry_tick);
+    const cur = Number(c.current_spot ?? c.current_tick);
+    const mult = Number(c.multiplier);
+    const type = String(c.contract_type || '');
+    if (!(entry > 0) || !Number.isFinite(cur) || !(mult > 0) || !(stake > 0)) return null;
+    const dir = type === 'MULTUP' ? 1 : type === 'MULTDOWN' ? -1 : 0;
+    if (!dir) return null;
+    return ((cur - entry) / entry) * mult * stake * dir;
+}
+
+/**
  * Looks at every open trade of one account for `windowMs`, every `pollMs`: updates the peak / lock and closes a trade whose profit
  * fell back to its lock. Returns text messages to send (auto-off notices).
  */
@@ -305,14 +321,16 @@ async function watchAccount(sql, rec, { windowMs, pollMs, now, session }) {
                     if (m) msgs.push(m);
                     continue;
                 }
-                if (!Number.isFinite(profit)) continue;
-                const d = decide(t, profit, t.stake, 0) /* the lock sits exactly at the level reached */;
-                t.peak = d.peak; t.lock = d.lock; t.profit = money(profit);
+                const own = ownProfit(c, t.stake);
+                const live = own !== null ? own : profit; // the bot's own calculation first; Deriv's figure only when the prices are missing
+                if (!Number.isFinite(live)) continue;
+                const d = decide(t, live, t.stake, 0) /* the lock sits exactly at the level reached */;
+                t.peak = d.peak; t.lock = d.lock; t.profit = money(live);
                 if (d.close) {
                     try {
                         const sold = await client.send({ sell: t.id, price: 0 });
                         const sp = sold.sell || {};
-                        const final = Number.isFinite(Number(sp.sold_for)) ? Number(sp.sold_for) - t.stake : profit;
+                        const final = Number.isFinite(Number(sp.sold_for)) ? Number(sp.sold_for) - t.stake : live;
                         const m = settle(rec, t, final);
                         if (m) msgs.push(m);
                     } catch (e) { rec.note = `Could not close trade ${t.id}: ${e.message}`.slice(0, 200); }
@@ -349,7 +367,7 @@ async function monitor(sql, opts = {}) {
     return report;
 }
 
-module.exports = {
+module.exports = { ownProfit,
     DEFAULTS, LEVELS, FREE_FOR_NOW, cleanSettings, levelReached, decide, encrypt, decrypt, loadRecord, saveRecord, listAccountIds,
     publicView, sessionOf, allowedSessions, verifyAccount, buyRequest, blockReason, openForSignal, monitor, settle, rollDay, openTrades, apiBase, freshLogin,
 };

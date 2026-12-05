@@ -173,3 +173,13 @@ describe('login without a refresh token', () => {
         await expect(AT.freshLogin(mk(1600000000), 1700000000000, jest.fn(), env)).rejects.toThrow(/sign in on the site again/i);
     });
 });
+
+describe('the bot\'s own profit calculation', () => {
+    test('is the price move x multiplier x stake, from exactly zero, and falls back to Deriv when the prices are missing', () => {
+        const up = { contract_type: 'MULTUP', entry_spot: 100, current_spot: 100.35, multiplier: 100 };
+        expect(AT.ownProfit(up, 2)).toBeCloseTo(0.7, 6);
+        expect(AT.ownProfit({ ...up, current_spot: 100 }, 2)).toBeCloseTo(0, 9);
+        expect(AT.ownProfit({ ...up, contract_type: 'MULTDOWN' }, 2)).toBeCloseTo(-0.7, 6);
+        expect(AT.ownProfit({ contract_type: 'MULTUP', multiplier: 100 }, 2)).toBe(null);
+    });
+});
