@@ -146,7 +146,7 @@
                         });
                     });
                 });
-                return chain.then(function () { dlMsg.textContent = 'Finished: ' + done + ' signals filled in. Press the button once more to check nothing is left, then download.'; });
+                return chain.then(function () { dlMsg.textContent = 'Finished. ' + done + ' signals were checked (signals that are still running are checked again each time, so this number can stay the same). You can download now.'; });
             }).catch(function (e) { dlMsg.textContent = 'Stopped: ' + e.message + '. Press the button again.'; });
         }
         function downloadResults(label, file, names) {
