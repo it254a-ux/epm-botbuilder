@@ -230,16 +230,6 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                     <span />
                 </button>
             </div>
-            <div className='fl-auto__steps'>
-                <span className='fl-auto__steps-label'>Profit lock steps</span>
-                <div>
-                    {[0.35, 0.5, 0.7, 0.9, 1.1].map((l, i, all) => (
-                        <span key={l}>
-                            {l}×{i < all.length - 1 && <em>›</em>}
-                        </span>
-                    ))}
-                </div>
-            </div>
             {!signedIn && <p className='fl-auto__note'>Sign in to use it.</p>}
             {signedIn && (
                 <div className='fl-auto__acc'>
@@ -331,7 +321,6 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                             {field('maxLosses', 'Losses in a row')}
                         </div>
                         <div className='fl-auto__groups'>
-                            <span className='fl-auto__groups-title'>Markets to trade · {form.groups.length} on</span>
                             <div className='fl-auto__tiles'>
                                 {GROUPS.map(g => {
                                     const ticked = form.groups.includes(g.id);
@@ -350,7 +339,6 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                                                 })
                                             }
                                         >
-                                            <i aria-hidden='true'>{ticked ? '✓' : ''}</i>
                                             <span>{g.label}</span>
                                         </button>
                                     );

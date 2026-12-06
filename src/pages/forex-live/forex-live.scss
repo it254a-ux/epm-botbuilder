@@ -2240,3 +2240,12 @@
         span { min-width: 0; overflow-wrap: anywhere; hyphens: auto; } }
     .fl-auto__grid label > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* Market tiles: centred title, tick shown as a small badge in the corner */
+.fl-auto {
+    .fl-auto__groups { margin: 8px 0 0; }
+    .fl-auto__tiles { gap: 6px; }
+    .fl-auto__tile { position: relative; justify-content: center; text-align: center; min-height: 40px; padding: 6px 4px; font-size: 12px; line-height: 1.2; white-space: normal;
+        span { display: block; width: 100%; }
+        &.is-ticked::after { content: '✓'; position: absolute; top: 3px; right: 5px; font-size: 10px; font-weight: 800; color: #34d399; line-height: 1; } }
+}
