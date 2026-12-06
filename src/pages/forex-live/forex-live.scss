@@ -2232,3 +2232,11 @@
     .fl-auto__save { margin-top: 8px; height: 36px; }
     .fl-auto__note { margin: 6px 0 0; }
 }
+
+.fl-auto {
+    .fl-auto__bar { display: flex; gap: 8px; align-items: center; margin-top: 8px;
+        .fl-auto__more, .fl-auto__save { margin: 0; flex: 1 1 0; min-width: 0; height: 36px; padding: 0 10px; font-size: 12.5px; display: flex; align-items: center; justify-content: center; } }
+    .fl-auto__tile { white-space: normal; overflow: hidden;
+        span { min-width: 0; overflow-wrap: anywhere; hyphens: auto; } }
+    .fl-auto__grid label > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}

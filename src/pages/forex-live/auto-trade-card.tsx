@@ -137,7 +137,16 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                 syncedToken.current = token;
             }
             setStatus(s);
-            if (s.settings) setForm(f => (busy ? f : { ...DEFAULT, ...s.settings, groups: s.settings.groups?.length ? s.settings.groups : DEFAULT.groups }));
+            if (s.settings)
+                setForm(f =>
+                    busy
+                        ? f
+                        : {
+                              ...DEFAULT,
+                              ...s.settings,
+                              groups: s.settings.groups?.length ? s.settings.groups : DEFAULT.groups,
+                          }
+                );
             setError('');
         } catch (e) {
             setError((e as Error).message);
@@ -269,7 +278,10 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                 <div className='fl-auto__modal' role='dialog' aria-modal='true' onClick={() => setAsk(false)}>
                     <div className='fl-auto__dialog' onClick={e => e.stopPropagation()}>
                         <b>Turn auto-trade off first</b>
-                        <p>Auto-trade is running on {picked?.id}. To use another account, turn it off, pick the account, then turn it on again.</p>
+                        <p>
+                            Auto-trade is running on {picked?.id}. To use another account, turn it off, pick the
+                            account, then turn it on again.
+                        </p>
                         <div>
                             <button
                                 type='button'
@@ -289,28 +301,37 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                 </div>
             )}
             {error && <p className='fl-auto__err'>{error}</p>}
-            {status?.note && <p className='fl-auto__note'>{status.note}</p>}
+            {status?.note && status.note !== 'Turned off.' && <p className='fl-auto__note'>{status.note}</p>}
             {on && (
                 <p className='fl-auto__note'>
-                    ON · today {status?.tradesToday ?? 0}/{status?.settings?.maxPerDay ?? form.maxPerDay} trades ·
-                    losses in a row {status?.lossStreak ?? 0}/{status?.settings?.maxLosses ?? form.maxLosses}
+                    Today {status?.tradesToday ?? 0}/{status?.settings?.maxPerDay ?? form.maxPerDay} trades · losses in
+                    a row {status?.lossStreak ?? 0}/{status?.settings?.maxLosses ?? form.maxLosses}
                 </p>
             )}
-            <button type='button' className={`fl-auto__more${open ? ' is-open' : ''}`} onClick={() => setOpen(o => !o)}>
-                {open ? 'Hide settings' : 'Settings and trades'}
-            </button>
+            <div className='fl-auto__bar'>
+                <button
+                    type='button'
+                    className={`fl-auto__more${open ? ' is-open' : ''}`}
+                    onClick={() => setOpen(o => !o)}
+                >
+                    {open ? 'Hide settings' : 'Settings and trades'}
+                </button>
+                {open && (
+                    <button type='button' className='fl-auto__save' disabled={!signedIn || busy} onClick={saveSettings}>
+                        Save settings
+                    </button>
+                )}
+            </div>
             <div className={`fl-auto__fold${open ? ' is-open' : ''}`}>
                 <div>
                     <div className='fl-auto__body'>
                         <div className='fl-auto__grid'>
                             {field('stake', `Stake (${currency || '$'})`, 0.01)}
                             {field('maxPerDay', 'Trades per day')}
-                            {field('maxLosses', 'Stop after losses in a row')}
+                            {field('maxLosses', 'Losses in a row')}
                         </div>
                         <div className='fl-auto__groups'>
-                            <span className='fl-auto__groups-title'>
-                                Markets to trade · {form.groups.length} on
-                            </span>
+                            <span className='fl-auto__groups-title'>Markets to trade · {form.groups.length} on</span>
                             <div className='fl-auto__tiles'>
                                 {GROUPS.map(g => {
                                     const ticked = form.groups.includes(g.id);
@@ -336,14 +357,6 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                                 })}
                             </div>
                         </div>
-                        <button
-                            type='button'
-                            className='fl-auto__save'
-                            disabled={!signedIn || busy}
-                            onClick={saveSettings}
-                        >
-                            Save settings
-                        </button>
                         {(status?.trades || []).length ? (
                             <ul className='fl-auto__list'>
                                 {(status?.trades || []).slice(0, 8).map(t => (
