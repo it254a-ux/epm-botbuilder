@@ -106,7 +106,7 @@
         function derivCandles(symbol, since) {
             return new Promise(function (resolve, reject) {
                 var ws = new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
-                var all = {}, end = 'latest', pages = 0, finished = false;
+                var all = {}, end = 'latest', pages = 0, empty = 0, finished = false;
                 function done(err) {
                     if (finished) return; finished = true; clearTimeout(timer); try { ws.close(); } catch (e) {}
                     if (err) return reject(err);
@@ -122,7 +122,11 @@
                     var c = m.candles || [], oldest = Infinity;
                     c.forEach(function (x) { all[x.epoch] = [x.epoch, x.open, x.high, x.low, x.close]; if (x.epoch < oldest) oldest = x.epoch; });
                     pages++;
-                    if (c.length && oldest > since - 600 && pages < 6) { end = oldest - 1; ask(); return; }
+                    if (c.length && oldest > since - 600 && pages < 6) { empty = 0; end = oldest - 1; ask(); return; }
+                    // Closed market (weekend): Deriv may answer with nothing for "latest", so step back 12 hours at a time
+                    if (!c.length && !Object.keys(all).length && empty < 14 && (typeof end !== 'number' || end > since)) {
+                        empty++; end = (typeof end === 'number' ? end : Math.floor(Date.now() / 1000)) - 43200; ask(); return;
+                    }
                     done();
                 };
             });
