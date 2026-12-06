@@ -2211,3 +2211,24 @@
     &.is-ticked { opacity: 1; background: rgba(52, 211, 153, 0.14); border-color: #34d399; box-shadow: 0 0 14px rgba(52, 211, 153, 0.3);
         i { background: #34d399; border-color: #34d399; } }
 }
+
+/* Auto-trade card: compact settings, no empty space, no scrolling */
+.fl-auto {
+    .fl-auto__steps { margin-top: 8px; padding: 6px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+        .fl-auto__steps-label { margin: 0; font-size: 9.5px; }
+        div { gap: 2px 4px; font-size: 11.5px; } }
+    .fl-auto__acc { margin-top: 8px; gap: 3px;
+        select { height: 36px; min-height: 36px; line-height: 34px; font-size: 12.5px; } }
+    .fl-auto__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px;
+        label { gap: 2px; min-width: 0; }
+        label > span { font-size: 9.5px; line-height: 1.15; opacity: 0.65; }
+        input { height: 34px; min-height: 34px; padding: 0 8px; font-size: 13px; width: 100%; box-sizing: border-box; } }
+    .fl-auto__groups { gap: 6px; margin: 8px 0; }
+    .fl-auto__groups-title { font-size: 10.5px; }
+    .fl-auto__tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .fl-auto__tile { min-height: 38px; padding: 6px 8px; gap: 6px; font-size: 11.5px; line-height: 1.15; border-radius: 10px;
+        i { width: 16px; height: 16px; border-radius: 5px; font-size: 11px; }
+        &:last-child:nth-child(3n + 1) { grid-column: 1 / -1; } }
+    .fl-auto__save { margin-top: 8px; height: 36px; }
+    .fl-auto__note { margin: 6px 0 0; }
+}
