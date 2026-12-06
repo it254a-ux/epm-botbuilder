@@ -15,6 +15,7 @@ interface Settings {
     maxOpen: number;
     room: number;
     groups: string[];
+    allDay?: boolean;
 }
 interface Trade {
     id: number;
@@ -33,7 +34,15 @@ interface Status {
     trades?: Trade[];
 }
 
-const DEFAULT: Settings = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0, groups: ['indices'] };
+const DEFAULT: Settings = {
+    stake: 1,
+    maxPerDay: 10,
+    maxLosses: 3,
+    maxOpen: 2,
+    room: 0,
+    groups: ['indices'],
+    allDay: false,
+};
 
 // The market groups to tick (titles only).
 const GROUPS: { id: string; label: string }[] = [
@@ -196,7 +205,7 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
         }
     };
 
-    const field = (key: keyof Settings, label: string, step = 1) => (
+    const field = (key: 'stake' | 'maxPerDay' | 'maxLosses' | 'maxOpen' | 'room', label: string, step = 1) => (
         <label>
             <span>{label}</span>
             <input
@@ -343,6 +352,14 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                                     );
                                 })}
                             </div>
+                            <button
+                                type='button'
+                                aria-pressed={!!form.allDay}
+                                className={`fl-auto__tile fl-auto__tile--wide${form.allDay ? ' is-ticked' : ''}`}
+                                onClick={() => setForm(f => ({ ...f, allDay: !f.allDay }))}
+                            >
+                                <span>Trade all day (24 hours)</span>
+                            </button>
                         </div>
                         {(status?.trades || []).length ? (
                             <ul className='fl-auto__list'>

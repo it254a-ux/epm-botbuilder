@@ -96,6 +96,12 @@ describe('who may trade', () => {
         expect(AT.blockReason(record(), sig, NOW, { AUTO_TRADE_OFF: 'on' })).toMatch(/admin/);
         expect(AT.blockReason(record(), { ...sig, name: 'USD/CHF' }, NOW, {})).toMatch(/ticked markets/);
     });
+    it('trades all day only when the person ticked it', () => {
+        const night = Date.UTC(2026, 11, 3, 18, 0, 0); // 18:00 GMT
+        const named = { ...sig, name: 'US 500' };
+        expect(AT.blockReason(record(), named, night, {})).toMatch(/hours/);
+        expect(AT.blockReason(record({ settings: AT.cleanSettings({ allDay: true }) }), named, night, {})).toBe('');
+    });
     it('trades only the market groups that are ticked', () => {
         const ticked = groups => record({ settings: AT.cleanSettings({ groups }) });
         const named = name => ({ ...sig, name });

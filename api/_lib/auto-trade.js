@@ -53,6 +53,7 @@ function cleanSettings(raw = {}) {
         stopLoss: clamp(Math.round(num(raw.stopLoss, DEFAULTS.stopLoss) * 100) / 100, 0.1, 1),
         multiplier: clamp(Math.round(num(raw.multiplier, DEFAULTS.multiplier)), 1, 1000),
         groups: cleanGroups(raw.groups),
+        allDay: raw.allDay === true || raw.allDay === 'true',
     };
 }
 
@@ -251,7 +252,7 @@ function blockReason(rec, sig, now, env = process.env) {
     if (env.AUTO_TRADE_OFF === 'on') return 'switched off by the admin';
     if (!marketsOf(rec, env).some(m => m.toLowerCase() === String(sig.name || '').toLowerCase())) return 'not one of the ticked markets';
     if (!rec.enabled) return 'off';
-    if (!allowedSessions(env).includes(sessionOf(now))) return 'outside the auto-trade hours (00:00-16:00 GMT)';
+    if (!(rec.settings && rec.settings.allDay) && !allowedSessions(env).includes(sessionOf(now))) return 'outside the auto-trade hours (00:00-16:00 GMT)';
     rollDay(rec, now);
     if ((rec.tradesToday || 0) >= rec.settings.maxPerDay) return 'daily trade limit reached';
     if (openTrades(rec).some(t => t.symbol === sig.symbol && t.side === sig.side)) return 'same trade already open';
