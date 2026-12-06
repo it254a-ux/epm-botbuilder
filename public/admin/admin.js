@@ -22,10 +22,13 @@
     function login() {
         clear();
         var email = el('input', { type: 'email', placeholder: 'Admin email', autocomplete: 'username' }), pw = el('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password' }), msg = el('div', { class: 'err' });
+        var code = el('input', { type: 'text', inputmode: 'numeric', maxlength: '6', placeholder: '6-digit code', autocomplete: 'one-time-code', style: 'display:none;margin-top:10px' });
         var go = el('button', { class: 'primary', text: 'Sign in', onclick: function () {
-            api('/api/auth?action=login', 'POST', { email: email.value, password: pw.value }).then(function (r) {
-                if (r.owner) load(); else msg.textContent = r.error || 'Could not sign in.'; }); } });
-        app.appendChild(el('div', { class: 'card adm-login' }, [el('div', { class: 'adm-mark', text: 'EP' }), el('h2', { text: 'Admin sign in' }), el('p', { class: 'sub', text: 'Executive Prime Markets' }), email, el('div', { style: 'height:10px' }), pw, msg, el('div', { style: 'margin-top:14px' }, [go])]));
+            api('/api/auth?action=login', 'POST', { email: email.value, password: pw.value, code: code.value }).then(function (r) {
+                if (r.owner) return load();
+                if (r.needs_code) { code.style.display = 'block'; code.focus(); }
+                msg.textContent = r.error || 'Could not sign in.'; }); } });
+        app.appendChild(el('div', { class: 'card adm-login' }, [el('div', { class: 'adm-mark', text: 'EP' }), el('h2', { text: 'Admin sign in' }), el('p', { class: 'sub', text: 'Executive Prime Markets' }), email, el('div', { style: 'height:10px' }), pw, code, msg, el('div', { style: 'margin-top:14px' }, [go])]));
     }
 
     var PALETTE = [['#f5c451', '#ff9f43'], ['#38bdf8', '#8b7bff'], ['#22d39a', '#38bdf8'], ['#ff7a90', '#ffb020'], ['#8b7bff', '#ff7ab6']];
@@ -177,6 +180,29 @@
         }
         // A weekend signal = entered on a Saturday or a Sunday (this computer's time), in any week. Monday to Friday never count.
         function isWeekend(sec) { var g = new Date(sec * 1000).getDay(); return g === 6 || g === 0; }
+        var tf = el('div', { class: 'adm-2fa' });
+        app.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'Two-step login' }), tf]));
+        (function () {
+            function draw(enabled, setup) {
+                while (tf.firstChild) tf.removeChild(tf.firstChild);
+                var codeIn = el('input', { type: 'text', inputmode: 'numeric', maxlength: '6', placeholder: '6-digit code', autocomplete: 'one-time-code' });
+                if (setup) {
+                    tf.appendChild(el('p', { class: 'sub', text: 'In your authenticator app (Google Authenticator, Authy...) choose "Enter a setup key" and type this key, then enter the 6-digit code it shows:' }));
+                    tf.appendChild(el('p', { text: setup.secret, style: 'font:700 1rem monospace;letter-spacing:2px;word-break:break-all;margin:6px 0 10px' }));
+                    tf.appendChild(el('div', { class: 'adm-add' }, [codeIn, btn('Turn on', 'b-ok', function () {
+                        api('/api/admin', 'POST', { action: 'twofa_enable', code: codeIn.value }).then(function (r) { if (r.error) alert(r.error); else draw(true); }); })]));
+                } else if (enabled) {
+                    tf.appendChild(el('p', { class: 'sub', text: 'On. Signing in needs a code from your authenticator app. Sessions last 2 hours.' }));
+                    tf.appendChild(el('div', { class: 'adm-add' }, [codeIn, btn('Turn off', 'b-ghost', function () {
+                        api('/api/admin', 'POST', { action: 'twofa_disable', code: codeIn.value }).then(function (r) { if (r.error) alert(r.error); else draw(false); }); })]));
+                } else {
+                    tf.appendChild(el('p', { class: 'sub', text: 'Off. Add a second step so a stolen password is not enough to open this page.' }));
+                    tf.appendChild(btn('Set up', 'b-ok', function () {
+                        api('/api/admin', 'POST', { action: 'twofa_begin' }).then(function (r) { if (r.secret) draw(false, r); else alert(r.error || 'Could not start.'); }); }));
+                }
+            }
+            api('/api/admin?resource=twofa').then(function (r) { draw(!!r.enabled); });
+        })();
         app.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'Signal results' }),
             el('p', { class: 'sub', text: 'Download the signals with how each one ended: take profit hit, stopped (the stake would have been lost), expired or still open. Pick a group, or all of them.' }),
             el('div', { class: 'adm-btn-grid' }, [

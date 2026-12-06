@@ -80,10 +80,10 @@ const isSecureRequest = req =>
     String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' ||
     process.env.NODE_ENV === 'production';
 
-function sessionCookie(req, token, maxAgeSeconds) {
+function sessionCookie(req, token, maxAgeSeconds, strict) {
     const parts = [
         `${COOKIE_NAME}=${token}`,
-        'HttpOnly', 'SameSite=Lax', 'Path=/', `Max-Age=${maxAgeSeconds}`,
+        'HttpOnly', strict ? 'SameSite=Strict' : 'SameSite=Lax', 'Path=/', `Max-Age=${maxAgeSeconds}`,
     ];
     if (isSecureRequest(req)) parts.push('Secure');
     return parts.join('; ');
@@ -137,11 +137,11 @@ async function hit(sql, key, windowSeconds) {
 const clearHits = (sql, key) => sql`DELETE FROM auth_attempts WHERE key = ${key}`;
 
 // ---------- sessions ----------
-async function createSession(sql, ownerId) {
+async function createSession(sql, ownerId, seconds = SESSION_DAYS * 86400) {
     const token = newToken();
     await sql`
         INSERT INTO sessions (token_hash, owner_id, expires_at)
-        VALUES (${hashToken(token)}, ${ownerId}, now() + (${SESSION_DAYS}::int * interval '1 day'))
+        VALUES (${hashToken(token)}, ${ownerId}, now() + (${seconds}::int * interval '1 second'))
     `;
     return token;
 }
@@ -169,7 +169,53 @@ const destroySession = (sql, req) => {
 // Reads a JSON body whether the platform parsed it or not.
 const readBody = req => (req.body && typeof req.body === 'object' ? req.body : {});
 
+// ---------- two-step login (TOTP, works with Google Authenticator, Authy, 1Password ...) ----------
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const newTotpSecret = () => {
+    const bytes = crypto.randomBytes(20);
+    let bits = '';
+    bytes.forEach(b => (bits += b.toString(2).padStart(8, '0')));
+    let out = '';
+    for (let i = 0; i + 5 <= bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5), 2)];
+    return out;
+};
+const b32decode = str => {
+    let bits = '';
+    String(str).toUpperCase().replace(/[^A-Z2-7]/g, '').split('').forEach(c => (bits += B32.indexOf(c).toString(2).padStart(5, '0')));
+    const bytes = [];
+    for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
+    return Buffer.from(bytes);
+};
+const totpAt = (secret, counter) => {
+    const buf = Buffer.alloc(8);
+    buf.writeBigUInt64BE(BigInt(counter));
+    const h = crypto.createHmac('sha1', b32decode(secret)).update(buf).digest();
+    const o = h[h.length - 1] & 15;
+    const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+    return String(n % 1000000).padStart(6, '0');
+};
+// accepts the current 30-second code and the one before / after (clock drift)
+const verifyTotp = (secret, code, now = Date.now()) => {
+    const c = String(code || '').replace(/\s/g, '');
+    if (!secret || !/^\d{6}$/.test(c)) return false;
+    const step = Math.floor(now / 30000);
+    return [-1, 0, 1].some(d => {
+        const a = Buffer.from(totpAt(secret, step + d));
+        return crypto.timingSafeEqual(a, Buffer.from(c));
+    });
+};
+let twofaReady = false;
+async function ensureTwofa(sql) {
+    if (twofaReady) return;
+    await sql`ALTER TABLE owners ADD COLUMN IF NOT EXISTS totp_secret TEXT`;
+    await sql`ALTER TABLE owners ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT FALSE`;
+    twofaReady = true;
+}
+const logAuth = (sql, ownerId, action, email, ip) =>
+    sql`INSERT INTO audit_log (owner_id, action, target, detail) VALUES (${ownerId}, ${action}, ${String(email || '')}, ${JSON.stringify({ ip })}::jsonb)`.catch(() => {});
+
 module.exports = {
+    newTotpSecret, verifyTotp, totpAt, ensureTwofa, logAuth,
     COOKIE_NAME, SESSION_DAYS, MIN_PASSWORD, MAX_PASSWORD,
     hashPassword, verifyPassword, dummyVerify, validatePassword, validateEmail,
     newToken, hashToken, parseCookies, sessionCookie, clearCookie,

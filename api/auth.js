@@ -76,15 +76,33 @@ module.exports = async function handler(req, res) {
                 (await A.hit(sql, `login:email:${email}`, 900)) > 8;
             if (tooMany) return send(res, 429, { error: 'Too many attempts. Please wait 15 minutes and try again.' });
 
-            const rows = await sql`SELECT id, email, name, role, password_hash, disabled FROM owners WHERE email = ${email} LIMIT 1`;
+            await A.ensureTwofa(sql);
+            const rows = await sql`SELECT id, email, name, role, password_hash, disabled, totp_secret, totp_enabled FROM owners WHERE email = ${email} LIMIT 1`;
             const row = rows[0];
             // Same work whether or not the email exists, so response time doesn't reveal accounts.
             const ok = row ? await A.verifyPassword(password, row.password_hash) : await A.dummyVerify(password);
-            if (!row || !ok || row.disabled) return send(res, 401, { error: 'Incorrect email or password.' });
+            if (!row || !ok || row.disabled) {
+                await A.logAuth(sql, row ? row.id : null, 'login_failed', email, ip);
+                return send(res, 401, { error: 'Incorrect email or password.' });
+            }
+
+            const isAdmin = row.role === 'admin';
+            if (isAdmin && row.totp_enabled) {
+                // second step: the 6-digit code from the authenticator app
+                const code = typeof body.code === 'string' ? body.code : '';
+                if (!code) return send(res, 401, { error: 'Enter the 6-digit code from your authenticator app.', needs_code: true });
+                if (!A.verifyTotp(row.totp_secret, code)) {
+                    await A.logAuth(sql, row.id, 'login_failed_code', email, ip);
+                    return send(res, 401, { error: 'Incorrect code. Try the newest one.', needs_code: true });
+                }
+            }
 
             await A.clearHits(sql, `login:email:${email}`);
-            const token = await A.createSession(sql, row.id);
-            res.setHeader('Set-Cookie', A.sessionCookie(req, token, A.SESSION_DAYS * 86400));
+            // admin sessions are short (2 hours) and never sent on cross-site requests
+            const seconds = isAdmin ? 2 * 3600 : A.SESSION_DAYS * 86400;
+            const token = await A.createSession(sql, row.id, seconds);
+            res.setHeader('Set-Cookie', A.sessionCookie(req, token, seconds, isAdmin));
+            await A.logAuth(sql, row.id, 'login_ok', email, ip);
             return send(res, 200, { owner: { id: row.id, email: row.email, name: row.name, role: row.role } });
         }
 

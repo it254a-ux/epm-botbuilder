@@ -80,6 +80,9 @@ function run(handler, req) {
             if (Array.isArray(value)) value.forEach(v => headers.append(name, String(v)));
             else headers.set(name, String(value));
         };
+        headers.set('X-Content-Type-Options', 'nosniff');
+        headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        headers.set('Strict-Transport-Security', 'max-age=31536000');
         const toBytes = d => (typeof d === 'string' ? enc.encode(d) : d);
 
         const res = {

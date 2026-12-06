@@ -55,6 +55,11 @@ module.exports = async function handler(req, res) {
             if (resource === 'flags') {
                 return send(res, 200, { forced_real: await getFlag(sql, 'forced_real'), accounts: await getAccounts(sql), display: await getDisplay(sql) });
             }
+            if (resource === 'twofa') {
+                await A.ensureTwofa(sql);
+                const r = (await sql`SELECT totp_enabled FROM owners WHERE id = ${me.id} LIMIT 1`)[0];
+                return send(res, 200, { enabled: !!(r && r.totp_enabled) });
+            }
             if (resource === 'smc_trades') {
                 // every Smart Money signal the result checker follows, with how it ended (hit_tp = take profit, stopped = stake lost, expired, open)
                 let rows = [];
@@ -122,6 +127,26 @@ module.exports = async function handler(req, res) {
                 const saved = await setAccounts(sql, clean);
                 await audit(sql, me.id, 'set_accounts', 'forced_real_accounts', { accounts: saved });
                 return send(res, 200, { ok: true, accounts: saved });
+            }
+            case 'twofa_begin': {
+                // makes a new secret (not active until a code from the app is confirmed)
+                await A.ensureTwofa(sql);
+                const secret = A.newTotpSecret();
+                await sql`UPDATE owners SET totp_secret = ${secret}, totp_enabled = FALSE WHERE id = ${me.id}`;
+                const uri = `otpauth://totp/Executive%20Prime%20Markets:${encodeURIComponent(me.email)}?secret=${secret}&issuer=Executive%20Prime%20Markets`;
+                return send(res, 200, { secret, uri });
+            }
+            case 'twofa_enable':
+            case 'twofa_disable': {
+                await A.ensureTwofa(sql);
+                if ((await A.hit(sql, `twofa:${me.id}`, 900)) > 8) return send(res, 429, { error: 'Too many tries. Wait 15 minutes.' });
+                const r = (await sql`SELECT totp_secret, totp_enabled FROM owners WHERE id = ${me.id} LIMIT 1`)[0];
+                if (!r || !r.totp_secret || !A.verifyTotp(r.totp_secret, body.code)) return send(res, 400, { error: 'That code is not right. Try the newest one.' });
+                const on = body.action === 'twofa_enable';
+                if (on) await sql`UPDATE owners SET totp_enabled = TRUE WHERE id = ${me.id}`;
+                else await sql`UPDATE owners SET totp_enabled = FALSE, totp_secret = NULL WHERE id = ${me.id}`;
+                await audit(sql, me.id, on ? 'twofa_on' : 'twofa_off', me.email, {});
+                return send(res, 200, { ok: true, enabled: on });
             }
             case 'set_display': {
                 // body.display = { DOT93462536: 'ROT92086906', ... } : the number each Real Account shows
