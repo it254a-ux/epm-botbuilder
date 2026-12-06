@@ -89,3 +89,22 @@ describe('the 3% fee', () => {
         } finally { delete process.env.LADDER_FEE; }
     });
 });
+
+describe('studyWithCandles (prices sent by the admin page)', () => {
+    it('studies the market\'s signals with the prices it was given and reports how many are left', async () => {
+        const { studyWithCandles } = require('../smc-result');
+        const updates = [];
+        const row = { key: 'k1', symbol: 'frxUSDCHF', side: 'BUY', entry: 100, multiplier: 100, entry_time: T0 };
+        const sql = async (strings, ...values) => {
+            const text = strings.join('?');
+            if (/SELECT \* FROM smc_trades/.test(text)) return [row];
+            if (/UPDATE smc_trades/.test(text)) { updates.push(values); return []; }
+            return [];
+        };
+        const candles = [[T0 + 60, 100, 100.36, 100, 100.3], [T0 + 120, 100.3, 100.31, 100.19, 100.2]];
+        const out = await studyWithCandles(sql, 'frxUSDCHF', candles, T0 + 3 * 3600);
+        expect(out).toEqual({ studied: 1, left: 0 });
+        expect(updates[0]).toContain('locked');
+        expect(await studyWithCandles(sql, 'frxUSDCHF', [], T0 + 3 * 3600)).toEqual({ studied: 0, left: 0 });
+    });
+});

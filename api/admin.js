@@ -76,6 +76,15 @@ module.exports = async function handler(req, res) {
             (await sql`SELECT id, domain, plan, status, custom_domain_requested, commission_rate_override FROM sites WHERE id = ${siteId} LIMIT 1`)[0];
 
         switch (body.action) {
+            case 'ladder_todo': {
+                return send(res, 200, { ok: true, todo: await require('./_lib/smc-result').studyTodo(sql, Math.floor(Date.now() / 1000)) });
+            }
+            case 'ladder_candles': {
+                // the admin page fetched the 1-minute prices from Deriv itself (Deriv blocks the website server for asking too often) and sends them here
+                const symbol = String(body.symbol || '');
+                if (!symbol || !Array.isArray(body.candles)) return send(res, 400, { error: 'Bad request' });
+                return send(res, 200, { ok: true, ...(await require('./_lib/smc-result').studyWithCandles(sql, symbol, body.candles, Math.floor(Date.now() / 1000))) });
+            }
             case 'ladder_study': {
                 // fill in "what would the profit ladder have paid" for the signals not studied yet, right now (normally the signal run does it)
                 const deriv = require('./_lib/deriv');

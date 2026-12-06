@@ -102,6 +102,53 @@
             partly: ['AUD/USD', 'GBP/USD', 'EUR/USD'],
             not: ['Gold/USD', 'BTC/USD', 'ETH/USD', 'USD/CAD']
         };
+        // Gets the 1-minute prices from Deriv in THIS browser (Deriv blocks the website server when it asks too often) and sends them to the server to work out the ladder
+        function derivCandles(symbol, since) {
+            return new Promise(function (resolve, reject) {
+                var ws = new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
+                var all = {}, end = 'latest', pages = 0;
+                var timer = setTimeout(function () { try { ws.close(); } catch (e) {} reject(new Error('Deriv did not answer')); }, 60000);
+                function ask() { ws.send(JSON.stringify({ ticks_history: symbol, style: 'candles', granularity: 60, end: end, count: 5000 })); }
+                ws.onopen = ask;
+                ws.onerror = function () { clearTimeout(timer); reject(new Error('Could not connect to Deriv')); };
+                ws.onmessage = function (ev) {
+                    var m = JSON.parse(ev.data);
+                    if (m.error) { clearTimeout(timer); ws.close(); reject(new Error(m.error.message || 'Deriv error')); return; }
+                    var c = m.candles || [], oldest = Infinity;
+                    c.forEach(function (x) { all[x.epoch] = [x.epoch, x.open, x.high, x.low, x.close]; if (x.epoch < oldest) oldest = x.epoch; });
+                    pages++;
+                    if (c.length && oldest > since - 600 && pages < 5) { end = oldest - 1; ask(); return; }
+                    clearTimeout(timer); ws.close();
+                    resolve(Object.keys(all).map(function (k) { return all[k]; }).sort(function (a, b) { return a[0] - b[0]; }));
+                };
+            });
+        }
+        function fillLadder() {
+            dlMsg.textContent = 'Working...';
+            api('/api/admin', 'POST', { action: 'ladder_todo' }).then(function (r) {
+                var todo = (r && r.todo) || [], done = 0;
+                if (!todo.length) { dlMsg.textContent = (r && r.error) || 'Nothing left to fill in. You can download now.'; return; }
+                var chain = Promise.resolve();
+                todo.forEach(function (t) {
+                    chain = chain.then(function () {
+                        dlMsg.textContent = 'Getting prices for ' + t.symbol + '... (' + done + ' signals done)';
+                        return derivCandles(t.symbol, t.since).then(function (candles) {
+                            function post() {
+                                return api('/api/admin', 'POST', { action: 'ladder_candles', symbol: t.symbol, candles: candles }).then(function (x) {
+                                    if (x && x.error) throw new Error(x.error);
+                                    if (!x || x.studied === undefined) throw new Error('The server stopped. Press the button again.');
+                                    done += x.studied;
+                                    dlMsg.textContent = t.symbol + ': ' + done + ' signals filled in so far.';
+                                    return x.left > 0 && x.studied > 0 ? post() : null;
+                                });
+                            }
+                            return post();
+                        });
+                    });
+                });
+                return chain.then(function () { dlMsg.textContent = 'Finished: ' + done + ' signals filled in. Press the button once more to check nothing is left, then download.'; });
+            }).catch(function (e) { dlMsg.textContent = 'Stopped: ' + e.message + '. Press the button again.'; });
+        }
         function downloadResults(label, file, names) {
             dlMsg.textContent = 'Preparing...';
             api('/api/admin?resource=smc_trades').then(function (r) {
@@ -126,12 +173,7 @@
                 btn('Partly respecting it (' + GROUPS.partly.length + ' markets)', 'b-info', function () { downloadResults('Partly respecting it', 'signal-results-partly.csv', GROUPS.partly); }),
                 btn('Not respecting it (' + GROUPS.not.length + ' markets)', 'b-warn', function () { downloadResults('Not respecting it', 'signal-results-not-respecting.csv', GROUPS.not); }),
                 btn('All signals', 'b-gold', function () { downloadResults('All signals', 'signal-results.csv', null); })]),
-            el('div', { style: 'margin-top:10px' }, [btn('Fill in the ladder data now', 'b-info', function () {
-                dlMsg.textContent = 'Working... this can take up to a minute. Press it again until it says 0 signals.';
-                api('/api/admin', 'POST', { action: 'ladder_study' }).then(function (r) {
-                    dlMsg.textContent = r && r.report ? 'Done: ' + r.report.studied + ' signals filled in (' + r.report.symbols + ' markets). ' + (r.report.left ? 'More are waiting: press again.' : 'If you pressed it before and it said done, now download.') : ((r && r.error) || 'The server stopped before it finished. Press again.');
-                }).catch(function () { dlMsg.textContent = 'Could not reach the server. Try again.'; });
-            })]),
+            el('div', { style: 'margin-top:10px' }, [btn('Fill in the ladder data now', 'b-info', fillLadder)]),
             el('p', { class: 'muted', style: 'margin-top:8px', text: 'Respecting: Wall Street 30, US Tech 100, US 500, USD/CHF, NZD/USD, USD/JPY. Partly: AUD/USD, GBP/USD, EUR/USD. Not: Gold, BTC, ETH, USD/CAD.' }), dlMsg]));
 
         var siteItems = sites.map(function (s, i) {

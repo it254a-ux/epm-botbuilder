@@ -167,9 +167,44 @@ function readResultConfig(env = process.env) {
  * Fills in what the profit ladder would have paid for signals that have not been studied yet (see ladder-study.js).
  * A few markets per run, so a run stays short; the oldest history is read page by page by getM1Back(symbol, sinceSeconds).
  */
+async function studyRows(sql, list, m1, now) {
+    const { study } = require('./ladder-study');
+    let n = 0;
+    for (const r of list) {
+        const out = study({ side: r.side, entry: Number(r.entry), multiplier: Number(r.multiplier), entryTime: Number(r.entry_time) }, m1, now);
+        await sql`UPDATE smc_trades SET best_x = ${out.bestX}, worst_x = ${out.worstX}, best_time = ${out.bestTime}, ladder_x = ${out.ladderX},
+                  ladder_status = ${out.ladderStatus}, ladder_time = ${out.ladderTime}, ladder75_x = ${out.ladder75.ladderX}, ladder_g_x = ${out.early.ladderX}, study_done = ${out.complete ? 1 : 0}, ladder_v = 7 WHERE key = ${r.key}`;
+        n++;
+    }
+    return n;
+}
+
+/** What still needs studying, one line per market with the oldest entry: the admin page fetches those prices itself. */
+async function studyTodo(sql, now) {
+    await ensureTable(sql);
+    const rows = await sql`SELECT symbol, entry_time FROM smc_trades WHERE (study_done IS NULL OR study_done = 0 OR ladder75_x IS NULL OR ladder_v IS NULL OR ladder_v < 7 OR ladder_g_x IS NULL) AND entry_time < ${now - 300}`;
+    const m = new Map();
+    for (const r of rows) {
+        const o = m.get(r.symbol) || { symbol: r.symbol, since: Infinity, count: 0 };
+        o.since = Math.min(o.since, Number(r.entry_time)); o.count++;
+        m.set(r.symbol, o);
+    }
+    return [...m.values()];
+}
+
+/** Studies up to `limit` signals of one market with the 1-minute prices the admin page sent: candles = [[time, open, high, low, close], ...] */
+async function studyWithCandles(sql, symbol, candles, now, limit = 25) {
+    await ensureTable(sql);
+    const m1 = (candles || []).map(c => ({ time: Number(c[0]), open: Number(c[1]), high: Number(c[2]), low: Number(c[3]), close: Number(c[4]) }))
+        .filter(c => Number.isFinite(c.time) && Number.isFinite(c.high) && Number.isFinite(c.low)).sort((a, b) => a.time - b.time);
+    if (!m1.length) return { studied: 0, left: 0 };
+    const rows = await sql`SELECT * FROM smc_trades WHERE symbol = ${symbol} AND (study_done IS NULL OR study_done = 0 OR ladder75_x IS NULL OR ladder_v IS NULL OR ladder_v < 7 OR ladder_g_x IS NULL) AND entry_time < ${now - 300} ORDER BY entry_time DESC LIMIT ${limit + 1}`;
+    const studied = await studyRows(sql, rows.slice(0, limit), m1, now);
+    return { studied, left: Math.max(0, rows.length - studied) };
+}
+
 async function runStudy(sql, { getM1Back, now, maxSymbols = 6, maxTrades = 120 }) {
     await ensureTable(sql);
-    const { study } = require('./ladder-study');
     const rows = await sql`SELECT * FROM smc_trades WHERE (study_done IS NULL OR study_done = 0 OR ladder75_x IS NULL OR ladder_v IS NULL OR ladder_v < 7 OR ladder_g_x IS NULL) AND entry_time < ${now - 300} ORDER BY entry_time DESC LIMIT 120`;
     const bySymbol = new Map();
     for (const r of rows) { if (!bySymbol.has(r.symbol)) bySymbol.set(r.symbol, []); bySymbol.get(r.symbol).push(r); }
@@ -182,12 +217,7 @@ async function runStudy(sql, { getM1Back, now, maxSymbols = 6, maxTrades = 120 }
         try {
             const since = Math.min(...list.map(r => Number(r.entry_time)));
             const m1 = await getM1Back(symbol, since);
-            for (const r of list) {
-                const out = study({ side: r.side, entry: Number(r.entry), multiplier: Number(r.multiplier), entryTime: Number(r.entry_time) }, m1, now);
-                await sql`UPDATE smc_trades SET best_x = ${out.bestX}, worst_x = ${out.worstX}, best_time = ${out.bestTime}, ladder_x = ${out.ladderX},
-                          ladder_status = ${out.ladderStatus}, ladder_time = ${out.ladderTime}, ladder75_x = ${out.ladder75.ladderX}, ladder_g_x = ${out.early.ladderX}, study_done = ${out.complete ? 1 : 0}, ladder_v = 7 WHERE key = ${r.key}`;
-                report.studied++;
-            }
+            report.studied += await studyRows(sql, list, m1, now);
             report.symbols++;
         } catch (err) { console.error(`smc-result: ladder study failed for ${symbol}:`, err.message); }
     }
@@ -195,4 +225,4 @@ async function runStudy(sql, { getM1Back, now, maxSymbols = 6, maxTrades = 120 }
     return report;
 }
 
-module.exports = { runStudy, recordTrade, evaluateTrade, formatTpHit, checkTrades, readResultConfig };
+module.exports = { runStudy, studyTodo, studyWithCandles, recordTrade, evaluateTrade, formatTpHit, checkTrades, readResultConfig };
