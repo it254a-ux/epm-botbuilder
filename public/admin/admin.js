@@ -160,10 +160,10 @@
                 return chain.then(function () { show('Finished: ' + total + ' signals filled in. Signals still running are checked again each time. You can download now.'); });
             }).catch(function (e) { show('Stopped: ' + e.message + '. Press the button again.'); });
         }
-        function downloadResults(label, file, names, since) {
+        function downloadResults(label, file, names, when) {
             dlMsg.textContent = 'Preparing...';
             api('/api/admin?resource=smc_trades').then(function (r) {
-                var t = (r.trades || []).filter(function (x) { return (!names || names.indexOf(x.symbol_name) !== -1) && (!since || Number(x.entry_time) >= since); });
+                var t = (r.trades || []).filter(function (x) { return (!names || names.indexOf(x.symbol_name) !== -1) && (!when || when(Number(x.entry_time))); });
                 if (!t.length) { dlMsg.textContent = r.error || 'No results recorded yet for: ' + label + '.'; return; }
                 var iso = function (v) { return v ? new Date(Number(v) * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' GMT' : ''; };
                 var csv = ['market,side,timeframe_sec,entry,take_profit,multiplier,tp_x_stake,entry_time,result,result_time,fixed_result_x,best_x,worst_x,minutes_to_best,ladder_result_x,ladder_status,ladder_exit_time,ladder_stop075_result_x,test_steps_every_0_1_result_x,fixed_same_as_result_x'].concat(t.map(function (x) {
@@ -175,8 +175,8 @@
                 dlMsg.textContent = label + ': ' + t.length + ' signals downloaded.';
             });
         }
-        // Start of the most recent Saturday (00:00, this computer's time)
-        function weekendStart() { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); return Math.floor(d.getTime() / 1000); }
+        // A weekend signal = entered on a Saturday or a Sunday (this computer's time), in any week. Monday to Friday never count.
+        function isWeekend(sec) { var g = new Date(sec * 1000).getDay(); return g === 6 || g === 0; }
         app.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'Signal results' }),
             el('p', { class: 'sub', text: 'Download the signals with how each one ended: take profit hit, stopped (the stake would have been lost), expired or still open. Pick a group, or all of them.' }),
             el('div', { class: 'adm-btn-grid' }, [
@@ -185,7 +185,7 @@
                 btn('Premium but slow (USD/CHF, NZD/USD, USD/JPY)', 'b-ok', function () { downloadResults('Premium but slow', 'signal-results-premium-slow.csv', GROUPS.slow); }),
                 btn('Partly respecting it (' + GROUPS.partly.length + ' markets)', 'b-info', function () { downloadResults('Partly respecting it', 'signal-results-partly.csv', GROUPS.partly); }),
                 btn('Not respecting it (' + GROUPS.not.length + ' markets)', 'b-warn', function () { downloadResults('Not respecting it', 'signal-results-not-respecting.csv', GROUPS.not); }),
-                btn('BTC + ETH, this weekend', 'b-warn', function () { downloadResults('BTC + ETH this weekend', 'signal-results-btc-eth-weekend.csv', ['BTC/USD', 'ETH/USD'], weekendStart()); }),
+                btn('BTC + ETH, weekends', 'b-warn', function () { downloadResults('BTC + ETH weekends', 'signal-results-btc-eth-weekends.csv', ['BTC/USD', 'ETH/USD'], isWeekend); }),
                 btn('All signals', 'b-gold', function () { downloadResults('All signals', 'signal-results.csv', null); })]),
             el('div', { style: 'margin-top:10px' }, [btn('Fill in the ladder data now', 'b-info', fillLadder)]),
             el('p', { class: 'muted', style: 'margin-top:8px', text: 'Respecting: Wall Street 30, US Tech 100, US 500, USD/CHF, NZD/USD, USD/JPY. Partly: AUD/USD, GBP/USD, EUR/USD. Not: Gold, BTC, ETH, USD/CAD.' }), dlMsg]));
