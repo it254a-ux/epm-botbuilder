@@ -38,9 +38,8 @@ const DEFAULT: Settings = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, r
 // The market groups to tick (titles only).
 const GROUPS: { id: string; label: string }[] = [
     { id: 'indices', label: 'US indices' },
-    { id: 'respecting', label: 'Respecting group' },
+    { id: 'respecting', label: 'Respecting' },
     { id: 'slow', label: 'Slow forex' },
-    { id: 'partly', label: 'Partly respecting' },
     { id: 'crypto', label: 'Crypto' },
     { id: 'gold', label: 'Gold' },
     { id: 'cad', label: 'USD/CAD' },
