@@ -106,48 +106,55 @@
         function derivCandles(symbol, since) {
             return new Promise(function (resolve, reject) {
                 var ws = new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
-                var all = {}, end = 'latest', pages = 0;
-                var timer = setTimeout(function () { try { ws.close(); } catch (e) {} reject(new Error('Deriv did not answer')); }, 60000);
+                var all = {}, end = 'latest', pages = 0, finished = false;
+                function done(err) {
+                    if (finished) return; finished = true; clearTimeout(timer); try { ws.close(); } catch (e) {}
+                    if (err) return reject(err);
+                    resolve(Object.keys(all).map(function (k) { return all[k]; }).sort(function (a, b) { return a[0] - b[0]; }));
+                }
+                var timer = setTimeout(function () { if (Object.keys(all).length) done(); else done(new Error('Deriv did not answer in 25 seconds')); }, 25000);
                 function ask() { ws.send(JSON.stringify({ ticks_history: symbol, style: 'candles', granularity: 60, end: end, count: 5000 })); }
                 ws.onopen = ask;
-                ws.onerror = function () { clearTimeout(timer); reject(new Error('Could not connect to Deriv')); };
+                ws.onerror = function () { done(new Error('Could not connect to Deriv')); };
                 ws.onmessage = function (ev) {
                     var m = JSON.parse(ev.data);
-                    if (m.error) { clearTimeout(timer); ws.close(); reject(new Error(m.error.message || 'Deriv error')); return; }
+                    if (m.error) { done(new Error(m.error.message || 'Deriv error')); return; }
                     var c = m.candles || [], oldest = Infinity;
                     c.forEach(function (x) { all[x.epoch] = [x.epoch, x.open, x.high, x.low, x.close]; if (x.epoch < oldest) oldest = x.epoch; });
                     pages++;
-                    if (c.length && oldest > since - 600 && pages < 5) { end = oldest - 1; ask(); return; }
-                    clearTimeout(timer); ws.close();
-                    resolve(Object.keys(all).map(function (k) { return all[k]; }).sort(function (a, b) { return a[0] - b[0]; }));
+                    if (c.length && oldest > since - 600 && pages < 6) { end = oldest - 1; ask(); return; }
+                    done();
                 };
             });
         }
         function fillLadder() {
-            dlMsg.textContent = 'Working...';
+            var lines = [];
+            function show(extra) { dlMsg.innerHTML = ''; lines.concat(extra ? [extra] : []).forEach(function (t) { var d = document.createElement('div'); d.textContent = t; dlMsg.appendChild(d); }); }
+            show('Working...');
             api('/api/admin', 'POST', { action: 'ladder_todo' }).then(function (r) {
-                var todo = (r && r.todo) || [], done = 0;
-                if (!todo.length) { dlMsg.textContent = (r && r.error) || 'Nothing left to fill in. You can download now.'; return; }
+                var todo = (r && r.todo) || [], total = 0;
+                if (!todo.length) { show((r && r.error) || 'Nothing left to fill in. You can download now.'); return; }
                 var chain = Promise.resolve();
                 todo.forEach(function (t) {
                     chain = chain.then(function () {
-                        dlMsg.textContent = 'Getting prices for ' + t.symbol + '... (' + done + ' signals done)';
+                        show('Getting prices for ' + t.symbol + '... (' + t.count + ' signals waiting)');
                         return derivCandles(t.symbol, t.since).then(function (candles) {
+                            var info = candles.length ? new Date(candles[0][0] * 1000).toISOString().slice(5, 16) + ' to ' + new Date(candles[candles.length - 1][0] * 1000).toISOString().slice(5, 16) : 'no prices';
+                            var got = 0;
                             function post() {
                                 return api('/api/admin', 'POST', { action: 'ladder_candles', symbol: t.symbol, candles: candles }).then(function (x) {
                                     if (x && x.error) throw new Error(x.error);
-                                    if (!x || x.studied === undefined) throw new Error('The server stopped. Press the button again.');
-                                    done += x.studied;
-                                    dlMsg.textContent = t.symbol + ': ' + done + ' signals filled in so far.';
+                                    if (!x || x.studied === undefined) throw new Error('the server stopped');
+                                    got += x.studied; total += x.studied;
                                     return x.left > 0 && x.studied > 0 ? post() : null;
                                 });
                             }
-                            return post();
-                        });
+                            return post().then(function () { lines.push(t.symbol + ': ' + got + ' of ' + t.count + ' filled (' + candles.length + ' prices, ' + info + ' GMT)'); });
+                        }).catch(function (e) { lines.push(t.symbol + ': FAILED - ' + e.message); });
                     });
                 });
-                return chain.then(function () { dlMsg.textContent = 'Finished. ' + done + ' signals were checked (signals that are still running are checked again each time, so this number can stay the same). You can download now.'; });
-            }).catch(function (e) { dlMsg.textContent = 'Stopped: ' + e.message + '. Press the button again.'; });
+                return chain.then(function () { show('Finished: ' + total + ' signals filled in. Signals still running are checked again each time. You can download now.'); });
+            }).catch(function (e) { show('Stopped: ' + e.message + '. Press the button again.'); });
         }
         function downloadResults(label, file, names) {
             dlMsg.textContent = 'Preparing...';
