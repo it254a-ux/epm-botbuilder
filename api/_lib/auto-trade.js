@@ -230,7 +230,6 @@ function blockReason(rec, sig, now, env = process.env) {
     if (!allowedSessions(env).includes(sessionOf(now))) return 'outside the auto-trade hours (00:00-16:00 GMT)';
     rollDay(rec, now);
     if ((rec.tradesToday || 0) >= rec.settings.maxPerDay) return 'daily trade limit reached';
-    if (openTrades(rec).length >= rec.settings.maxOpen) return 'too many trades open';
     if (openTrades(rec).some(t => t.symbol === sig.symbol && t.side === sig.side)) return 'same trade already open';
     return '';
 }

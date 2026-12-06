@@ -84,14 +84,14 @@ describe('trading hours', () => {
 
 describe('who may trade', () => {
     const sig = { symbol: 'frxUSDCHF', side: 'BUY', name: 'US 500' };
-    it('blocks real accounts, the daily limit, too many open, duplicates and the master switch', () => {
+    it('blocks real accounts, the daily limit, duplicates and the master switch', () => {
         expect(AT.blockReason(record(), sig, NOW, {})).toBe('');
         expect(AT.blockReason(record({ accountType: 'real' }), sig, NOW, {})).toBe('');
         expect(AT.blockReason(record({ enabled: false }), sig, NOW, {})).toBe('off');
         expect(AT.blockReason(record({ day: '2026-12-03', tradesToday: 10 }), sig, NOW, {})).toMatch(/daily/);
         expect(AT.blockReason(record({ day: '2026-12-02', tradesToday: 10 }), sig, NOW, {})).toBe('');
         const open = n => Array.from({ length: n }, (_, i) => ({ id: i, symbol: 'x' + i, side: 'BUY', status: 'open', stake: 1 }));
-        expect(AT.blockReason(record({ trades: open(2) }), sig, NOW, {})).toMatch(/open/);
+        expect(AT.blockReason(record({ trades: open(30) }), sig, NOW, {})).toBe(''); // no limit on trades open at once
         expect(AT.blockReason(record({ trades: [{ id: 1, symbol: 'frxUSDCHF', side: 'BUY', status: 'open', stake: 1 }] }), sig, NOW, {})).toMatch(/same/);
         expect(AT.blockReason(record(), sig, NOW, { AUTO_TRADE_OFF: 'on' })).toMatch(/admin/);
         expect(AT.blockReason(record(), { ...sig, name: 'USD/CHF' }, NOW, {})).toMatch(/not an auto-trade market/);

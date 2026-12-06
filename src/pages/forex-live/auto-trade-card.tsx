@@ -294,7 +294,6 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                             {field('stake', `Stake (${currency || '$'})`, 0.01)}
                             {field('maxPerDay', 'Trades per day')}
                             {field('maxLosses', 'Stop after losses in a row')}
-                            {field('maxOpen', 'Open at once')}
                         </div>
                         <button
                             type='button'
