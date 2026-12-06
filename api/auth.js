@@ -76,8 +76,13 @@ module.exports = async function handler(req, res) {
                 (await A.hit(sql, `login:email:${email}`, 900)) > 8;
             if (tooMany) return send(res, 429, { error: 'Too many attempts. Please wait 15 minutes and try again.' });
 
-            await A.ensureTwofa(sql);
-            const rows = await sql`SELECT id, email, name, role, password_hash, disabled, totp_secret, totp_enabled FROM owners WHERE email = ${email} LIMIT 1`;
+            let rows;
+            if (await A.ensureTwofa(sql)) {
+                rows = await sql`SELECT id, email, name, role, password_hash, disabled, totp_secret, totp_enabled FROM owners WHERE email = ${email} LIMIT 1`;
+            } else {
+                // the two-step columns are not there: sign-in keeps working without them
+                rows = await sql`SELECT id, email, name, role, password_hash, disabled FROM owners WHERE email = ${email} LIMIT 1`;
+            }
             const row = rows[0];
             // Same work whether or not the email exists, so response time doesn't reveal accounts.
             const ok = row ? await A.verifyPassword(password, row.password_hash) : await A.dummyVerify(password);

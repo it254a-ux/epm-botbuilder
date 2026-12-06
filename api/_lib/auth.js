@@ -206,10 +206,15 @@ const verifyTotp = (secret, code, now = Date.now()) => {
 };
 let twofaReady = false;
 async function ensureTwofa(sql) {
-    if (twofaReady) return;
-    await sql`ALTER TABLE owners ADD COLUMN IF NOT EXISTS totp_secret TEXT`;
-    await sql`ALTER TABLE owners ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT FALSE`;
-    twofaReady = true;
+    if (twofaReady) return true;
+    try {
+        await sql`ALTER TABLE owners ADD COLUMN IF NOT EXISTS totp_secret TEXT`;
+        await sql`ALTER TABLE owners ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT FALSE`;
+        twofaReady = true;
+    } catch (e) {
+        console.warn('two-step columns could not be added', e && e.message);
+    }
+    return twofaReady;
 }
 const logAuth = (sql, ownerId, action, email, ip) =>
     sql`INSERT INTO audit_log (owner_id, action, target, detail) VALUES (${ownerId}, ${action}, ${String(email || '')}, ${JSON.stringify({ ip })}::jsonb)`.catch(() => {});
