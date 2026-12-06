@@ -26,9 +26,12 @@ function study(t, m1, now) {
     return { ...run(t, m1, now, STOP), ladder75: pick(run(t, m1, now, STOP_OLD)), early: pick(run(t, m1, now, STOP, earlyLevel)) };
 }
 
-// A test only (nothing trades with it): the same ladder with one extra first step, a lock at +0.10 (for example to see whether Gold would do better)
+// A test only (nothing trades with it): finer steps. First lock +0.35, then +0.40, then every +0.10 (0.5, 0.6, 0.7 ... with no top), each locking exactly at the level reached.
 function earlyLevel(peak) {
-    return peak >= 0.1 - 1e-9 && peak < 0.35 - 1e-9 ? 0.1 : levelReached(peak);
+    if (peak < 0.35 - 1e-9) return null;
+    if (peak < 0.4 - 1e-9) return 0.35;
+    if (peak < 0.5 - 1e-9) return 0.4;
+    return Math.floor(peak * 10 + 1e-9) / 10;
 }
 
 function run(t, m1, now, STOPLEVEL, levelOf = levelReached) {

@@ -66,15 +66,14 @@ describe('runStudy', () => {
     });
 });
 
-describe('test variant: extra first lock at +0.10', () => {
-    it('a trade that goes up 0.15 and then to the stake loss is saved at +0.10 by the test lock, not by the real ladder', () => {
+describe('test variant: finer steps (0.35, 0.40, then every 0.10)', () => {
+    it('a trade that goes up 0.62 and falls back is locked at +0.60 by the fine steps, not by the real ladder (+0.50)', () => {
         const t0 = { side: 'BUY', entry: 100, multiplier: 100, entryTime: T0 };
-        const r = study(t0, [candle(1, 100, 100.15, 100.05, 100.1), candle(2, 100.1, 100.1, 98.9, 99)], NOW);
-        expect(r.ladderX).toBe(-1);
-        expect(r.early.ladderX).toBe(0.1);
+        const r = study(t0, [candle(1, 100, 100.62, 100.55, 100.6), candle(2, 100.6, 100.6, 100.4, 100.45)], NOW);
+        expect(r.ladderX).toBe(0.5);
+        expect(r.early.ladderX).toBe(0.6);
     });
 });
-
 
 describe('the 3% fee', () => {
     it('a trade starts below zero: a +0.37 move is only +0.34 after a 3% fee, so it has not reached the first lock', () => {
