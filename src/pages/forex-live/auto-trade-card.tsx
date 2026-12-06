@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getActiveLoginId, getAuthInfo, getDerivAccounts } from '@/external/deriv-core';
 import { useApiBase } from '@/hooks/useApiBase';
 import { isDemoAccount } from '@/utils/account-helpers';
@@ -272,32 +273,34 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                     </div>
                 </div>
             )}
-            {ask && (
-                <div className='fl-auto__modal' role='dialog' aria-modal='true' onClick={() => setAsk(false)}>
-                    <div className='fl-auto__dialog' onClick={e => e.stopPropagation()}>
-                        <b>Turn auto-trade off first</b>
-                        <p>
-                            Auto-trade is running on {picked?.id}. To use another account, turn it off, pick the
-                            account, then turn it on again.
-                        </p>
-                        <div>
-                            <button
-                                type='button'
-                                className='fl-auto__dlg-off'
-                                onClick={async () => {
-                                    setAsk(false);
-                                    await toggle();
-                                }}
-                            >
-                                Turn it off now
-                            </button>
-                            <button type='button' className='fl-auto__dlg-keep' onClick={() => setAsk(false)}>
-                                Keep it on
-                            </button>
+            {ask &&
+                createPortal(
+                    <div className='fl-auto__modal' role='dialog' aria-modal='true' onClick={() => setAsk(false)}>
+                        <div className='fl-auto__dialog' onClick={e => e.stopPropagation()}>
+                            <b>Turn auto-trade off first</b>
+                            <p>
+                                Auto-trade is running on {picked?.id}. To use another account, turn it off, pick the
+                                account, then turn it on again.
+                            </p>
+                            <div>
+                                <button
+                                    type='button'
+                                    className='fl-auto__dlg-off'
+                                    onClick={async () => {
+                                        setAsk(false);
+                                        await toggle();
+                                    }}
+                                >
+                                    Turn it off now
+                                </button>
+                                <button type='button' className='fl-auto__dlg-keep' onClick={() => setAsk(false)}>
+                                    Keep it on
+                                </button>
+                            </div>
                         </div>
-                    </div>
-                </div>
-            )}
+                    </div>,
+                    document.body
+                )}
             {error && <p className='fl-auto__err'>{error}</p>}
             {status?.note && status.note !== 'Turned off.' && <p className='fl-auto__note'>{status.note}</p>}
             {on && (
