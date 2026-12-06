@@ -2200,10 +2200,14 @@
     }
 }
 
-.fl-auto__groups { display: grid; gap: 8px; margin: 12px 0; }
+.fl-auto__groups { display: grid; gap: 10px; margin: 12px 0; }
 .fl-auto__groups-title { font-size: 12px; font-weight: 700; opacity: 0.8; text-transform: uppercase; letter-spacing: 0.04em; }
-.fl-auto__group { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); cursor: pointer; }
-.fl-auto__group input { margin-top: 3px; width: 16px; height: 16px; flex: none; }
-.fl-auto__group span { display: grid; gap: 1px; font-size: 13px; }
-.fl-auto__group em { font-style: normal; font-size: 12px; opacity: 0.75; }
-.fl-auto__group small { font-size: 11px; opacity: 0.6; }
+.fl-auto__tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.fl-auto__tile {
+    display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 12px; border-radius: 12px; cursor: pointer; text-align: left;
+    color: inherit; font: inherit; font-size: 13px; font-weight: 600;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.12); opacity: 0.75; transition: all 0.15s ease;
+    i { flex: none; width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-size: 13px; font-weight: 800; color: #04210f; border: 1.5px solid rgba(255, 255, 255, 0.35); }
+    &.is-ticked { opacity: 1; background: rgba(52, 211, 153, 0.14); border-color: #34d399; box-shadow: 0 0 14px rgba(52, 211, 153, 0.3);
+        i { background: #34d399; border-color: #34d399; } }
+}

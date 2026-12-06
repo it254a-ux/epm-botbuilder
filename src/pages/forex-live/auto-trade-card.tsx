@@ -35,15 +35,15 @@ interface Status {
 
 const DEFAULT: Settings = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0, groups: ['indices'] };
 
-// The market groups to tick. The note comes from the real signal results so far.
-const GROUPS: { id: string; label: string; markets: string; note: string }[] = [
-    { id: 'indices', label: 'US indices', markets: 'Wall Street 30, US Tech 100, US 500', note: 'Strongest so far' },
-    { id: 'respecting', label: 'Respecting group', markets: 'The 3 indices + USD/CHF, NZD/USD, USD/JPY', note: 'Good so far' },
-    { id: 'slow', label: 'Slow forex', markets: 'USD/CHF, NZD/USD, USD/JPY', note: 'Good, but slow to finish' },
-    { id: 'partly', label: 'Partly respecting', markets: 'AUD/USD, GBP/USD, EUR/USD', note: 'About break-even' },
-    { id: 'crypto', label: 'Crypto', markets: 'BTC, ETH', note: 'Mixed: ETH better than BTC' },
-    { id: 'gold', label: 'Gold', markets: 'Gold/USD', note: 'Weak so far' },
-    { id: 'cad', label: 'USD/CAD', markets: 'USD/CAD', note: 'Weak so far' },
+// The market groups to tick (titles only).
+const GROUPS: { id: string; label: string }[] = [
+    { id: 'indices', label: 'US indices' },
+    { id: 'respecting', label: 'Respecting group' },
+    { id: 'slow', label: 'Slow forex' },
+    { id: 'partly', label: 'Partly respecting' },
+    { id: 'crypto', label: 'Crypto' },
+    { id: 'gold', label: 'Gold' },
+    { id: 'cad', label: 'USD/CAD' },
 ];
 
 interface Acc {
@@ -308,27 +308,33 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                             {field('maxLosses', 'Stop after losses in a row')}
                         </div>
                         <div className='fl-auto__groups'>
-                            <span className='fl-auto__groups-title'>Markets to trade</span>
-                            {GROUPS.map(g => (
-                                <label key={g.id} className='fl-auto__group'>
-                                    <input
-                                        type='checkbox'
-                                        checked={form.groups.includes(g.id)}
-                                        onChange={e =>
-                                            setForm(f => {
-                                                const next = e.target.checked
-                                                    ? [...f.groups, g.id]
-                                                    : f.groups.filter(x => x !== g.id);
-                                                return { ...f, groups: next.length ? next : f.groups };
-                                            })
-                                        }
-                                    />
-                                    <span>
-                                        <b>{g.label}</b> <em>{g.note}</em>
-                                        <small>{g.markets}</small>
-                                    </span>
-                                </label>
-                            ))}
+                            <span className='fl-auto__groups-title'>
+                                Markets to trade · {form.groups.length} on
+                            </span>
+                            <div className='fl-auto__tiles'>
+                                {GROUPS.map(g => {
+                                    const ticked = form.groups.includes(g.id);
+                                    return (
+                                        <button
+                                            key={g.id}
+                                            type='button'
+                                            aria-pressed={ticked}
+                                            className={`fl-auto__tile${ticked ? ' is-ticked' : ''}`}
+                                            onClick={() =>
+                                                setForm(f => {
+                                                    const next = f.groups.includes(g.id)
+                                                        ? f.groups.filter(x => x !== g.id)
+                                                        : [...f.groups, g.id];
+                                                    return { ...f, groups: next.length ? next : f.groups };
+                                                })
+                                            }
+                                        >
+                                            <i aria-hidden='true'>{ticked ? '✓' : ''}</i>
+                                            <span>{g.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
                         <button
                             type='button'
