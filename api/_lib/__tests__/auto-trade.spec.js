@@ -94,8 +94,22 @@ describe('who may trade', () => {
         expect(AT.blockReason(record({ trades: open(30) }), sig, NOW, {})).toBe(''); // no limit on trades open at once
         expect(AT.blockReason(record({ trades: [{ id: 1, symbol: 'frxUSDCHF', side: 'BUY', status: 'open', stake: 1 }] }), sig, NOW, {})).toMatch(/same/);
         expect(AT.blockReason(record(), sig, NOW, { AUTO_TRADE_OFF: 'on' })).toMatch(/admin/);
-        expect(AT.blockReason(record(), { ...sig, name: 'USD/CHF' }, NOW, {})).toMatch(/not an auto-trade market/);
-        expect(AT.blockReason(record(), { ...sig, name: 'USD/CHF' }, NOW, { AUTO_TRADE_MARKETS: 'USD/CHF,US 500' })).toBe('');
+        expect(AT.blockReason(record(), { ...sig, name: 'USD/CHF' }, NOW, {})).toMatch(/ticked markets/);
+    });
+    it('trades only the market groups that are ticked', () => {
+        const ticked = groups => record({ settings: AT.cleanSettings({ groups }) });
+        const named = name => ({ ...sig, name });
+        expect(AT.cleanSettings({}).groups).toEqual(['indices']);
+        expect(AT.cleanSettings({ groups: ['bogus'] }).groups).toEqual(['indices']);
+        expect(AT.blockReason(ticked(['respecting']), named('USD/CHF'), NOW, {})).toBe('');
+        expect(AT.blockReason(ticked(['respecting']), named('Gold/USD'), NOW, {})).toMatch(/ticked/);
+        expect(AT.blockReason(ticked(['crypto']), named('BTC/USD'), NOW, {})).toBe('');
+        expect(AT.blockReason(ticked(['crypto']), named('US 500'), NOW, {})).toMatch(/ticked/);
+        expect(AT.blockReason(ticked(['crypto', 'gold', 'cad']), named('USD/CAD'), NOW, {})).toBe('');
+        // an older saved account with no groups keeps the old market list
+        const old = record({ settings: { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0, stopLoss: 1, multiplier: 100 } });
+        expect(AT.blockReason(old, named('US 500'), NOW, {})).toBe('');
+        expect(AT.blockReason(old, named('USD/CHF'), NOW, { AUTO_TRADE_MARKETS: 'USD/CHF,US 500' })).toBe('');
     });
     it('the buy request has no take profit, and no stop loss order when the stop is the whole stake', () => {
         const r = AT.buyRequest(record(), { symbol: 'frxUSDCHF', side: 'SELL' });

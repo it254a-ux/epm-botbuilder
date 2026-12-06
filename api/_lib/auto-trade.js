@@ -18,6 +18,22 @@
 const crypto = require('crypto');
 
 const DEFAULTS = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0, stopLoss: 1, multiplier: 100 };
+
+/** The market groups a person can tick on the Auto-trade card. The names are the signal market names. */
+const MARKET_GROUPS = {
+    indices: ['Wall Street 30', 'US Tech 100', 'US 500'],
+    respecting: ['Wall Street 30', 'US Tech 100', 'US 500', 'USD/CHF', 'NZD/USD', 'USD/JPY'],
+    slow: ['USD/CHF', 'NZD/USD', 'USD/JPY'],
+    partly: ['AUD/USD', 'GBP/USD', 'EUR/USD'],
+    crypto: ['BTC/USD', 'ETH/USD'],
+    gold: ['Gold/USD'],
+    cad: ['USD/CAD'],
+};
+const DEFAULT_GROUPS = ['indices'];
+const cleanGroups = v => {
+    const list = Array.isArray(v) ? v.map(x => String(x)).filter(x => Object.prototype.hasOwnProperty.call(MARKET_GROUPS, x)) : [];
+    return list.length ? [...new Set(list)] : DEFAULT_GROUPS.slice();
+};
 const LEVELS = [0.35, 0.5, 0.7, 0.9, 1.1];
 /** The first lock is triggered at LEVELS[0]. The service is free for now: flip this to require a subscription later. */
 const FREE_FOR_NOW = true;
@@ -36,6 +52,7 @@ function cleanSettings(raw = {}) {
         room: clamp(Math.round(num(raw.room, DEFAULTS.room) * 100) / 100, 0, 0.3),
         stopLoss: clamp(Math.round(num(raw.stopLoss, DEFAULTS.stopLoss) * 100) / 100, 0.1, 1),
         multiplier: clamp(Math.round(num(raw.multiplier, DEFAULTS.multiplier)), 1, 1000),
+        groups: cleanGroups(raw.groups),
     };
 }
 
@@ -223,9 +240,16 @@ const allowedSessions = (env = process.env) => String(env.AUTO_TRADE_SESSIONS ==
 const DEFAULT_AUTO_MARKETS = ['Wall Street 30', 'US Tech 100', 'US 500'];
 const autoMarkets = (env = process.env) => (env.AUTO_TRADE_MARKETS ? String(env.AUTO_TRADE_MARKETS).split(',').map(x => x.trim()).filter(Boolean) : DEFAULT_AUTO_MARKETS);
 
+/** The markets this account trades: the groups ticked on the card (an older saved account without groups keeps the old list). */
+function marketsOf(rec, env = process.env) {
+    const g = rec && rec.settings && rec.settings.groups;
+    if (!Array.isArray(g) || !g.length) return autoMarkets(env);
+    return [...new Set(cleanGroups(g).flatMap(id => MARKET_GROUPS[id]))];
+}
+
 function blockReason(rec, sig, now, env = process.env) {
     if (env.AUTO_TRADE_OFF === 'on') return 'switched off by the admin';
-    if (!autoMarkets(env).some(m => m.toLowerCase() === String(sig.name || '').toLowerCase())) return 'not an auto-trade market';
+    if (!marketsOf(rec, env).some(m => m.toLowerCase() === String(sig.name || '').toLowerCase())) return 'not one of the ticked markets';
     if (!rec.enabled) return 'off';
     if (!allowedSessions(env).includes(sessionOf(now))) return 'outside the auto-trade hours (00:00-16:00 GMT)';
     rollDay(rec, now);
@@ -372,7 +396,7 @@ async function monitor(sql, opts = {}) {
     return report;
 }
 
-module.exports = { autoMarkets, ownProfit,
+module.exports = { autoMarkets, marketsOf, MARKET_GROUPS, cleanGroups, ownProfit,
     DEFAULTS, LEVELS, FREE_FOR_NOW, cleanSettings, levelReached, decide, encrypt, decrypt, loadRecord, saveRecord, listAccountIds,
     publicView, sessionOf, allowedSessions, verifyAccount, buyRequest, blockReason, openForSignal, monitor, settle, rollDay, openTrades, apiBase, freshLogin,
 };

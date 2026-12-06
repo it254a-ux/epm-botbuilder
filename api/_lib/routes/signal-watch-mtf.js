@@ -357,8 +357,8 @@ module.exports = async function handler(req, res) {
                                     });
                                     out.sent = true;
                                     summary.smc.alerts++;
-                                    // priority market: open it on every account that has auto-trade on (never holds up or breaks the alert)
-                                    if (smcTouch.isPriority(info.underlying_symbol_name)) {
+                                    // open it on every account that has auto-trade on and ticked this market (never holds up or breaks the alert)
+                                    {
                                         try {
                                             out.autoTrade = await Promise.race([
                                                 require('../auto-trade').openForSignal(sql, { symbol, side: r.side === 'BUY' ? 'BUY' : 'SELL', name: info.underlying_symbol_name, multiplier: smcCfg.multiplier }),

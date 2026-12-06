@@ -2199,3 +2199,11 @@
         color: #fff;
     }
 }
+
+.fl-auto__groups { display: grid; gap: 8px; margin: 12px 0; }
+.fl-auto__groups-title { font-size: 12px; font-weight: 700; opacity: 0.8; text-transform: uppercase; letter-spacing: 0.04em; }
+.fl-auto__group { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); cursor: pointer; }
+.fl-auto__group input { margin-top: 3px; width: 16px; height: 16px; flex: none; }
+.fl-auto__group span { display: grid; gap: 1px; font-size: 13px; }
+.fl-auto__group em { font-style: normal; font-size: 12px; opacity: 0.75; }
+.fl-auto__group small { font-size: 11px; opacity: 0.6; }

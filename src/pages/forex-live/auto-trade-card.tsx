@@ -14,6 +14,7 @@ interface Settings {
     maxLosses: number;
     maxOpen: number;
     room: number;
+    groups: string[];
 }
 interface Trade {
     id: number;
@@ -32,7 +33,18 @@ interface Status {
     trades?: Trade[];
 }
 
-const DEFAULT: Settings = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0 };
+const DEFAULT: Settings = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0, groups: ['indices'] };
+
+// The market groups to tick. The note comes from the real signal results so far.
+const GROUPS: { id: string; label: string; markets: string; note: string }[] = [
+    { id: 'indices', label: 'US indices', markets: 'Wall Street 30, US Tech 100, US 500', note: 'Strongest so far' },
+    { id: 'respecting', label: 'Respecting group', markets: 'The 3 indices + USD/CHF, NZD/USD, USD/JPY', note: 'Good so far' },
+    { id: 'slow', label: 'Slow forex', markets: 'USD/CHF, NZD/USD, USD/JPY', note: 'Good, but slow to finish' },
+    { id: 'partly', label: 'Partly respecting', markets: 'AUD/USD, GBP/USD, EUR/USD', note: 'About break-even' },
+    { id: 'crypto', label: 'Crypto', markets: 'BTC, ETH', note: 'Mixed: ETH better than BTC' },
+    { id: 'gold', label: 'Gold', markets: 'Gold/USD', note: 'Weak so far' },
+    { id: 'cad', label: 'USD/CAD', markets: 'USD/CAD', note: 'Weak so far' },
+];
 
 interface Acc {
     id: string;
@@ -125,7 +137,7 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                 syncedToken.current = token;
             }
             setStatus(s);
-            if (s.settings) setForm(f => (busy ? f : { ...DEFAULT, ...s.settings }));
+            if (s.settings) setForm(f => (busy ? f : { ...DEFAULT, ...s.settings, groups: s.settings.groups?.length ? s.settings.groups : DEFAULT.groups }));
             setError('');
         } catch (e) {
             setError((e as Error).message);
@@ -294,6 +306,29 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                             {field('stake', `Stake (${currency || '$'})`, 0.01)}
                             {field('maxPerDay', 'Trades per day')}
                             {field('maxLosses', 'Stop after losses in a row')}
+                        </div>
+                        <div className='fl-auto__groups'>
+                            <span className='fl-auto__groups-title'>Markets to trade</span>
+                            {GROUPS.map(g => (
+                                <label key={g.id} className='fl-auto__group'>
+                                    <input
+                                        type='checkbox'
+                                        checked={form.groups.includes(g.id)}
+                                        onChange={e =>
+                                            setForm(f => {
+                                                const next = e.target.checked
+                                                    ? [...f.groups, g.id]
+                                                    : f.groups.filter(x => x !== g.id);
+                                                return { ...f, groups: next.length ? next : f.groups };
+                                            })
+                                        }
+                                    />
+                                    <span>
+                                        <b>{g.label}</b> <em>{g.note}</em>
+                                        <small>{g.markets}</small>
+                                    </span>
+                                </label>
+                            ))}
                         </div>
                         <button
                             type='button'
