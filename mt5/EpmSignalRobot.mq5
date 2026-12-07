@@ -11,7 +11,7 @@
 
 input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end)
 input string SignalsKey     = "";                                   // the same key your cron jobs use
-input string MarketMap      = "US 500=US SP 500";                   // signal name=MT5 symbol, separate several with ;
+input string MarketMap      = "US 500=US SP 500;US Tech 100=US Tech 100;Wall Street 30=Wall Street 30";                 // signal name=MT5 symbol, separate several with ;
 input double Lots           = 0.1;                                  // trade size
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
 input int    MaxAgeSeconds  = 180;                                  // ignore signals older than this
