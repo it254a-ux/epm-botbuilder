@@ -22,6 +22,27 @@ module.exports = async function handler(req, res) {
             return send(res, 200, { ok: true, report: await AT.monitor(sql, { notify, windowMs: Number(req.query && req.query.window) || 40000 }) });
         }
 
+        // The feed for the MT5 robot (read only, it changes nothing):
+        //   /api/auto-trade?action=mt5&key=<SIGNALS_SECRET>[&minutes=30][&markets=US 500,US Tech 100]
+        // Newest signals that went out, with how many seconds ago, plus the ladder steps the robot must use.
+        if (action === 'mt5') {
+            if (!authorised(req)) return send(res, 401, { error: 'Not allowed.' });
+            const minutes = Math.min(720, Math.max(1, Number(req.query && req.query.minutes) || 30));
+            const names = String((req.query && req.query.markets) || '').split(',').map(x => x.trim()).filter(Boolean);
+            const rows = await sql`SELECT key, symbol_name, side, tf, entry, take_profit, entry_time, status FROM smc_trades ORDER BY entry_time DESC LIMIT 60`;
+            const nowSec = Math.floor(Date.now() / 1000);
+            const signals = [];
+            for (const r of rows || []) {
+                let t = Number(r.entry_time);
+                if (t > 1e12) t = Math.floor(t / 1000);
+                const age = nowSec - t;
+                if (age > minutes * 60 || age < -60) continue;
+                if (names.length && !names.includes(r.symbol_name)) continue;
+                signals.push({ id: r.key, name: r.symbol_name, side: r.side, entry: Number(r.entry), takeProfit: Number(r.take_profit), ageSeconds: Math.max(0, age), status: r.status });
+            }
+            return send(res, 200, { now: nowSec, levels: AT.LEVELS, stop: 1, signals });
+        }
+
         // A safe check (it buys nothing): for every saved account, would a signal be traded right now, and can the server sign in to Deriv?
         //   /api/auto-trade?action=check&key=<SIGNALS_SECRET>&name=US%20500&side=BUY
         if (action === 'check') {
