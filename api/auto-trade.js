@@ -22,6 +22,29 @@ module.exports = async function handler(req, res) {
             return send(res, 200, { ok: true, report: await AT.monitor(sql, { notify, windowMs: Number(req.query && req.query.window) || 40000 }) });
         }
 
+        // A safe check (it buys nothing): for every saved account, would a signal be traded right now, and can the server sign in to Deriv?
+        //   /api/auto-trade?action=check&key=<SIGNALS_SECRET>&name=US%20500&side=BUY
+        if (action === 'check') {
+            if (!authorised(req)) return send(res, 401, { error: 'Not allowed.' });
+            const name = String((req.query && req.query.name) || 'US 500');
+            const side = String((req.query && req.query.side) || 'BUY').toUpperCase() === 'SELL' ? 'SELL' : 'BUY';
+            const now = Date.now();
+            const accounts = [];
+            for (const id of await AT.listAccountIds(sql)) {
+                const rec = await AT.loadRecord(sql, id);
+                if (!rec) continue;
+                const row = { account: id, type: rec.accountType, on: !!rec.enabled, groups: (rec.settings && rec.settings.groups) || '(older save: indices)', allDay: !!(rec.settings && rec.settings.allDay), stake: rec.settings && rec.settings.stake, tradesToday: rec.tradesToday || 0, openTrades: AT.openTrades(rec).length, note: rec.note || '', lastSkip: rec.lastSkip || null };
+                row.wouldTrade = AT.blockReason(rec, { symbol: 'check', side, name }, now) || 'yes';
+                try {
+                    const client = await AT.openSession(rec, now);
+                    try { client.close(); } catch (e) { /* ignore */ }
+                    row.deriv = 'sign-in works';
+                } catch (e) { row.deriv = `FAILED: ${e.message}`; }
+                accounts.push(row);
+            }
+            return send(res, 200, { name, side, checkedAt: new Date(now).toISOString(), accounts });
+        }
+
         if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' });
         const accountId = String(b.accountId || '').trim();
         const accessToken = String(b.accessToken || '');
