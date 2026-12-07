@@ -35,6 +35,7 @@ module.exports = async function handler(req, res) {
                 if (!rec) continue;
                 const row = { account: id, type: rec.accountType, on: !!rec.enabled, groups: (rec.settings && rec.settings.groups) || '(older save: indices)', tradesMarkets: AT.marketsOf(rec), allDay: !!(rec.settings && rec.settings.allDay), stake: rec.settings && rec.settings.stake, tradesToday: rec.tradesToday || 0, openTrades: AT.openTrades(rec).length, note: rec.note || '', lastSkip: rec.lastSkip || null };
                 row.wouldTrade = AT.blockReason(rec, { symbol: 'check', side, name }, now) || 'yes';
+                if (!rec.enabled) { row.deriv = 'not tested (the account is off)'; accounts.push(row); continue; }
                 try {
                     const client = await AT.openSession(rec, now);
                     try { client.close(); } catch (e) { /* ignore */ }
