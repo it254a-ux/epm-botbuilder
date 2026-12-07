@@ -206,14 +206,25 @@ async function freshLogin(rec, now, fetchFn = fetch, env = process.env) {
 
 /** A connected, already signed-in Deriv socket for this account (the OTP address the website uses). */
 async function openSession(rec, now = Date.now(), env = process.env) {
-    const login = await freshLogin(rec, now, fetch, env);
-    const res = await fetch(`${apiBase(env)}/accounts/${rec.accountId}/otp`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${login.access_token}`, 'Deriv-App-ID': String(rec.clientId) },
-    });
-    if (!res.ok) throw new Error(`Could not open a trading session (${res.status}).`);
-    const url = ((await res.json()).data || {}).url;
-    return require('./deriv').connect(url);
+    // Deriv sometimes answers 429 (too many requests) to the connection from the website's server: ask again a few times, each time with a fresh address
+    let lastErr;
+    for (let attempt = 0; attempt < 4; attempt++) {
+        if (attempt) await new Promise(r => setTimeout(r, attempt * 1500));
+        try {
+            const login = await freshLogin(rec, now, fetch, env);
+            const res = await fetch(`${apiBase(env)}/accounts/${rec.accountId}/otp`, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${login.access_token}`, 'Deriv-App-ID': String(rec.clientId) },
+            });
+            if (!res.ok) throw new Error(`Could not open a trading session (${res.status}).`);
+            const url = ((await res.json()).data || {}).url;
+            return await require('./deriv').connect(url);
+        } catch (e) {
+            lastErr = e;
+            if (!/429|Too Many|rate/i.test(String(e && e.message))) throw e;
+        }
+    }
+    throw lastErr;
 }
 
 // ---------- opening a trade ----------
