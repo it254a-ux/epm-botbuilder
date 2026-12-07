@@ -33,7 +33,7 @@ module.exports = async function handler(req, res) {
             for (const id of await AT.listAccountIds(sql)) {
                 const rec = await AT.loadRecord(sql, id);
                 if (!rec) continue;
-                const row = { account: id, type: rec.accountType, on: !!rec.enabled, groups: (rec.settings && rec.settings.groups) || '(older save: indices)', allDay: !!(rec.settings && rec.settings.allDay), stake: rec.settings && rec.settings.stake, tradesToday: rec.tradesToday || 0, openTrades: AT.openTrades(rec).length, note: rec.note || '', lastSkip: rec.lastSkip || null };
+                const row = { account: id, type: rec.accountType, on: !!rec.enabled, groups: (rec.settings && rec.settings.groups) || '(older save: indices)', tradesMarkets: AT.marketsOf(rec), allDay: !!(rec.settings && rec.settings.allDay), stake: rec.settings && rec.settings.stake, tradesToday: rec.tradesToday || 0, openTrades: AT.openTrades(rec).length, note: rec.note || '', lastSkip: rec.lastSkip || null };
                 row.wouldTrade = AT.blockReason(rec, { symbol: 'check', side, name }, now) || 'yes';
                 try {
                     const client = await AT.openSession(rec, now);
