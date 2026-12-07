@@ -322,6 +322,11 @@ module.exports = async function handler(req, res) {
                                 summary.smc.newsHeld++;
                                 continue;
                             }
+                            // the signal machine only runs on the markets that respect the strategy (US indices, USD/CHF, NZD/USD, USD/JPY); SMC_MARKETS=all brings the rest back
+                            if (String(process.env.SMC_MARKETS || 'priority').toLowerCase() !== 'all' && !smcTouch.isPriority(info.underlying_symbol_name)) {
+                                out.skipped = 'Not one of the markets that respect the strategy';
+                                continue;
+                            }
                             if (smcCfg.sessions.length && !smcCfg.sessions.includes(smcTouch.sessionKey(r.touchTime))) {
                                 out.skipped = `Outside the chosen trading hours (${smcCfg.sessions.join(', ')})`;
                                 continue;
