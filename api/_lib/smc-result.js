@@ -83,17 +83,13 @@ function formatTpHit(t, hitTime, { stakes, siteUrl, priority } = {}) {
         ].join('\n');
     }
     const lines = [
-        `✅ <b>TAKE PROFIT HIT</b>: ${escapeHtml(t.symbolName)} ${sell ? 'SELL' : 'BUY'}`,
+        `✅ <b>TAKE PROFIT HIT</b> · ${escapeHtml(t.symbolName)} ${sell ? 'SELL' : 'BUY'}  <i>${t.tf === 300 ? 'M5' : t.tf === 900 ? 'M15' : `${t.tf}s`}</i>`,
         '',
-        `📊 Smart Money · ${t.tf === 300 ? 'M5' : t.tf === 900 ? 'M15' : `${t.tf}s`}`,
-        `🎯 Entry <code>${t.entry}</code> · ✅ Take profit <b>${t.tpMultiple}× stake</b> (${Math.round(t.tpMultiple * 100)}% profit) at <code>${t.takeProfit}</code>`,
-        '',
-        '💰 Result (multiplier ×' + t.multiplier + '):',
+        `🎯 Entry <code>${t.entry}</code>  ·  ✅ TP <code>${t.takeProfit}</code>`,
+        `🕒 ${gmtStamp(t.entryTime)}  →  ${gmtStamp(hitTime)}`,
     ];
-    for (const s of stakes || [10]) lines.push(`   ${money(s)} stake → <b>+${money(Math.round(s * t.tpMultiple * 100) / 100)}</b>`);
-    lines.push('', `🕒 Entry: ${gmtStamp(t.entryTime)}`, `🕒 Take profit hit: ${gmtStamp(hitTime)}`);
-    if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(require('./smc-touch').tradeLink(siteUrl, t.symbol, t.side))}">Open ${escapeHtml(t.symbolName)} on the website to trade</a>`);
-    lines.push('', '⚠️ Signals only, not financial advice.');
+    if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(require('./smc-touch').tradeLink(siteUrl, t.symbol, t.side))}">Open ${escapeHtml(t.symbolName)} to trade</a>`);
+    lines.push('', '⚠️ Not financial advice.');
     return lines.join('\n');
 }
 

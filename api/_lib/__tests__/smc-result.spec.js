@@ -22,11 +22,12 @@ describe('Smart Money take profit', () => {
         expect(evaluateTrade(sell, [c(1060, 100.1, 99.9)], 1100, 99999)).toBeNull();
         expect(evaluateTrade(sell, [c(1060, 100.1, 99.9)], 200000, 3600).status).toBe('expired');
     });
-    test('the message shows $5 for a $10 stake', () => {
+    test('the message is short and has no stake or multiplier lines', () => {
         const text = formatTpHit(sell, 1120, { stakes: [10, 20] });
         expect(text).toContain('TAKE PROFIT HIT');
-        expect(text).toContain('$10 stake → <b>+$5</b>');
-        expect(text).toContain('$20 stake → <b>+$10</b>');
+        expect(text).not.toContain('stake');
+        expect(text).not.toContain('multiplier');
+        expect(text.split('\n').length).toBeLessThan(9);
     });
     test('checkTrades sends one message and not a second one', async () => {
         const rows = [{ key: 'k', symbol: 'frxEURUSD', symbol_name: 'EUR/USD', side: 'SELL', tf: 900, entry: 100, take_profit: 99.5, multiplier: 100, tp_multiple: 0.5, entry_time: 1000, status: 'open', hit_time: null, result_sent: false }];
