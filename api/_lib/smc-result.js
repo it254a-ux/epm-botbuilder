@@ -70,23 +70,29 @@ function evaluateTrade(t, m1, now, expirySeconds) {
 
 const money = n => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
-function formatTpHit(t, hitTime, { stakes, siteUrl, priority } = {}) {
+function formatTpHit(t, hitTime, { stakes, siteUrl, priority, resultX, endTime } = {}) {
     const sell = t.side !== 'BUY';
+    const x = Number.isFinite(resultX) ? resultX : t.tpMultiple; // where the profit ladder closed (the fixed take profit when it is not known)
+    const lockPrice = Number(t.entry) * (1 + (sell ? -1 : 1) * (x / Number(t.multiplier || 100)));
+    const px = require('./engine').px;
+    const closed = endTime || hitTime;
     if (priority) {
         return [
             '🏆 <b>TAKE PROFIT HIT</b>',
             `${sell ? '🔴' : '🟢'} <b>${sell ? 'SELL' : 'BUY'} · ${escapeHtml(t.symbolName)}</b>`,
+            `🪜 Ladder closed at <b>+${money(Math.round(x * 100) / 100)}×</b>`,
             '',
-            '<blockquote>' + (stakes || [10]).map(s => `💰 ${money(s)} stake → <b>+${money(Math.round(s * t.tpMultiple * 100) / 100)}</b>`).join('\n') + '</blockquote>',
+            '<blockquote>' + (stakes || [10]).map(s => `💰 ${money(s)} stake → <b>+${money(Math.round(s * x * 100) / 100)}</b>`).join('\n') + '</blockquote>',
             '',
-            `🕒 ${gmtStamp(hitTime)}`,
+            `🕒 ${gmtStamp(closed)}`,
         ].join('\n');
     }
     const lines = [
         `✅ <b>TAKE PROFIT HIT</b> · ${escapeHtml(t.symbolName)} ${sell ? 'SELL' : 'BUY'}  <i>${t.tf === 300 ? 'M5' : t.tf === 900 ? 'M15' : `${t.tf}s`}</i>`,
         '',
         `🎯 Entry <code>${t.entry}</code>  ·  ✅ TP <code>${t.takeProfit}</code>`,
-        `🕒 ${gmtStamp(t.entryTime)}  →  ${gmtStamp(hitTime)}`,
+        `🪜 Ladder closed at <code>${px(lockPrice)}</code>  (+${money(Math.round(x * 100) / 100)}×)`,
+        `🕒 ${gmtStamp(t.entryTime)}  →  ${gmtStamp(closed)}`,
     ];
     if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(require('./smc-touch').tradeLink(siteUrl, t.symbol, t.side))}">Open ${escapeHtml(t.symbolName)} to trade</a>`);
     lines.push('', '⚠️ Not financial advice.');
@@ -104,20 +110,8 @@ async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySecon
     const isPri = t => touch.isPriority(t.symbolName);
     const btns = t => (isPri(t) ? { buttons: touch.priorityButtons(touch.tradeLink(siteUrl, t.symbol, t.side)) } : undefined);
     const report = { checked: 0, sent: 0, closedQuietly: 0 };
-    // a take profit that was reached but whose message Telegram refused: send it again
-    const toResend = await sql`SELECT * FROM smc_trades WHERE status = 'hit_tp' AND result_sent = false LIMIT 20`;
     const open = await sql`SELECT * FROM smc_trades WHERE status = 'open' ORDER BY created_at ASC LIMIT 60`;
     const map = r => ({ key: r.key, symbol: r.symbol, symbolName: r.symbol_name, side: r.side, tf: Number(r.tf), entry: Number(r.entry), takeProfit: Number(r.take_profit), multiplier: Number(r.multiplier), tpMultiple: Number(r.tp_multiple), entryTime: Number(r.entry_time), hitTime: r.hit_time == null ? null : Number(r.hit_time) });
-    for (const row of toResend) {
-        const t = map(row);
-        try {
-            await send(formatTpHit(t, t.hitTime, { stakes, siteUrl, priority: isPri(t) }), await picture(t, null, t.hitTime), btns(t));
-            await sql`UPDATE smc_trades SET result_sent = true WHERE key = ${t.key}`;
-            report.sent++;
-        } catch (err) {
-            console.error('smc-result: resend failed:', err.message);
-        }
-    }
     // the picture is a bonus: if it cannot be drawn the text message still goes out
     const picture = async (t, candles, hitTime) => {
         if (!makePicture) return undefined;
@@ -140,15 +134,35 @@ async function checkTrades(sql, { getM1, send, now, stakes, siteUrl, expirySecon
                 report.closedQuietly++;
                 continue;
             }
-            try {
-                await send(formatTpHit(t, out.time, { stakes, siteUrl, priority: isPri(t) }), await picture(t, cache.get(t.symbol), out.time), btns(t));
-                await sql`UPDATE smc_trades SET result_sent = true WHERE key = ${t.key}`;
-                report.sent++;
-            } catch (err) {
-                console.error('smc-result: Telegram failed (retried next run):', err.message);
-            }
+            report.waiting = (report.waiting || 0) + 1; // the take profit message goes out when the ladder has closed (below)
         } catch (err) {
             console.error(`smc-result: could not check ${t.symbol}:`, err.message);
+        }
+    }
+    // take profits whose ladder has not closed yet, and ones whose message Telegram refused: sent once the ladder has closed
+    const { study } = require('./ladder-study');
+    const waitCap = Number(process.env.SMC_LADDER_WAIT_HOURS || 24) * 3600;
+    const pending = await sql`SELECT * FROM smc_trades WHERE status = 'hit_tp' AND result_sent = false ORDER BY hit_time ASC LIMIT 40`;
+    const since = new Map();
+    for (const row of pending) since.set(row.symbol, Math.min(Number(row.entry_time), since.get(row.symbol) ?? Infinity));
+    const pcache = new Map();
+    for (const row of pending) {
+        const t = map(row);
+        try {
+            if (!pcache.has(t.symbol)) pcache.set(t.symbol, await getM1(t.symbol, since.get(t.symbol)));
+            const m1 = pcache.get(t.symbol);
+            const out = study({ side: t.side, entry: t.entry, multiplier: t.multiplier, entryTime: t.entryTime }, m1, now);
+            const waited = now - (t.hitTime || now);
+            const closed = out.ladderStatus === 'locked';
+            // 'stopped' here only means the careful candle order put the bad move first: the take profit price was reached, so the fixed take profit stands
+            if (!closed && out.ladderStatus !== 'stopped' && waited < waitCap && !out.complete) { report.waiting = (report.waiting || 0) + 1; continue; }
+            const x = closed ? Math.max(out.ladderX, t.tpMultiple) : t.tpMultiple;
+            const end = closed && out.ladderTime ? out.ladderTime : t.hitTime;
+            await send(formatTpHit(t, t.hitTime, { stakes, siteUrl, priority: isPri(t), resultX: x, endTime: end }), await picture(t, m1, end), btns(t));
+            await sql`UPDATE smc_trades SET result_sent = true WHERE key = ${t.key}`;
+            report.sent++;
+        } catch (err) {
+            console.error('smc-result: take profit message failed (retried next run):', err.message);
         }
     }
     return report;

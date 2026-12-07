@@ -50,11 +50,24 @@ describe('Smart Money take profit', () => {
             return Promise.resolve([]);
         };
         const sent = [];
-        const opts = { getM1: async () => [c(1120, 100, 99.4)], send: async t => sent.push(t), now: 1200, stakes: [10], expirySeconds: 99999 };
+        const opts = { getM1: async () => [c(1120, 100, 99.4), c(1180, 100.2, 99.9)], send: async t => sent.push(t), now: 1200, stakes: [10], expirySeconds: 99999 };
         const r1 = await checkTrades(sql, opts);
         const r2 = await checkTrades(sql, opts);
         expect(r1.sent).toBe(1);
         expect(r2.sent).toBe(0);
         expect(sent).toHaveLength(1);
+        expect(sent[0]).toContain('Ladder closed'); // the message waits for the ladder to close
+    });
+    test('the message is held while the ladder is still running', async () => {
+        const rows = [{ key: 'k', symbol: 'frxEURUSD', symbol_name: 'EUR/USD', side: 'SELL', tf: 900, entry: 100, take_profit: 99.5, multiplier: 100, tp_multiple: 0.5, entry_time: 1000, status: 'hit_tp', hit_time: 1120, result_sent: false }];
+        const sql = (strings) => {
+            const q = strings.join('?');
+            if (/WHERE status = 'hit_tp'/i.test(q)) return Promise.resolve(rows.filter(r => !r.result_sent));
+            return Promise.resolve([]);
+        };
+        const sent = [];
+        const r = await checkTrades(sql, { getM1: async () => [c(1120, 100, 99.4)], send: async t => sent.push(t), now: 1200, stakes: [10], expirySeconds: 99999 });
+        expect(r.sent).toBe(0);
+        expect(sent).toHaveLength(0);
     });
 });

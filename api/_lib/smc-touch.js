@@ -141,7 +141,7 @@ function formatPriorityEntry(r, symbolName, cfg, { siteUrl, symbol } = {}) {
         '<blockquote>' + [
             `🎯 Entry   <code>${px(r.entry)}</code>`,
             `✅ Take profit   <code>${px(stakeTpPrice(r.entry, cfg, side))}</code>  (+${Math.round(cfg.tpMultiple * 100)}%)`,
-            `⚙️ Multiplier ×${cfg.multiplier} · ${tfName(r.tf || TF)}`,
+            `⚙️ ${tfName(r.tf || TF)}`,
         ].join('\n') + '</blockquote>',
         '',
         `🕒 ${gmtStamp(r.touchTime)}`,
