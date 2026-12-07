@@ -34,6 +34,12 @@ const cleanGroups = v => {
     const list = Array.isArray(v) ? v.map(x => String(x)).filter(x => Object.prototype.hasOwnProperty.call(MARKET_GROUPS, x)) : [];
     return list.length ? [...new Set(list)] : DEFAULT_GROUPS.slice();
 };
+const ALL_MARKETS = [...new Set(Object.values(MARKET_GROUPS).flat())];
+/** The markets ticked one by one inside the groups (an older save without them keeps every market of the ticked groups). */
+const cleanMarkets = v => {
+    const list = Array.isArray(v) ? v.map(x => String(x)).filter(x => ALL_MARKETS.includes(x)) : [];
+    return [...new Set(list)];
+};
 const LEVELS = [0.35, 0.5, 0.7, 0.9, 1.1];
 /** The first lock is triggered at LEVELS[0]. The service is free for now: flip this to require a subscription later. */
 const FREE_FOR_NOW = true;
@@ -53,6 +59,7 @@ function cleanSettings(raw = {}) {
         stopLoss: clamp(Math.round(num(raw.stopLoss, DEFAULTS.stopLoss) * 100) / 100, 0.1, 1),
         multiplier: clamp(Math.round(num(raw.multiplier, DEFAULTS.multiplier)), 1, 1000),
         groups: cleanGroups(raw.groups),
+        markets: cleanMarkets(raw.markets),
         allDay: raw.allDay === true || raw.allDay === 'true',
     };
 }
@@ -244,6 +251,8 @@ const autoMarkets = (env = process.env) => (env.AUTO_TRADE_MARKETS ? String(env.
 /** The markets this account trades: the groups ticked on the card (an older saved account without groups keeps the old list). */
 function marketsOf(rec, env = process.env) {
     const g = rec && rec.settings && rec.settings.groups;
+    const own = rec && rec.settings && cleanMarkets(rec.settings.markets);
+    if (own && own.length) return own;
     if (!Array.isArray(g) || !g.length) return autoMarkets(env);
     return [...new Set(cleanGroups(g).flatMap(id => MARKET_GROUPS[id]))];
 }
@@ -397,7 +406,7 @@ async function monitor(sql, opts = {}) {
     return report;
 }
 
-module.exports = { autoMarkets, marketsOf, MARKET_GROUPS, cleanGroups, ownProfit,
+module.exports = { autoMarkets, marketsOf, MARKET_GROUPS, cleanGroups, cleanMarkets, ownProfit,
     DEFAULTS, LEVELS, FREE_FOR_NOW, cleanSettings, levelReached, decide, encrypt, decrypt, loadRecord, saveRecord, listAccountIds,
     publicView, sessionOf, allowedSessions, verifyAccount, buyRequest, blockReason, openForSignal, monitor, settle, rollDay, openTrades, apiBase, freshLogin,
 };

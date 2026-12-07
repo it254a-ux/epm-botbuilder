@@ -2260,3 +2260,18 @@
     b { display: block; font-size: 15px; }
     p { white-space: normal; overflow-wrap: anywhere; word-break: normal; }
     button { display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 10px; font-size: 13px; } }
+
+/* market tiles: one row of three, each with a small arrow that opens its own markets */
+.fl-auto {
+    .fl-auto__tilebox { position: relative; display: flex; min-width: 0; }
+    .fl-auto__tilebox .fl-auto__tile { flex: 1 1 auto; min-width: 0; padding-right: 26px; }
+    .fl-auto__tile em { margin-left: auto; font-style: normal; font-size: 10px; font-weight: 700; opacity: 0.8; }
+    .fl-auto__chev { position: absolute; top: 0; right: 0; bottom: 0; width: 26px; border: 0; background: transparent; color: inherit; cursor: pointer; border-radius: 0 10px 10px 0; opacity: 0.8;
+        &::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -5px 0 0 -3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform 0.25s; }
+        &:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); } }
+    .fl-auto__tilebox.is-open .fl-auto__chev::after { transform: rotate(225deg); margin-top: -2px; }
+    .fl-auto__menu { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.1); animation: fl-auto-menu 0.2s ease; }
+    .fl-auto__mk { padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; cursor: pointer; color: inherit; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14); opacity: 0.7; transition: all 0.15s;
+        &.is-ticked { opacity: 1; color: #04261a; background: #34d399; border-color: #34d399; } }
+}
+@keyframes fl-auto-menu { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }

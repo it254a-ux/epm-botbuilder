@@ -16,6 +16,7 @@ interface Settings {
     maxOpen: number;
     room: number;
     groups: string[];
+    markets?: string[];
     allDay?: boolean;
 }
 interface Trade {
@@ -46,13 +47,17 @@ const DEFAULT: Settings = {
 };
 
 // The market groups to tick (titles only).
-const GROUPS: { id: string; label: string }[] = [
-    { id: 'indices', label: 'US indices' },
-    { id: 'respecting', label: 'Respecting' },
-    { id: 'slow', label: 'Slow forex' },
-    { id: 'crypto', label: 'Crypto' },
-    { id: 'gold', label: 'Gold' },
-    { id: 'cad', label: 'USD/CAD' },
+const GROUPS: { id: string; label: string; markets: string[] }[] = [
+    { id: 'indices', label: 'US indices', markets: ['Wall Street 30', 'US Tech 100', 'US 500'] },
+    {
+        id: 'respecting',
+        label: 'Respecting',
+        markets: ['Wall Street 30', 'US Tech 100', 'US 500', 'USD/CHF', 'NZD/USD', 'USD/JPY'],
+    },
+    { id: 'crypto', label: 'Crypto', markets: ['BTC/USD', 'ETH/USD'] },
+];
+const groupMarkets = (groups: string[]) => [
+    ...new Set(GROUPS.filter(g => groups.includes(g.id)).flatMap(g => g.markets)),
 ];
 
 interface Acc {
@@ -170,6 +175,17 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [signedIn, account]);
 
+    const [menu, setMenu] = useState('');
+    const picked = (form.markets?.length ? form.markets : groupMarkets(form.groups)).filter(m =>
+        GROUPS.some(g => g.markets.includes(m))
+    );
+    const selected: string[] = picked.length ? picked : GROUPS[0].markets;
+    const setSelected = (list: string[]) =>
+        setForm(f => ({
+            ...f,
+            markets: list,
+            groups: GROUPS.filter(g => g.markets.some(m => list.includes(m))).map(g => g.id),
+        }));
     const on = !!status?.enabled;
 
     const toggle = async () => {
@@ -334,27 +350,65 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                         <div className='fl-auto__groups'>
                             <div className='fl-auto__tiles'>
                                 {GROUPS.map(g => {
-                                    const ticked = form.groups.includes(g.id);
+                                    const count = g.markets.filter(m => selected.includes(m)).length;
+                                    const ticked = count > 0;
                                     return (
-                                        <button
+                                        <div
                                             key={g.id}
-                                            type='button'
-                                            aria-pressed={ticked}
-                                            className={`fl-auto__tile${ticked ? ' is-ticked' : ''}`}
-                                            onClick={() =>
-                                                setForm(f => {
-                                                    const next = f.groups.includes(g.id)
-                                                        ? f.groups.filter(x => x !== g.id)
-                                                        : [...f.groups, g.id];
-                                                    return { ...f, groups: next.length ? next : f.groups };
-                                                })
-                                            }
+                                            className={`fl-auto__tilebox${menu === g.id ? ' is-open' : ''}`}
                                         >
-                                            <span>{g.label}</span>
-                                        </button>
+                                            <button
+                                                type='button'
+                                                aria-pressed={ticked}
+                                                className={`fl-auto__tile${ticked ? ' is-ticked' : ''}`}
+                                                onClick={() => {
+                                                    if (ticked) {
+                                                        const rest = selected.filter(m => !g.markets.includes(m));
+                                                        if (rest.length) setSelected(rest);
+                                                    } else setSelected([...new Set([...selected, ...g.markets])]);
+                                                }}
+                                            >
+                                                <span>{g.label}</span>
+                                                {g.markets.length > 1 && ticked && count < g.markets.length ? (
+                                                    <em>
+                                                        {count}/{g.markets.length}
+                                                    </em>
+                                                ) : null}
+                                            </button>
+                                            {g.markets.length > 1 && (
+                                                <button
+                                                    type='button'
+                                                    aria-label={`Choose ${g.label} markets`}
+                                                    aria-expanded={menu === g.id}
+                                                    className='fl-auto__chev'
+                                                    onClick={() => setMenu(m => (m === g.id ? '' : g.id))}
+                                                />
+                                            )}
+                                        </div>
                                     );
                                 })}
                             </div>
+                            {GROUPS.filter(g => g.id === menu).map(g => (
+                                <div key={g.id} className='fl-auto__menu'>
+                                    {g.markets.map(m => {
+                                        const on2 = selected.includes(m);
+                                        return (
+                                            <button
+                                                key={m}
+                                                type='button'
+                                                aria-pressed={on2}
+                                                className={`fl-auto__mk${on2 ? ' is-ticked' : ''}`}
+                                                onClick={() => {
+                                                    const next = on2 ? selected.filter(x => x !== m) : [...selected, m];
+                                                    if (next.length) setSelected(next);
+                                                }}
+                                            >
+                                                {m}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            ))}
                             <button
                                 type='button'
                                 aria-pressed={!!form.allDay}
