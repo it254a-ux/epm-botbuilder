@@ -90,7 +90,8 @@ function formatTpHit(t, hitTime, { stakes, siteUrl, priority, resultX, endTime }
     const lines = [
         `✅ <b>TAKE PROFIT HIT</b> · ${escapeHtml(t.symbolName)} ${sell ? 'SELL' : 'BUY'}  <i>${t.tf === 300 ? 'M5' : t.tf === 900 ? 'M15' : `${t.tf}s`}</i>`,
         '',
-        `🎯 Entry <code>${t.entry}</code>  ·  ✅ TP <code>${t.takeProfit}</code>`,
+        // when the ladder ran past the first target, the first target price is not shown
+        x > t.tpMultiple + 1e-9 ? `🎯 Entry <code>${t.entry}</code>` : `🎯 Entry <code>${t.entry}</code>  ·  ✅ TP <code>${t.takeProfit}</code>`,
         `🪜 Ladder closed at <code>${px(lockPrice)}</code>  (+${money(Math.round(x * 100) / 100)}×)`,
         `🕒 ${gmtStamp(t.entryTime)}  →  ${gmtStamp(closed)}`,
     ];
