@@ -25,7 +25,7 @@ async function ensureTable(sql) {
         created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
     )`;
     // ladder study columns (see ladder-study.js); an old table gets them added, a column that exists is ignored
-    for (const col of ['best_x DOUBLE PRECISION', 'worst_x DOUBLE PRECISION', 'best_time BIGINT', 'ladder_x DOUBLE PRECISION', 'ladder_status TEXT', 'ladder_time BIGINT', 'study_done INTEGER', 'ladder75_x DOUBLE PRECISION', 'ladder_v INTEGER', 'ladder_g_x DOUBLE PRECISION']) {
+    for (const col of ['best_x DOUBLE PRECISION', 'worst_x DOUBLE PRECISION', 'best_time BIGINT', 'ladder_x DOUBLE PRECISION', 'ladder_status TEXT', 'ladder_time BIGINT', 'study_done INTEGER', 'ladder75_x DOUBLE PRECISION', 'ladder_v INTEGER', 'ladder_g_x DOUBLE PRECISION', 'rel_volume DOUBLE PRECISION']) {
         try { await sql([`ALTER TABLE smc_trades ADD COLUMN ${col}`]); } catch (e) { /* already there */ }
     }
     ready = true;

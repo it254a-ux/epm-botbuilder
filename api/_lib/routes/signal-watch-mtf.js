@@ -372,6 +372,8 @@ module.exports = async function handler(req, res) {
                                     // remember the trade, so a message goes out when its take profit is reached
                                     try {
                                         await smcResult.recordTrade(sql, { key: alertKey, symbol, symbolName: info.underlying_symbol_name, side: r.side === 'BUY' ? 'BUY' : 'SELL', tf, entry: r.entry, takeProfit: smcTouch.stakeTpPrice(r.entry, smcCfg, r.side === 'BUY' ? 'BUY' : 'SELL'), multiplier: smcCfg.multiplier, tpMultiple: smcCfg.tpMultiple, entryTime: r.touchTime, plan: r });
+                                        // only to look at later: how busy the market was at this signal. Never changes the signal; failures are ignored.
+                                        await require('../volume-note').saveVolume(sql, alertKey, info.underlying_symbol_name, r.touchTime);
                                     } catch (recErr) {
                                         console.error('signal-watch-mtf: could not remember the smc trade:', recErr.message);
                                     }
