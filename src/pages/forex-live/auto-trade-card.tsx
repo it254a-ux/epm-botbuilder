@@ -33,6 +33,7 @@ interface Status {
     tradesToday?: number;
     lossStreak?: number;
     note?: string;
+    lastSkip?: { at: number; name: string; side: string; why: string } | null;
     trades?: Trade[];
 }
 
@@ -318,6 +319,13 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
                     document.body
                 )}
             {error && <p className='fl-auto__err'>{error}</p>}
+            {status?.lastSkip && (
+                <p className='fl-auto__note'>
+                    Last signal not traded: {status.lastSkip.name} {status.lastSkip.side} (
+                    {new Date(status.lastSkip.at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    ) – {status.lastSkip.why === 'off' ? 'auto-trade was off' : status.lastSkip.why}.
+                </p>
+            )}
             {status?.note && status.note !== 'Turned off.' && <p className='fl-auto__note'>{status.note}</p>}
             {on && (
                 <p className='fl-auto__note'>

@@ -160,6 +160,7 @@ function publicView(rec, now = Date.now()) {
         tradesToday: rec.tradesToday || 0,
         lossStreak: rec.lossStreak || 0,
         note: rec.note || '',
+        lastSkip: rec.lastSkip || null,
         free: FREE_FOR_NOW,
         trades: (rec.trades || []).slice(-15).reverse(),
     };
@@ -284,7 +285,12 @@ async function openForSignal(sql, sig, deps = {}) {
             rec = await loadRecord(sql, id);
             if (!rec) continue;
             const why = blockReason(rec, sig, now, deps.env || process.env);
-            if (why) { out.push({ account: id, skipped: why }); if (why !== 'off') await saveRecord(sql, rec); continue; }
+            if (why) {
+                out.push({ account: id, skipped: why });
+                rec.lastSkip = { at: Math.floor(now / 1000), name: sig.name || sig.symbol, side: sig.side, why };
+                await saveRecord(sql, rec);
+                continue;
+            }
             const client = await session(rec, now);
             try {
                 const res = await client.send(buyRequest(rec, sig));
@@ -297,11 +303,12 @@ async function openForSignal(sql, sig, deps = {}) {
                     stake: rec.settings.stake, openedAt: Math.floor(now / 1000), peak: 0, lock: null, status: 'open', profit: null,
                 }).slice(-60);
                 rec.note = '';
+                rec.lastSkip = null;
                 out.push({ account: id, opened: contractId });
             } finally { try { client.close(); } catch { /* ignore */ } }
         } catch (e) {
             out.push({ account: id, error: e.message });
-            if (rec) { rec.note = `Last trade could not open: ${e.message}`.slice(0, 200); }
+            if (rec) { rec.lastSkip = null; rec.note = `Last trade could not open: ${e.message}`.slice(0, 200); }
         }
         if (rec) { try { await saveRecord(sql, rec); } catch { /* ignore */ } }
     }
