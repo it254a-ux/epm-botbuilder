@@ -174,7 +174,7 @@ function formatSmcEntry(r, symbolName, cfg, { siteUrl, symbol, newsNote, htf } =
     lines.push(`🕒 Entry hit: ${gmtStamp(r.touchTime)}`);
     if (newsNote) lines.push('', newsNote);
     if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(tradeLink(siteUrl, symbol, r.side))}">Open ${escapeHtml(symbolName)} on the website to trade</a>`, LADDER_NOTE);
-    lines.push('', '⚠️ Signals only, not financial advice.');
+    lines.push('', '⚠️ <b>Higher-risk market.</b> Do your own extra study before you enter.', '⚠️ Signals only, not financial advice.');
     return lines.join('\n');
 }
 const formatSmcSell = formatSmcEntry;
