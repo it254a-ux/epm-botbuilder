@@ -80,7 +80,7 @@ function formatTpHit(t, hitTime, { stakes, siteUrl, priority, resultX, endTime }
         return [
             '🏆 <b>TAKE PROFIT HIT</b>',
             `${sell ? '🔴' : '🟢'} <b>${sell ? 'SELL' : 'BUY'} · ${escapeHtml(t.symbolName)}</b>`,
-            `🪜 Ladder closed at <b>+${money(Math.round(x * 100) / 100)}×</b>`,
+            `🪜 Ladder closed at <b>+${(Math.round(x * 100) / 100).toFixed(2)}×</b>`,
             '',
             '<blockquote>' + (stakes || [10]).map(s => `💰 ${money(s)} stake → <b>+${money(Math.round(s * x * 100) / 100)}</b>`).join('\n') + '</blockquote>',
             '',
@@ -91,8 +91,8 @@ function formatTpHit(t, hitTime, { stakes, siteUrl, priority, resultX, endTime }
         `✅ <b>TAKE PROFIT HIT</b> · ${escapeHtml(t.symbolName)} ${sell ? 'SELL' : 'BUY'}  <i>${t.tf === 300 ? 'M5' : t.tf === 900 ? 'M15' : `${t.tf}s`}</i>`,
         '',
         // when the ladder ran past the first target, the first target price is not shown
-        x > t.tpMultiple + 1e-9 ? `🎯 Entry <code>${t.entry}</code>` : `🎯 Entry <code>${t.entry}</code>  ·  ✅ TP <code>${t.takeProfit}</code>`,
-        `🪜 Ladder closed at <code>${px(lockPrice)}</code>  (+${money(Math.round(x * 100) / 100)}×)`,
+        x > t.tpMultiple + 1e-9 ? `🎯 Entry <code>${px(t.entry)}</code>` : `🎯 Entry <code>${px(t.entry)}</code>  ·  ✅ TP <code>${px(t.takeProfit)}</code>`,
+        `🪜 Ladder closed at <code>${px(lockPrice)}</code>  (+${(Math.round(x * 100) / 100).toFixed(2)}×)`,
         `🕒 ${gmtStamp(t.entryTime)}  →  ${gmtStamp(closed)}`,
     ];
     if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(require('./smc-touch').tradeLink(siteUrl, t.symbol, t.side))}">Open ${escapeHtml(t.symbolName)} to trade</a>`);
