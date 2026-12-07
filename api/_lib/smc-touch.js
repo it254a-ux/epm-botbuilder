@@ -158,23 +158,20 @@ function formatSmcEntry(r, symbolName, cfg, { siteUrl, symbol, newsNote, htf } =
     const side = sell ? 'SELL' : 'BUY';
     const who = r.control ? (r.control.who === 'BUYERS' ? 'Buyers' : r.control.who === 'SELLERS' ? 'Sellers' : null) : null;
     const lines = [
-        `${sell ? '🔴' : '🟢'} <b>${side}</b>: ${escapeHtml(symbolName)}`,
+        `${sell ? '🔴' : '🟢'} <b>${side}</b> · ${escapeHtml(symbolName)}  <i>${tfName(r.tf || TF)}</i>`,
+        `⚡ <b>Price at entry. Enter ${side}.</b>`,
         '',
-        `⚡ <b>Price has just reached the entry. Enter ${side} now.</b>`,
-        '',
-        `📊 Strategy: Smart Money (${tfName(r.tf || TF)})`,
-        `🎯 Entry: <code>${px(r.entry)}</code>`,
-        `🧱 ${sell ? 'Supply' : 'Demand'} zone: <code>${px(r.zone.bottom)} – ${px(r.zone.top)}</code>`,
-        `✅ Take profit: <b>${cfg.tpMultiple}× your stake</b> (${Math.round(cfg.tpMultiple * 100)}% profit), price about <code>${px(stakeTpPrice(r.entry, cfg, side))}</code>`,
-        `⚙️ Trade it as a multiplier <b>×${cfg.multiplier}</b>. No stop loss: the stake is the most you can lose.`,
+        `🎯 Entry <code>${px(r.entry)}</code>  ·  ✅ TP <code>${px(stakeTpPrice(r.entry, cfg, side))}</code>`,
+        `🧱 ${sell ? 'Supply' : 'Demand'} <code>${px(r.zone.bottom)} – ${px(r.zone.top)}</code>`,
     ];
-    if (who) lines.push(`🧭 ${who} are in control${r.control.weakening ? ` · ⚠️ ${escapeHtml(r.control.weakening)}` : ''}`);
-    if (htf) lines.push(`🕐 1h chart: ${htf.text}`);
-    lines.push(`🌍 Session: ${engine.sessionAt(r.touchTime)}`);
-    lines.push(`🕒 Entry hit: ${gmtStamp(r.touchTime)}`);
+    const bits = [];
+    if (who) bits.push(`🧭 ${who} in control${r.control.weakening ? ' ⚠️' : ''}`);
+    if (htf) bits.push(`🕐 1h ${htf.agrees ? '✓' : '✗'}`);
+    if (bits.length) lines.push(bits.join('  ·  '));
+    lines.push(`🌍 ${engine.sessionAt(r.touchTime)}  ·  🕒 ${gmtStamp(r.touchTime)}`);
     if (newsNote) lines.push('', newsNote);
-    if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(tradeLink(siteUrl, symbol, r.side))}">Open ${escapeHtml(symbolName)} on the website to trade</a>`, LADDER_NOTE);
-    lines.push('', '⚠️ <b>Higher-risk market.</b> Do your own extra study before you enter.', '⚠️ Signals only, not financial advice.');
+    if (siteUrl) lines.push('', `🔗 <a href="${escapeHtml(tradeLink(siteUrl, symbol, r.side))}">Open ${escapeHtml(symbolName)} to trade</a>`);
+    lines.push('', '⚠️ <b>Higher risk.</b> Study the market first. Not financial advice.');
     return lines.join('\n');
 }
 const formatSmcSell = formatSmcEntry;

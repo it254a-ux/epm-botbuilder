@@ -47,17 +47,18 @@ test('a buy setup is sent when buyers are in control (low reaches entry)', () =>
     expect(r.stage).toBe('touched');
     const text = formatSmcSell(r, 'Gold/USD', cfg, {});
     expect(text).toContain('BUY');
-    expect(text).toContain('Buyers are in control');
+    expect(text).toContain('Buyers in control');
 });
 test('the confirmed plan entry is used when it exists', () => {
     const plan = { entry: 107, stopLoss: 113, takeProfit: 95, fromTime: now - 1200 };
     expect(run({ state: 'ready', smc: overlay({ plan }) }, [minute(now - 60, 107.5)]).stage).toBe('touched');
 });
-test('the message says SELL, the entry, and names the multiplier', () => {
+test('the message says SELL and the entry, and does not name a multiplier', () => {
     const r = run({ state: 'waiting_for_sweep', smc: overlay() }, [minute(now - 60, 109.5)]);
     const text = formatSmcSell(r, 'Gold/USD', cfg, {});
     expect(text).toContain('SELL');
     expect(text).toContain('<code>109</code>');
-    expect(text).toContain('×100');
+    expect(text).not.toContain('×100');
+    expect(text.split('\n').length).toBeLessThan(11);
     expect(text).not.toContain('Stop loss');
 });

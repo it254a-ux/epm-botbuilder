@@ -18,7 +18,7 @@ describe('priority markets', () => {
         expect(text).not.toContain('Demand zone');
         expect(text.split('\n').length).toBeLessThan(13);
         const normal = touch.formatSmcEntry(r, 'Gold/USD', { tpMultiple: 0.35, multiplier: 100 }, { siteUrl: 'https://x.y' });
-        expect(normal).toContain('Price has just reached the entry');
+        expect(normal).toContain('Price at entry');
     });
 
     it('priority take-profit message is short', () => {
