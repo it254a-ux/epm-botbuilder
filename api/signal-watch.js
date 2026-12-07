@@ -479,6 +479,7 @@ const ROUTES = {
     backtest: () => require('./_lib/routes/signal-backtest'),
     'watch-mtf': () => require('./_lib/routes/signal-watch-mtf'),
     'migrate-neon': () => require('./_lib/routes/migrate-neon'),
+    'volume-check': () => require('./_lib/routes/volume-check'),
 };
 
 module.exports = async function handler(req, res) {
