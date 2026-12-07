@@ -176,10 +176,10 @@ const AutoTradeCard = ({ currency, signedIn }: { currency: string; signedIn: boo
     }, [signedIn, account]);
 
     const [menu, setMenu] = useState('');
-    const picked = (form.markets?.length ? form.markets : groupMarkets(form.groups)).filter(m =>
+    const chosen = (form.markets?.length ? form.markets : groupMarkets(form.groups)).filter(m =>
         GROUPS.some(g => g.markets.includes(m))
     );
-    const selected: string[] = picked.length ? picked : GROUPS[0].markets;
+    const selected: string[] = chosen.length ? chosen : GROUPS[0].markets;
     const setSelected = (list: string[]) =>
         setForm(f => ({
             ...f,
