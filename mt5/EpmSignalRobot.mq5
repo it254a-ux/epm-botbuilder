@@ -1,0 +1,250 @@
+//+------------------------------------------------------------------+
+//| EpmSignalRobot.mq5  -  Executive Prime Markets signal robot        |
+//| Reads new signals from your site, opens the trade on MT5 and moves |
+//| the stop up the profit ladder (lock exactly at the level reached). |
+//+------------------------------------------------------------------+
+#property copyright "Executive Prime Markets"
+#property version   "1.00"
+#property strict
+
+#include <Trade\Trade.mqh>
+
+input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end)
+input string SignalsKey     = "";                                   // the same key your cron jobs use
+input string MarketMap      = "US 500=US SP 500";                   // signal name=MT5 symbol, separate several with ;
+input double Lots           = 0.1;                                  // trade size
+input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
+input int    MaxAgeSeconds  = 180;                                  // ignore signals older than this
+input int    MaxOpen        = 10;                                   // most trades open at once
+input int    PollSeconds    = 5;                                    // how often to ask the site
+input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // used if the site does not send them
+input long   MagicNumber    = 2540001;
+
+CTrade   trade;
+double   g_levels[];
+string   g_names[];
+string   g_symbols[];
+
+//--- helpers ---------------------------------------------------------
+string Trim(string s) { StringTrimLeft(s); StringTrimRight(s); return s; }
+
+void LoadLevels(string csv)
+{
+   string parts[];
+   int n = StringSplit(csv, ',', parts);
+   ArrayResize(g_levels, 0);
+   for(int i = 0; i < n; i++)
+   {
+      double v = StringToDouble(Trim(parts[i]));
+      if(v > 0) { int k = ArraySize(g_levels); ArrayResize(g_levels, k + 1); g_levels[k] = v; }
+   }
+   ArraySort(g_levels);
+}
+
+void LoadMap()
+{
+   string pairs[];
+   int n = StringSplit(MarketMap, ';', pairs);
+   ArrayResize(g_names, 0);
+   ArrayResize(g_symbols, 0);
+   for(int i = 0; i < n; i++)
+   {
+      string kv[];
+      if(StringSplit(pairs[i], '=', kv) != 2) continue;
+      int k = ArraySize(g_names);
+      ArrayResize(g_names, k + 1);
+      ArrayResize(g_symbols, k + 1);
+      g_names[k]   = Trim(kv[0]);
+      g_symbols[k] = Trim(kv[1]);
+   }
+}
+
+string SymbolFor(string name)
+{
+   for(int i = 0; i < ArraySize(g_names); i++) if(g_names[i] == name) return g_symbols[i];
+   return "";
+}
+
+string GetStr(string obj, string key)
+{
+   string pat = "\"" + key + "\":\"";
+   int p = StringFind(obj, pat);
+   if(p < 0) return "";
+   p += StringLen(pat);
+   int q = StringFind(obj, "\"", p);
+   if(q < 0) return "";
+   return StringSubstr(obj, p, q - p);
+}
+
+double GetNum(string obj, string key)
+{
+   string pat = "\"" + key + "\":";
+   int p = StringFind(obj, pat);
+   if(p < 0) return 0;
+   p += StringLen(pat);
+   int e = p;
+   int len = StringLen(obj);
+   while(e < len)
+   {
+      ushort c = StringGetCharacter(obj, e);
+      if(c == ',' || c == '}' || c == ']') break;
+      e++;
+   }
+   return StringToDouble(StringSubstr(obj, p, e - p));
+}
+
+// remember a signal id for good (survives restarts)
+string SeenKey(string id)
+{
+   ulong h = 5381;
+   for(int i = 0; i < StringLen(id); i++) h = h * 33 + (ulong)StringGetCharacter(id, i);
+   return "epm_" + (string)h;
+}
+
+int OurPositions()
+{
+   int c = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) == MagicNumber) c++;
+   }
+   return c;
+}
+
+//--- ask the site ----------------------------------------------------
+string Fetch()
+{
+   string url = SiteUrl + "/api/auto-trade?action=mt5&minutes=10&key=" + SignalsKey;
+   char post[], result[];
+   string headers = "", resHeaders;
+   ResetLastError();
+   int code = WebRequest("GET", url, headers, 5000, post, result, resHeaders);
+   if(code == -1)
+   {
+      Print("WebRequest failed (", GetLastError(), "). Add ", SiteUrl, " under Tools > Options > Expert Advisors > Allow WebRequest.");
+      return "";
+   }
+   if(code != 200) { Print("Site answered ", code); return ""; }
+   return CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
+}
+
+void OpenSignal(string id, string name, string side)
+{
+   string sym = SymbolFor(name);
+   if(sym == "") return;                                   // not a market we trade
+   if(!SymbolSelect(sym, true)) { Print("Symbol not found on this account: ", sym); return; }
+   if(OurPositions() >= MaxOpen) return;
+
+   double step = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
+   double vol  = MathFloor(Lots / step + 1e-9) * step;
+   vol = MathMax(vol, SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN));
+   int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+
+   bool ok;
+   if(side == "BUY")
+   {
+      double px = SymbolInfoDouble(sym, SYMBOL_ASK);
+      double sl = NormalizeDouble(px * (1.0 - StopPercent / 100.0), digits);
+      ok = trade.Buy(vol, sym, 0, sl, 0, "EPM");
+   }
+   else
+   {
+      double px = SymbolInfoDouble(sym, SYMBOL_BID);
+      double sl = NormalizeDouble(px * (1.0 + StopPercent / 100.0), digits);
+      ok = trade.Sell(vol, sym, 0, sl, 0, "EPM");
+   }
+   if(ok) { GlobalVariableSet(SeenKey(id), 1); Print("Opened ", side, " ", sym, " for signal ", id); }
+   else   Print("Could not open ", side, " ", sym, ": ", trade.ResultRetcodeDescription());
+}
+
+void ReadSignals()
+{
+   string body = Fetch();
+   if(body == "") return;
+
+   int lv = StringFind(body, "\"levels\":[");
+   if(lv >= 0)
+   {
+      int s = lv + 10, e = StringFind(body, "]", s);
+      if(e > s) LoadLevels(StringSubstr(body, s, e - s));
+   }
+
+   int sg = StringFind(body, "\"signals\":[");
+   if(sg < 0) return;
+   string rest = StringSubstr(body, sg);
+   int p = 0;
+   while(true)
+   {
+      int a = StringFind(rest, "{\"id\"", p);
+      if(a < 0) break;
+      int b = StringFind(rest, "}", a);
+      if(b < 0) break;
+      string obj = StringSubstr(rest, a, b - a + 1);
+      p = b + 1;
+
+      string id = GetStr(obj, "id");
+      if(id == "" || GlobalVariableCheck(SeenKey(id))) continue;
+      if(GetStr(obj, "status") != "open") { GlobalVariableSet(SeenKey(id), 1); continue; }
+      if(GetNum(obj, "ageSeconds") > MaxAgeSeconds) { GlobalVariableSet(SeenKey(id), 1); continue; }
+      OpenSignal(id, GetStr(obj, "name"), GetStr(obj, "side"));
+   }
+}
+
+//--- the ladder: lock exactly at the level reached ------------------
+void ManageLadder()
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0 || PositionGetInteger(POSITION_MAGIC) != MagicNumber) continue;
+
+      string sym   = PositionGetString(POSITION_SYMBOL);
+      bool   buy   = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY;
+      double open  = PositionGetDouble(POSITION_PRICE_OPEN);
+      double sl    = PositionGetDouble(POSITION_SL);
+      double tp    = PositionGetDouble(POSITION_TP);
+      double cur   = buy ? SymbolInfoDouble(sym, SYMBOL_BID) : SymbolInfoDouble(sym, SYMBOL_ASK);
+      int    digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+
+      double movePct = (buy ? (cur - open) : (open - cur)) / open * 100.0;   // in favour of the trade
+
+      double level = 0;
+      for(int k = 0; k < ArraySize(g_levels); k++) if(movePct >= g_levels[k] - 1e-9) level = g_levels[k];
+      if(level <= 0) continue;
+
+      double newSl = NormalizeDouble(buy ? open * (1.0 + level / 100.0) : open * (1.0 - level / 100.0), digits);
+      bool better = (sl == 0) || (buy ? newSl > sl : newSl < sl);
+      if(!better) continue;
+      // the stop must be on the right side of the price
+      if(buy && newSl >= cur) continue;
+      if(!buy && newSl <= cur) continue;
+      if(!trade.PositionModify(t, newSl, tp)) Print("Could not move the stop: ", trade.ResultRetcodeDescription());
+   }
+}
+
+//--- events ----------------------------------------------------------
+int OnInit()
+{
+   if(SignalsKey == "") { Print("Enter SignalsKey in the robot's inputs."); return INIT_PARAMETERS_INCORRECT; }
+   LoadMap();
+   LoadLevels(LadderLevels);
+   trade.SetExpertMagicNumber(MagicNumber);
+   trade.SetDeviationInPoints(100);
+   trade.SetTypeFilling(ORDER_FILLING_FOK);
+   EventSetTimer(1);
+   Print("EPM robot started. Markets: ", MarketMap);
+   return INIT_SUCCEEDED;
+}
+
+void OnDeinit(const int reason) { EventKillTimer(); }
+
+void OnTimer()
+{
+   static datetime last = 0;
+   ManageLadder();
+   if(TimeLocal() - last >= PollSeconds) { last = TimeLocal(); ReadSignals(); }
+}
+
+void OnTick() { ManageLadder(); }
