@@ -2275,3 +2275,5 @@
         &.is-ticked { opacity: 1; color: #04261a; background: #34d399; border-color: #34d399; } }
 }
 @keyframes fl-auto-menu { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+.fl-auto__note { white-space: normal; overflow-wrap: anywhere; }

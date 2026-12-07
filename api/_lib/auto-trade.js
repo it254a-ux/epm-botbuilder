@@ -319,7 +319,7 @@ async function openForSignal(sql, sig, deps = {}) {
             } finally { try { client.close(); } catch { /* ignore */ } }
         } catch (e) {
             out.push({ account: id, error: e.message });
-            if (rec) { rec.lastSkip = null; rec.note = `Last trade could not open: ${e.message}`.slice(0, 200); }
+            if (rec) { rec.lastSkip = null; rec.note = `Last trade (${sig.name || sig.symbol} ${sig.side}) could not open: ${e.message}`.slice(0, 240); }
         }
         if (rec) { try { await saveRecord(sql, rec); } catch { /* ignore */ } }
     }
