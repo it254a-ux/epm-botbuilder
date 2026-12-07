@@ -322,8 +322,8 @@ module.exports = async function handler(req, res) {
                                 summary.smc.newsHeld++;
                                 continue;
                             }
-                            // the signal machine only runs on the markets that respect the strategy (US indices, USD/CHF, NZD/USD, USD/JPY) plus crypto; SMC_MARKETS=all brings the rest back
-                            if (String(process.env.SMC_MARKETS || 'priority').toLowerCase() !== 'all' && !smcTouch.isPriority(info.underlying_symbol_name) && String(info.market || '').toLowerCase() !== 'cryptocurrency') {
+                            // the signal machine only runs on the markets that respect the strategy (US indices, USD/CHF, NZD/USD, USD/JPY) plus crypto, plus Gold SELL only; SMC_MARKETS=all brings the rest back
+                            if (String(process.env.SMC_MARKETS || 'priority').toLowerCase() !== 'all' && !smcTouch.isPriority(info.underlying_symbol_name) && String(info.market || '').toLowerCase() !== 'cryptocurrency' && !(/^gold\b/i.test(String(info.underlying_symbol_name || '')) && r.side === 'SELL')) {
                                 out.skipped = 'Not one of the markets that respect the strategy (or crypto)';
                                 continue;
                             }
