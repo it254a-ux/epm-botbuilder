@@ -480,6 +480,7 @@ const ROUTES = {
     'watch-mtf': () => require('./_lib/routes/signal-watch-mtf'),
     'migrate-neon': () => require('./_lib/routes/migrate-neon'),
     'volume-check': () => require('./_lib/routes/volume-check'),
+    'volume-backtest': () => require('./_lib/routes/volume-backtest'),
 };
 
 module.exports = async function handler(req, res) {
