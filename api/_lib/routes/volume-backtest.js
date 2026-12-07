@@ -30,7 +30,7 @@ module.exports = async function handler(req, res) {
         const sql = getDb();
         // signals saved from now on carry their own volume reading (rel_volume); older index signals are worked out from the futures candles
         let rows;
-        try { rows = await sql`SELECT symbol_name, side, entry_time, status, ladder_x, rel_volume FROM smc_trades WHERE symbol_name IN ('US 500','US Tech 100','Wall Street 30','BTC/USD','ETH/USD') ORDER BY entry_time`; } catch (e) {
+        try { rows = await sql`SELECT symbol_name, side, entry_time, status, ladder_x, rel_volume FROM smc_trades WHERE symbol_name IN ('US 500','US Tech 100','Wall Street 30','BTC/USD','ETH/USD','Gold/USD') ORDER BY entry_time`; } catch (e) {
             rows = await sql`SELECT symbol_name, side, entry_time, status, ladder_x FROM smc_trades WHERE symbol_name IN ('US 500','US Tech 100','Wall Street 30') ORDER BY entry_time`;
         }
         const data = {};

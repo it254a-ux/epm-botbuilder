@@ -15,6 +15,6 @@ describe('volume reading', () => {
     });
     it('never throws and never touches markets it does not know', async () => {
         const sql = () => { throw new Error('should not be called'); };
-        await expect(saveVolume(sql, 'k', 'Gold/USD', 1)).resolves.toBeNull();
+        await expect(saveVolume(sql, 'k', 'USD/CAD', 1)).resolves.toBeNull();
     });
 });
