@@ -1,7 +1,7 @@
 // Saves how busy the market was when a signal came (volume vs usual), only to LOOK AT later. Nothing reads it to decide anything:
 // it never changes, delays or blocks a signal or an auto-trade. Any failure is ignored.
-//   US indices and gold: futures volume from Yahoo (ES, NQ, YM, GC).  BTC / ETH: real traded volume from Binance.
-const FUTURES = { 'US 500': 'ES=F', 'US Tech 100': 'NQ=F', 'Wall Street 30': 'YM=F', 'Gold/USD': 'GC=F' };
+//   US indices, gold and AUD/GBP/EUR: futures volume from Yahoo (ES, NQ, YM, GC, 6A, 6B, 6E).  BTC / ETH: real traded volume from Binance.
+const FUTURES = { 'US 500': 'ES=F', 'US Tech 100': 'NQ=F', 'Wall Street 30': 'YM=F', 'Gold/USD': 'GC=F', 'AUD/USD': '6A=F', 'GBP/USD': '6B=F', 'EUR/USD': '6E=F' };
 const BINANCE = { 'BTC/USD': 'BTCUSDT', 'ETH/USD': 'ETHUSDT' };
 
 /** Volume of the last 3 closed 5-minute candles before `entry`, divided by the usual volume (average of the 36 candles before those). */
