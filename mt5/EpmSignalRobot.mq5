@@ -11,7 +11,7 @@
 
 input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end)
 input string SignalsKey     = "";                                   // the same key your cron jobs use
-input string MarketMap      = "US 500=US SP 500;US Tech 100=US Tech 100;Wall Street 30=Wall Street 30";                 // signal name=MT5 symbol, separate several with ;
+input string MarketMap      = "US 500=US SP 500;US Tech 100=US Tech 100;Wall Street 30=Wall Street 30;BTC/USD=BTCUSD=0.01;ETH/USD=ETHUSD=0.3;USD/CHF=USDCHF=0.01";                 // Name=Symbol or Name=Symbol=Lots, separate with ;
 input double Lots           = 0.1;                                  // trade size
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
 input int    MaxAgeSeconds  = 180;                                  // ignore signals older than this
@@ -24,6 +24,7 @@ CTrade   trade;
 double   g_levels[];
 string   g_names[];
 string   g_symbols[];
+double   g_lots[];
 
 //--- helpers ---------------------------------------------------------
 string Trim(string s) { StringTrimLeft(s); StringTrimRight(s); return s; }
@@ -47,15 +48,20 @@ void LoadMap()
    int n = StringSplit(MarketMap, ';', pairs);
    ArrayResize(g_names, 0);
    ArrayResize(g_symbols, 0);
+   ArrayResize(g_lots, 0);
    for(int i = 0; i < n; i++)
    {
       string kv[];
-      if(StringSplit(pairs[i], '=', kv) != 2) continue;
+      int parts = StringSplit(pairs[i], '=', kv);
+      if(parts != 2 && parts != 3) continue;          // Name=Symbol or Name=Symbol=Lots
       int k = ArraySize(g_names);
       ArrayResize(g_names, k + 1);
       ArrayResize(g_symbols, k + 1);
+      ArrayResize(g_lots, k + 1);
       g_names[k]   = Trim(kv[0]);
       g_symbols[k] = Trim(kv[1]);
+      g_lots[k]    = (parts == 3) ? StringToDouble(Trim(kv[2])) : Lots;
+      if(g_lots[k] <= 0) g_lots[k] = Lots;
    }
 }
 
@@ -63,6 +69,12 @@ string SymbolFor(string name)
 {
    for(int i = 0; i < ArraySize(g_names); i++) if(g_names[i] == name) return g_symbols[i];
    return "";
+}
+
+double LotsFor(string name)
+{
+   for(int i = 0; i < ArraySize(g_names); i++) if(g_names[i] == name) return g_lots[i];
+   return Lots;
 }
 
 string GetStr(string obj, string key)
@@ -138,7 +150,7 @@ void OpenSignal(string id, string name, string side)
    if(OurPositions() >= MaxOpen) return;
 
    double step = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
-   double vol  = MathFloor(Lots / step + 1e-9) * step;
+   double vol  = MathFloor(LotsFor(name) / step + 1e-9) * step;
    vol = MathMax(vol, SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN));
    int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
 
