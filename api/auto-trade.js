@@ -29,11 +29,12 @@ module.exports = async function handler(req, res) {
             if (!authorised(req)) return send(res, 401, { error: 'Not allowed.' });
             const minutes = Math.min(720, Math.max(1, Number(req.query && req.query.minutes) || 30));
             const names = String((req.query && req.query.markets) || '').split(',').map(x => x.trim()).filter(Boolean);
-            const rows = await sql`SELECT key, symbol_name, side, tf, entry, take_profit, entry_time, status FROM smc_trades ORDER BY entry_time DESC LIMIT 60`;
+            const rows = await sql`SELECT key, symbol_name, side, tf, entry, take_profit, entry_time, status, EXTRACT(EPOCH FROM created_at) AS created FROM smc_trades ORDER BY entry_time DESC LIMIT 60`;
             const nowSec = Math.floor(Date.now() / 1000);
             const signals = [];
             for (const r of rows || []) {
-                let t = Number(r.entry_time);
+                // how old the signal is = time since the alert was saved (the entry time is when price touched, which can be minutes earlier)
+                let t = Number(r.created) || Number(r.entry_time);
                 if (t > 1e12) t = Math.floor(t / 1000);
                 const age = nowSec - t;
                 if (age > minutes * 60 || age < -60) continue;
