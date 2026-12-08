@@ -365,9 +365,12 @@ module.exports = async function handler(req, res) {
                                     // open it on every account that has auto-trade on and ticked this market (never holds up or breaks the alert)
                                     {
                                         try {
+                                            // write the signal down first (it is never lost), then try to open it; the every-minute check retries for 5 minutes
+                                            const AT = require('../auto-trade');
+                                            await AT.enqueueSignal(sql, { symbol, side: r.side === 'BUY' ? 'BUY' : 'SELL', name: info.underlying_symbol_name, multiplier: smcCfg.multiplier });
                                             out.autoTrade = await Promise.race([
-                                                require('../auto-trade').openForSignal(sql, { symbol, side: r.side === 'BUY' ? 'BUY' : 'SELL', name: info.underlying_symbol_name, multiplier: smcCfg.multiplier }),
-                                                new Promise(resolve => setTimeout(() => resolve('timed out'), 15000)),
+                                                AT.processQueue(sql),
+                                                new Promise(resolve => setTimeout(() => resolve('timed out (the every-minute check will keep trying)'), 15000)),
                                             ]);
                                         } catch (atErr) {
                                             out.autoTrade = `failed: ${atErr.message}`;

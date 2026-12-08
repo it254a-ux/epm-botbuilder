@@ -290,6 +290,7 @@ async function openForSignal(sql, sig, deps = {}) {
     const out = [];
     let ids = [];
     try { ids = await listAccountIds(sql); } catch (e) { return [{ error: e.message }]; }
+    if (deps.skipIds) ids = ids.filter(id => !deps.skipIds.includes(id));
     for (const id of ids) {
         let rec;
         try {
@@ -324,6 +325,61 @@ async function openForSignal(sql, sig, deps = {}) {
         if (rec) { try { await saveRecord(sql, rec); } catch { /* ignore */ } }
     }
     return out;
+}
+
+// ---------- the waiting line for signals ----------
+// A signal is first written down (so it is never lost if the request is cut short), then opened. If Deriv refuses the connection, the
+// every-minute check tries again for up to 5 minutes. Each account is settled once (opened, or skipped for a reason), so a trade is never doubled.
+const QUEUE_PREFIX = 'auto_queue:';
+const QUEUE_MAX_AGE_MS = 5 * 60 * 1000;
+
+async function enqueueSignal(sql, sig, now = Date.now()) {
+    await ensureTable(sql);
+    const key = `${QUEUE_PREFIX}${now}:${sig.symbol}:${sig.side}`;
+    const value = JSON.stringify({ sig, at: now, settled: [] });
+    await sql`INSERT INTO app_values (key, value, updated_at) VALUES (${key}, ${value}, now()) ON CONFLICT (key) DO NOTHING`;
+    return key;
+}
+
+/** Works through the waiting signals. Returns a short report. Never throws. */
+async function processQueue(sql, deps = {}) {
+    const now = (deps.now || Date.now)();
+    const report = [];
+    try {
+        await ensureTable(sql);
+        const rows = await sql`SELECT key, value FROM app_values WHERE key LIKE ${QUEUE_PREFIX + '%'} ORDER BY key`;
+        for (const row of rows) {
+            let item;
+            try { item = JSON.parse(row.value); } catch { await sql`DELETE FROM app_values WHERE key = ${row.key}`; continue; }
+            const age = now - Number(item.at || 0);
+            const res = age > QUEUE_MAX_AGE_MS ? [] : await openForSignal(sql, { ...item.sig }, { ...deps, now: () => now, skipIds: item.settled || [] });
+            const settledNow = res.filter(r => r.account && (r.opened || r.skipped)).map(r => r.account);
+            const failed = res.filter(r => r.error || (r.account && !r.opened && !r.skipped));
+            item.settled = [...new Set([...(item.settled || []), ...settledNow])];
+            const give_up = age > QUEUE_MAX_AGE_MS;
+            if (!failed.length || give_up) {
+                if (give_up) {
+                    // tell the accounts that never got it
+                    try {
+                        for (const id of await listAccountIds(sql)) {
+                            if (item.settled.includes(id)) continue;
+                            const rec = await loadRecord(sql, id);
+                            if (!rec) continue;
+                            rec.note = `Could not open ${item.sig.name || item.sig.symbol} ${item.sig.side}: Deriv would not connect in 5 minutes.`;
+                            rec.lastSkip = null;
+                            await saveRecord(sql, rec);
+                        }
+                    } catch { /* ignore */ }
+                }
+                await sql`DELETE FROM app_values WHERE key = ${row.key}`;
+            } else {
+                const value = JSON.stringify(item);
+                await sql`UPDATE app_values SET value = ${value}, updated_at = now() WHERE key = ${row.key}`;
+            }
+            report.push({ signal: `${item.sig.name || item.sig.symbol} ${item.sig.side}`, ageSeconds: Math.round(age / 1000), results: res });
+        }
+    } catch (e) { report.push({ error: e.message }); }
+    return report;
 }
 
 // ---------- watching the open trades ----------
@@ -409,8 +465,10 @@ async function monitor(sql, opts = {}) {
     const windowMs = opts.windowMs ?? 40000;
     const pollMs = opts.pollMs ?? 3000;
     const report = [];
+    const waiting = await processQueue(sql, { session, now });
+    if (waiting.length) report.push({ waiting });
     let ids = [];
-    try { ids = await listAccountIds(sql); } catch (e) { return [{ error: e.message }]; }
+    try { ids = await listAccountIds(sql); } catch (e) { return [...report, { error: e.message }]; }
     await Promise.all(ids.map(async id => {
         try {
             const rec = await loadRecord(sql, id);
@@ -426,5 +484,5 @@ async function monitor(sql, opts = {}) {
 
 module.exports = { autoMarkets, marketsOf, MARKET_GROUPS, cleanGroups, cleanMarkets, ownProfit,
     DEFAULTS, LEVELS, FREE_FOR_NOW, cleanSettings, levelReached, decide, encrypt, decrypt, loadRecord, saveRecord, listAccountIds,
-    publicView, listAccountIds, loadRecord, openSession, sessionOf, allowedSessions, verifyAccount, buyRequest, blockReason, openForSignal, monitor, settle, rollDay, openTrades, apiBase, freshLogin,
+    publicView, listAccountIds, loadRecord, openSession, sessionOf, allowedSessions, verifyAccount, buyRequest, blockReason, openForSignal, enqueueSignal, processQueue, monitor, settle, rollDay, openTrades, apiBase, freshLogin,
 };

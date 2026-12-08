@@ -8,7 +8,10 @@ function fakeSql() {
         if (/CREATE TABLE/i.test(text)) return [];
         if (/SELECT value FROM app_values/i.test(text)) return store.has(values[0]) ? [{ value: store.get(values[0]) }] : [];
         if (/SELECT key FROM app_values/i.test(text)) return [...store.keys()].filter(k => k.startsWith('auto_trade:')).map(key => ({ key }));
-        if (/INSERT INTO app_values/i.test(text)) { store.set(values[0], values[1]); return []; }
+        if (/SELECT key, value FROM app_values/i.test(text)) return [...store.keys()].filter(k => k.startsWith('auto_queue:')).sort().map(key => ({ key, value: store.get(key) }));
+        if (/DELETE FROM app_values/i.test(text)) { store.delete(values[0]); return []; }
+        if (/UPDATE app_values SET value/i.test(text)) { store.set(values[1], values[0]); return []; }
+        if (/INSERT INTO app_values/i.test(text)) { if (!/ON CONFLICT \(key\) DO NOTHING/i.test(text) || !store.has(values[0])) store.set(values[0], values[1]); return []; }
         throw new Error('unexpected query ' + text);
     };
     fn.store = store;
@@ -203,5 +206,45 @@ describe('the bot\'s own profit calculation', () => {
         expect(AT.ownProfit({ ...up, current_spot: 100 }, 2)).toBeCloseTo(0, 9);
         expect(AT.ownProfit({ ...up, contract_type: 'MULTDOWN' }, 2)).toBeCloseTo(-0.7, 6);
         expect(AT.ownProfit({ contract_type: 'MULTUP', multiplier: 100 }, 2)).toBe(null);
+    });
+});
+
+describe('the waiting line for signals', () => {
+    const sig = { symbol: 'frxUSDCHF', side: 'BUY', name: 'US 500' };
+    const deriv = script => async () => ({ send: async req => script(req), close() {} });
+
+    it('keeps a signal when Deriv refuses, then opens it on the next try, once only', async () => {
+        const sql = fakeSql();
+        await AT.saveRecord(sql, record());
+        await AT.enqueueSignal(sql, sig, NOW);
+        let fail = true; let buys = 0;
+        const session = async () => { if (fail) throw new Error('429 Too Many Requests'); return { send: async () => { buys++; return { buy: { contract_id: 9 } }; }, close() {} }; };
+        await AT.processQueue(sql, { now: () => NOW + 1000, env: {}, session });
+        expect([...sql.store.keys()].filter(k => k.startsWith('auto_queue:')).length).toBe(1);
+        fail = false;
+        await AT.processQueue(sql, { now: () => NOW + 61000, env: {}, session });
+        await AT.processQueue(sql, { now: () => NOW + 121000, env: {}, session });
+        expect(buys).toBe(1);
+        expect([...sql.store.keys()].filter(k => k.startsWith('auto_queue:')).length).toBe(0);
+        expect((await AT.loadRecord(sql, 'VRTC1')).tradesToday).toBe(1);
+    });
+
+    it('gives up after 5 minutes and says so', async () => {
+        const sql = fakeSql();
+        await AT.saveRecord(sql, record());
+        await AT.enqueueSignal(sql, sig, NOW);
+        const session = async () => { throw new Error('429 Too Many Requests'); };
+        await AT.processQueue(sql, { now: () => NOW + 6 * 60000, env: {}, session });
+        expect([...sql.store.keys()].some(k => k.startsWith('auto_queue:'))).toBe(false);
+        expect((await AT.loadRecord(sql, 'VRTC1')).note).toMatch(/would not connect/);
+    });
+
+    it('a skipped account is settled and not tried again', async () => {
+        const sql = fakeSql();
+        await AT.saveRecord(sql, record({ enabled: false }));
+        await AT.enqueueSignal(sql, sig, NOW);
+        const rep = await AT.processQueue(sql, { now: () => NOW + 1000, env: {}, session: deriv(() => { throw new Error('no'); }) });
+        expect(rep[0].results[0].skipped).toBe('off');
+        expect([...sql.store.keys()].some(k => k.startsWith('auto_queue:'))).toBe(false);
     });
 });
