@@ -8,6 +8,19 @@ const send = (res, code, body) => res.status(code).json(body);
 //   POST /api/auto-trade { action: 'status' | 'save' | 'disable', accessToken, refreshToken, expiresAt, clientId, accountId, enabled, settings }
 //        (the page sends the Deriv login of the account it uses; the server asks Deriv to confirm it belongs to that account)
 //   GET/POST /api/auto-trade?action=tick&key=<SIGNALS_SECRET>   called every minute by the cron service: watches the open trades
+// when the signal was saved, in seconds. Works whether the database gives a Date, a number or text (text without a zone is UTC).
+function savedAtSeconds(v) {
+    if (v == null) return 0;
+    if (v instanceof Date) return Math.floor(v.getTime() / 1000);
+    if (typeof v === 'number') return v > 1e12 ? Math.floor(v / 1000) : v;
+    let str = String(v).trim();
+    if (!str) return 0;
+    if (/^\d+(\.\d+)?$/.test(str)) { const n = Number(str); return n > 1e12 ? Math.floor(n / 1000) : Math.floor(n); }
+    if (!/[zZ]|[+-]\d\d:?\d\d$/.test(str)) str = str.replace(' ', 'T') + 'Z';
+    const ms = Date.parse(str);
+    return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
+}
+
 module.exports = async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     try {
@@ -29,12 +42,12 @@ module.exports = async function handler(req, res) {
             if (!authorised(req)) return send(res, 401, { error: 'Not allowed.' });
             const minutes = Math.min(720, Math.max(1, Number(req.query && req.query.minutes) || 30));
             const names = String((req.query && req.query.markets) || '').split(',').map(x => x.trim()).filter(Boolean);
-            const rows = await sql`SELECT key, symbol_name, side, tf, entry, take_profit, entry_time, status, EXTRACT(EPOCH FROM created_at) AS created FROM smc_trades ORDER BY entry_time DESC LIMIT 60`;
+            const rows = await sql`SELECT key, symbol_name, side, tf, entry, take_profit, entry_time, status, created_at FROM smc_trades ORDER BY entry_time DESC LIMIT 60`;
             const nowSec = Math.floor(Date.now() / 1000);
             const signals = [];
             for (const r of rows || []) {
                 // how old the signal is = time since the alert was saved (the entry time is when price touched, which can be minutes earlier)
-                let t = Number(r.created) || Number(r.entry_time);
+                let t = savedAtSeconds(r.created_at) || Number(r.entry_time);
                 if (t > 1e12) t = Math.floor(t / 1000);
                 const age = nowSec - t;
                 if (age > minutes * 60 || age < -60) continue;
