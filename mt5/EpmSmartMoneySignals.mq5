@@ -1,5 +1,5 @@
 //+------------------------------------------------------------------+
-//| EpmSmartMoney.mq5  -  Executive Prime Markets: Smart Money     |
+//| EpmSmartMoneySignals.mq5  -  Executive Prime Markets: Smart Money     |
 //| Finds its own signals on MT5 candles (same rules as your site:     |
 //| BOS + zone + sweep + MSS), draws them on the chart and, when you   |
 //| switch TradeEnabled on, opens the trade the moment price touches   |
@@ -12,7 +12,7 @@
 
 #include <Trade\Trade.mqh>
 
-input bool   SendToSignalRobot = true;                           // when TradeEnabled is false: hand each signal to the EpmSignalRobot, which opens the trade
+input bool   SendToTradingBot = true;                           // when TradeEnabled is false: hand each signal to the EpmTradingBot, which opens the trade
 input bool   TradeEnabled   = false;                                // false = only draw and log signals (Stage 1). true = open trades
 input string MarketMap      = "US Tech 100=US Tech 100;USD/CHF=USDCHF=0.01;NZD/USD=NZDUSD=0.01"; // signal name=MT5 symbol[=lots]
 input double Lots           = 0.1;                                  // trade size when the map has no size for this market
@@ -1682,7 +1682,7 @@ void ManageLadder()
    }
 }
 
-//--- hand a signal to the EpmSignalRobot (it reads these shared values and opens the trade) ---
+//--- hand a signal to the EpmTradingBot (it reads these shared values and opens the trade) ---
 void PublishSignal(string id, bool isBuy)
 {
    ulong h = 5381;
@@ -1739,7 +1739,7 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    if(PopupAlert) Alert(msg);
    if(!TradeEnabled)
    {
-      if(SendToSignalRobot && SessionOk(touchTime)) { PublishSignal(id, r.isBuy); Print("Signal handed to EpmSignalRobot."); }
+      if(SendToTradingBot && SessionOk(touchTime)) { PublishSignal(id, r.isBuy); Print("Signal handed to EpmTradingBot."); }
       else Print("Stage 1: TradeEnabled is false, no trade opened.");
       return;
    }

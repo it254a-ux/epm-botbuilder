@@ -1,5 +1,5 @@
 //+------------------------------------------------------------------+
-//| EpmSignalRobot.mq5  -  Executive Prime Markets signal robot        |
+//| EpmTradingBot.mq5  -  Executive Prime Markets signal robot        |
 //| Reads new signals from your site, opens the trade on MT5 and moves |
 //| the stop up the profit ladder (lock exactly at the level reached). |
 //+------------------------------------------------------------------+
@@ -9,7 +9,7 @@
 
 #include <Trade\Trade.mqh>
 
-input string Source        = "smartmoney";                         // where signals come from: smartmoney (the EpmSmartMoney robot), site, or both
+input string Source        = "smartmoney";                         // where signals come from: smartmoney (the EpmSmartMoneySignals robot), site, or both
 input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end)
 input string SignalsKey     = "";                                   // the same key your cron jobs use
 input string MarketMap      = "US Tech 100=US Tech 100;USD/CHF=USDCHF=0.01;NZD/USD=NZDUSD=0.01";                 // Name=Symbol or Name=Symbol=Lots, separate with ;
@@ -250,7 +250,7 @@ void ManageLadder()
    }
 }
 
-//--- signals handed over by the EpmSmartMoney robot (shared inside this MT5) ---
+//--- signals handed over by the EpmSmartMoneySignals robot (shared inside this MT5) ---
 void ReadSmartMoney()
 {
    for(int i = GlobalVariablesTotal() - 1; i >= 0; i--)
