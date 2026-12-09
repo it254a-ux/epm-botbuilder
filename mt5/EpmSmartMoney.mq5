@@ -1665,6 +1665,13 @@ void ManageLadder()
       double movePct = (buy ? (cur - open) : (open - cur)) / open * 100.0;
       double level = 0;
       for(int k = 0; k < ArraySize(g_levels); k++) if(movePct >= g_levels[k] - 1e-9) level = g_levels[k];
+      // endless ladder: past the last step, keep adding steps of the same size (the gap between the last two steps)
+      int nl = ArraySize(g_levels);
+      if(nl >= 2 && movePct >= g_levels[nl - 1] - 1e-9)
+      {
+         double stepSz = g_levels[nl - 1] - g_levels[nl - 2];
+         if(stepSz > 0) level = g_levels[nl - 1] + MathFloor((movePct - g_levels[nl - 1]) / stepSz + 1e-9) * stepSz;
+      }
       if(level <= 0) continue;
       double newSl = NormalizeDouble(buy ? open * (1.0 + level / 100.0) : open * (1.0 - level / 100.0), digits);
       bool better = (sl == 0) || (buy ? newSl > sl : newSl < sl);
