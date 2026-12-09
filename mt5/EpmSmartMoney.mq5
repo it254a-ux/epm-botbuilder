@@ -14,7 +14,7 @@
 
 input bool   SendToSignalRobot = true;                           // when TradeEnabled is false: hand each signal to the EpmSignalRobot, which opens the trade
 input bool   TradeEnabled   = false;                                // false = only draw and log signals (Stage 1). true = open trades
-input string MarketMap      = "US 500=US SP 500;US Tech 100=US Tech 100;Wall Street 30=Wall Street 30;BTC/USD=BTCUSD=0.01;ETH/USD=ETHUSD=0.3;USD/CHF=USDCHF=0.01"; // signal name=MT5 symbol[=lots]
+input string MarketMap      = "US Tech 100=US Tech 100;USD/CHF=USDCHF=0.01;NZD/USD=NZDUSD=0.01"; // signal name=MT5 symbol[=lots]
 input double Lots           = 0.1;                                  // trade size when the map has no size for this market
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
 input int    FreshSeconds   = 60;                                   // a touch of the entry older than this is too late

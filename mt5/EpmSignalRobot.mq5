@@ -12,7 +12,7 @@
 input string Source        = "smartmoney";                         // where signals come from: smartmoney (the EpmSmartMoney robot), site, or both
 input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end)
 input string SignalsKey     = "";                                   // the same key your cron jobs use
-input string MarketMap      = "US 500=US SP 500;US Tech 100=US Tech 100;Wall Street 30=Wall Street 30;BTC/USD=BTCUSD=0.01;ETH/USD=ETHUSD=0.3;USD/CHF=USDCHF=0.01;NZD/USD=NZDUSD=0.01;USD/JPY=USDJPY=0.01";                 // Name=Symbol or Name=Symbol=Lots, separate with ;
+input string MarketMap      = "US Tech 100=US Tech 100;USD/CHF=USDCHF=0.01;NZD/USD=NZDUSD=0.01";                 // Name=Symbol or Name=Symbol=Lots, separate with ;
 input double Lots           = 0.1;                                  // trade size
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
 input int    MaxAgeSeconds  = 180;                                  // ignore signals older than this
@@ -264,7 +264,9 @@ void ReadSmartMoney()
       if(StringSplit(nm, '|', p) < 3) continue;
       string sym = p[1];
       double lots = Lots;
-      for(int k = 0; k < ArraySize(g_symbols); k++) if(g_symbols[k] == sym) lots = g_lots[k];
+      bool listed = false;
+      for(int k = 0; k < ArraySize(g_symbols); k++) if(g_symbols[k] == sym) { lots = g_lots[k]; listed = true; }
+      if(!listed) { GlobalVariableSet(SeenKey(nm), 1); continue; }   // only the markets in MarketMap are traded
       OpenSymbol(nm, sym, lots, buy ? "BUY" : "SELL");
    }
 }
