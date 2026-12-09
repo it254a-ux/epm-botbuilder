@@ -1401,7 +1401,7 @@ void BuildAbr()
    if(ObjectCreate(0, bg, OBJ_RECTANGLE_LABEL, 0, 0, 0))
    {
       ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, 8);
-      ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, 40);
+      ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, 62);
       ObjectSetInteger(0, bg, OBJPROP_XSIZE, 250);
       ObjectSetInteger(0, bg, OBJPROP_YSIZE, 12 + n * 17);
       ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, Rgb(30, 34, 45));
@@ -1420,7 +1420,7 @@ void BuildAbr()
          ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 9);
          ObjectSetString(0, nm, OBJPROP_FONT, "Arial");
          ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, c == 0 ? 18 : 70);
-         ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 46 + i * 17);
+         ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 68 + i * 17);
          ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
          ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
       }
@@ -1435,7 +1435,7 @@ void MakeAbrButton()
    if(!ObjectCreate(0, b, OBJ_BUTTON, 0, 0, 0)) return;
    ObjectSetString(0, b, OBJPROP_TEXT, "ABR");
    ObjectSetInteger(0, b, OBJPROP_XDISTANCE, 8);
-   ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 12);
+   ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 34);
    ObjectSetInteger(0, b, OBJPROP_XSIZE, 56);
    ObjectSetInteger(0, b, OBJPROP_YSIZE, 22);
    ObjectSetInteger(0, b, OBJPROP_FONTSIZE, 9);
