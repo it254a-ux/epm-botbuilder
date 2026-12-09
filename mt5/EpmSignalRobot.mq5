@@ -11,7 +11,7 @@
 
 input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end)
 input string SignalsKey     = "";                                   // the same key your cron jobs use
-input string MarketMap      = "US 500=US SP 500;US Tech 100=US Tech 100;Wall Street 30=Wall Street 30;BTC/USD=BTCUSD=0.01;ETH/USD=ETHUSD=0.3;USD/CHF=USDCHF=0.01";                 // Name=Symbol or Name=Symbol=Lots, separate with ;
+input string MarketMap      = "US 500=US SP 500;US Tech 100=US Tech 100;Wall Street 30=Wall Street 30;BTC/USD=BTCUSD=0.01;ETH/USD=ETHUSD=0.3;USD/CHF=USDCHF=0.01;NZD/USD=NZDUSD=0.01;USD/JPY=USDJPY=0.01";                 // Name=Symbol or Name=Symbol=Lots, separate with ;
 input double Lots           = 0.1;                                  // trade size
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
 input int    MaxAgeSeconds  = 180;                                  // ignore signals older than this
