@@ -9,6 +9,7 @@
 
 #include <Trade\Trade.mqh>
 
+input string Source        = "smartmoney";                         // where signals come from: smartmoney (the EpmSmartMoney robot), site, or both
 input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end)
 input string SignalsKey     = "";                                   // the same key your cron jobs use
 input string MarketMap      = "US 500=US SP 500;US Tech 100=US Tech 100;Wall Street 30=Wall Street 30;BTC/USD=BTCUSD=0.01;ETH/USD=ETHUSD=0.3;USD/CHF=USDCHF=0.01;NZD/USD=NZDUSD=0.01;USD/JPY=USDJPY=0.01";                 // Name=Symbol or Name=Symbol=Lots, separate with ;
@@ -142,15 +143,21 @@ string Fetch()
    return CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
 }
 
+void OpenSymbol(string id, string sym, double lots, string side);
 void OpenSignal(string id, string name, string side)
 {
    string sym = SymbolFor(name);
    if(sym == "") return;                                   // not a market we trade
-   if(!SymbolSelect(sym, true)) { Print("Symbol not found on this account: ", sym); return; }
+   OpenSymbol(id, sym, LotsFor(name), side);
+}
+
+void OpenSymbol(string id, string sym, double lots, string side)
+{
+   if(!SymbolSelect(sym, true)) { Print("Symbol not found on this account: ", sym); GlobalVariableSet(SeenKey(id), 1); return; }
    if(OurPositions() >= MaxOpen) return;
 
    double step = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
-   double vol  = MathFloor(LotsFor(name) / step + 1e-9) * step;
+   double vol  = MathFloor(lots / step + 1e-9) * step;
    vol = MathMax(vol, SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN));
    int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
 
@@ -236,10 +243,36 @@ void ManageLadder()
    }
 }
 
+//--- signals handed over by the EpmSmartMoney robot (shared inside this MT5) ---
+void ReadSmartMoney()
+{
+   for(int i = GlobalVariablesTotal() - 1; i >= 0; i--)
+   {
+      string nm = GlobalVariableName(i);
+      if(StringFind(nm, "EPMSM|") != 0) continue;
+      long v = (long)GlobalVariableGet(nm);
+      long created = v / 2;
+      bool buy = (v % 2) == 1;
+      long age = (long)TimeCurrent() - created;
+      if(GlobalVariableCheck(SeenKey(nm)))
+      {
+         if(age > 86400) { GlobalVariableDel(nm); GlobalVariableDel(SeenKey(nm)); }   // tidy up old ones
+         continue;
+      }
+      if(age > MaxAgeSeconds) { GlobalVariableSet(SeenKey(nm), 1); continue; }
+      string p[];
+      if(StringSplit(nm, '|', p) < 3) continue;
+      string sym = p[1];
+      double lots = Lots;
+      for(int k = 0; k < ArraySize(g_symbols); k++) if(g_symbols[k] == sym) lots = g_lots[k];
+      OpenSymbol(nm, sym, lots, buy ? "BUY" : "SELL");
+   }
+}
+
 //--- events ----------------------------------------------------------
 int OnInit()
 {
-   if(SignalsKey == "") { Print("Enter SignalsKey in the robot's inputs."); return INIT_PARAMETERS_INCORRECT; }
+   if(Source != "smartmoney" && SignalsKey == "") { Print("Enter SignalsKey in the robot's inputs."); return INIT_PARAMETERS_INCORRECT; }
    LoadMap();
    LoadLevels(LadderLevels);
    trade.SetExpertMagicNumber(MagicNumber);
@@ -256,7 +289,8 @@ void OnTimer()
 {
    static datetime last = 0;
    ManageLadder();
-   if(TimeLocal() - last >= PollSeconds) { last = TimeLocal(); ReadSignals(); }
+   if(Source != "smartmoney" && TimeLocal() - last >= PollSeconds) { last = TimeLocal(); ReadSignals(); }
+   if(Source != "site") ReadSmartMoney();
 }
 
 void OnTick() { ManageLadder(); }

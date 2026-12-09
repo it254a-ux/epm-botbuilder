@@ -12,6 +12,7 @@
 
 #include <Trade\Trade.mqh>
 
+input bool   SendToSignalRobot = true;                           // when TradeEnabled is false: hand each signal to the EpmSignalRobot, which opens the trade
 input bool   TradeEnabled   = false;                                // false = only draw and log signals (Stage 1). true = open trades
 input string MarketMap      = "US 500=US SP 500;US Tech 100=US Tech 100;Wall Street 30=Wall Street 30;BTC/USD=BTCUSD=0.01;ETH/USD=ETHUSD=0.3;USD/CHF=USDCHF=0.01"; // signal name=MT5 symbol[=lots]
 input double Lots           = 0.1;                                  // trade size when the map has no size for this market
@@ -1674,6 +1675,14 @@ void ManageLadder()
    }
 }
 
+//--- hand a signal to the EpmSignalRobot (it reads these shared values and opens the trade) ---
+void PublishSignal(string id, bool isBuy)
+{
+   ulong h = 5381;
+   for(int i = 0; i < StringLen(id); i++) h = h * 33 + (ulong)StringGetCharacter(id, i);
+   GlobalVariableSet("EPMSM|" + _Symbol + "|" + (string)h, (double)((long)TimeCurrent() * 2 + (isBuy ? 1 : 0)));
+}
+
 //--- one look at one timeframe ----------------------------------------
 void LookAt(ENUM_TIMEFRAMES tf, int slot)
 {
@@ -1721,7 +1730,12 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    if(now - touchTime > FreshSeconds) { Print(msg, "  - too late (", (int)(now - touchTime), " s after the touch), not traded"); return; }
    Print(msg);
    if(PopupAlert) Alert(msg);
-   if(!TradeEnabled) { Print("Stage 1: TradeEnabled is false, no trade opened."); return; }
+   if(!TradeEnabled)
+   {
+      if(SendToSignalRobot && SessionOk(touchTime)) { PublishSignal(id, r.isBuy); Print("Signal handed to EpmSignalRobot."); }
+      else Print("Stage 1: TradeEnabled is false, no trade opened.");
+      return;
+   }
    if(!SessionOk(touchTime)) { Print("Not traded: outside the trading hours (", Sessions, " GMT)"); return; }
    OpenTrade(id, r.isBuy);
 }
