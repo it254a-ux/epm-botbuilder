@@ -1,10 +1,7 @@
 //+------------------------------------------------------------------+
-//| EpmTradingBot.mq5  -  Executive Prime Markets: ONE robot           |
-//| Finds its own signals on MT5 candles (same rules as your site:     |
-//| BOS + zone + sweep + MSS), draws them on the chart, opens the      |
-//| trade the moment price touches the entry and moves the stop up     |
-//| the endless profit ladder. Writes EpmSignals.csv and EpmTrades.csv.|
-//| Attach it to the chart of each market you want (any timeframe).    |
+//| EpmTradingBot.mq5  -  Executive Prime Markets signal robot        |
+//| Reads new signals from your site, opens the trade on MT5 and moves |
+//| the stop up the profit ladder (lock exactly at the level reached). |
 //+------------------------------------------------------------------+
 #property copyright "Executive Prime Markets"
 #property version   "1.00"
@@ -12,939 +9,25 @@
 
 #include <Trade\Trade.mqh>
 
-input bool   TradeEnabled   = true;                                 // true = open trades. false = only draw and log signals
-input string MarketMap      = "US Tech 100=US Tech 100;USD/CHF=USDCHF=0.01;NZD/USD=NZDUSD=0.01"; // signal name=MT5 symbol[=lots]
-input double Lots           = 0.1;                                  // trade size when the map has no size for this market
+input string Source        = "smartmoney";                         // where signals come from: smartmoney (the EpmSmartMoneySignals robot), site, or both
+input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end)
+input string SignalsKey     = "";                                   // the same key your cron jobs use
+input string MarketMap      = "US Tech 100=US Tech 100;USD/CHF=USDCHF=0.01;NZD/USD=NZDUSD=0.01";                 // Name=Symbol or Name=Symbol=Lots, separate with ;
+input double Lots           = 0.1;                                  // trade size
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
-input int    FreshSeconds   = 60;                                   // a touch of the entry older than this is too late
-input string Sessions       = "7-21";                               // trade only between these GMT hours (0-24 = all day)
-input bool   UseM5          = true;                                 // read the M5 chart
-input bool   UseM15         = true;                                 // read the M15 chart
-input bool   UseRealVolume = true;        // POC weighed by REAL volume: crypto from Binance, indices/gold/oil/forex from the CME futures (Yahoo); tick count only if a feed is down
-input bool   DrawOnChart    = true;                                 // draw zone, entry, stop and target
-input bool   PopupAlert     = true;                                 // pop-up message when a signal appears
+input int    MaxAgeSeconds  = 180;                                  // ignore signals older than this
 input int    MaxOpen        = 1;                                    // most trades open at once
-input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // profit steps in % of price
+input int    PollSeconds    = 5;                                    // how often to ask the site
+input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // used if the site does not send them
 input long   MagicNumber    = 2540001;
 
-#ifndef __MQL5__
-#include <vector>
-#endif
-
-//==================== SMART MONEY ENGINE (same rules as the site: smc.ts, smc-control.ts) ====================
-// Plain code only (no MT5 calls), so the same text can be tested against the site's engine.
-class DVec
-{
-public:
-#ifdef __MQL5__
-   double a[];
-#else
-   std::vector<double> a;
-#endif
-   int n;
-   DVec() { n = 0; }
-   void Clear() { n = 0; }
-   void Add(double v)
-   {
-#ifdef __MQL5__
-      if(n >= ArraySize(a)) ArrayResize(a, n + 256);
-      a[n] = v;
-#else
-      if(n >= (int)a.size()) a.resize(n + 256);
-      a[n] = v;
-#endif
-      n++;
-   }
-};
-class IVec
-{
-public:
-#ifdef __MQL5__
-   int a[];
-#else
-   std::vector<int> a;
-#endif
-   int n;
-   IVec() { n = 0; }
-   void Clear() { n = 0; }
-   void Add(int v)
-   {
-#ifdef __MQL5__
-      if(n >= ArraySize(a)) ArrayResize(a, n + 256);
-      a[n] = v;
-#else
-      if(n >= (int)a.size()) a.resize(n + 256);
-      a[n] = v;
-#endif
-      n++;
-   }
-};
-class LVec
-{
-public:
-#ifdef __MQL5__
-   long a[];
-#else
-   std::vector<long> a;
-#endif
-   int n;
-   LVec() { n = 0; }
-   void Clear() { n = 0; }
-   void Add(long v)
-   {
-#ifdef __MQL5__
-      if(n >= ArraySize(a)) ArrayResize(a, n + 256);
-      a[n] = v;
-#else
-      if(n >= (int)a.size()) a.resize(n + 256);
-      a[n] = v;
-#endif
-      n++;
-   }
-};
-// a list of candles, oldest first
-class CandleList
-{
-public:
-   LVec t;
-   DVec o, h, l, c, v;   // v = volume of each candle (0 = none)
-   int n;
-   CandleList() { n = 0; }
-   void Clear() { t.Clear(); o.Clear(); h.Clear(); l.Clear(); c.Clear(); v.Clear(); n = 0; }
-   void Add(long tt, double oo, double hh, double ll, double cc, double vv = 0) { t.Add(tt); o.Add(oo); h.Add(hh); l.Add(ll); c.Add(cc); v.Add(vv); n++; }
-};
-
-const int    SMC_S           = 3;      // a swing point = highest / lowest of this many candles on each side
-const int    SMC_BOS_MAX_AGE = 150;
-const double SMC_MIN_LEG_ATR = 1.5;
-const double SMC_MIN_ZONE_ATR = 0.3;
-const double SMC_MAX_ZONE_ATR = 3.0;
-const double SMC_SL_BUFFER_ATR = 0.1;
-const double SMC_STRONG_BODY = 0.5;
-#define SMC_MAX_SETUPS_N 6
-#define SMC_EV_MAX 512
-#ifdef __MQL5__
-#define SMCARR SmcCore &out[]
-#else
-#define SMCARR SmcCore *out
-#endif
-const int    SMC_MAX_SETUPS  = 6;
-const int    SMC_SHOW_FINISHED = 3;
-const double SMC_LATE_SHARE  = 0.5;
-const double SMC_MIN_RR      = 2.0;
-const int    SMC_MAX_CANDLES = 400;
-const int    SMC_MIN_CANDLES = 60;
-const int    SMC_STALE_AFTER = 3;
-
-// states
-const int ST_NONE = 0;
-const int ST_STALE = 1;
-const int ST_WAIT_BOS = 2;
-const int ST_WAIT_ZONE = 3;
-const int ST_SWEEP = 4;
-const int ST_READY = 5;
-const int ST_INVALID = 6;
-const int ST_EXPIRED = 7;
-const int ST_POOR = 8;
-const int ST_TARGET = 9;
-
-void MirrorInto(CandleList &src, CandleList &dst)
-{
-   dst.Clear();
-   for(int i = 0; i < src.n; i++)
-      dst.Add(src.t.a[i], -src.o.a[i], -src.l.a[i], -src.h.a[i], -src.c.a[i], src.v.a[i]);
-}
-
-void PivotHighs(CandleList &c, int len, IVec &out)
-{
-   out.Clear();
-   for(int i = SMC_S; i <= len - 1 - SMC_S; i++)
-   {
-      bool ok = true;
-      for(int j = 1; j <= SMC_S && ok; j++)
-         ok = (c.h.a[i - j] < c.h.a[i]) && (c.h.a[i + j] <= c.h.a[i]);
-      if(ok) out.Add(i);
-   }
-}
-void PivotLows(CandleList &c, int len, IVec &out)
-{
-   out.Clear();
-   for(int i = SMC_S; i <= len - 1 - SMC_S; i++)
-   {
-      bool ok = true;
-      for(int j = 1; j <= SMC_S && ok; j++)
-         ok = (c.l.a[i - j] > c.l.a[i]) && (c.l.a[i + j] >= c.l.a[i]);
-      if(ok) out.Add(i);
-   }
-}
-
-// the normal candle size: average true range of the last 14 candles (0 when there are too few)
-double AtrOf(CandleList &c, int len)
-{
-   if(len < 15) return 0;
-   double sum = 0;
-   for(int i = len - 14; i < len; i++)
-   {
-      double pc = c.c.a[i - 1];
-      double tr = MathMax(c.h.a[i] - c.l.a[i], MathMax(MathAbs(c.h.a[i] - pc), MathAbs(c.l.a[i] - pc)));
-      sum += tr;
-   }
-   return sum / 14.0;
-}
-
-double AvgBody(CandleList &c, int k)
-{
-   int from = MathMax(0, k - 10);
-   double s = 0;
-   for(int j = from; j < k; j++) s += MathAbs(c.c.a[j] - c.o.a[j]);
-   return k > from ? s / (k - from) : 0;
-}
-// a strong candle: a real body (at least half of its range) at least as big as the recent average body
-bool IsStrong(CandleList &c, int k, bool up)
-{
-   double b = up ? c.c.a[k] - c.o.a[k] : c.o.a[k] - c.c.a[k];
-   double r = c.h.a[k] - c.l.a[k];
-   return b > 0 && r > 0 && b >= 0.5 * r && b >= AvgBody(c, k);
-}
-bool IsStrongRed(CandleList &c, int k)
-{
-   double body = c.o.a[k] - c.c.a[k];
-   double range = c.h.a[k] - c.l.a[k];
-   if(!(body > 0) || !(range > 0) || body < SMC_STRONG_BODY * range) return false;
-   return body >= AvgBody(c, k);
-}
-
-int LastConfirmed(IVec &arr, int k)
-{
-   int best = -1;
-   for(int q = 0; q < arr.n; q++)
-   {
-      if(arr.a[q] + 3 <= k - 1) best = arr.a[q];
-      else break;
-   }
-   return best;
-}
-
-// ---- who is in control (full reading: the side, the line the other side must close beyond, and the small marks drawn on the chart)
-struct SmcEvt { long time; double price; bool above; bool green; int code; };
-#ifdef __MQL5__
-#define EVARR SmcEvt &ev[]
-#else
-#define EVARR SmcEvt *ev
-#endif   // code: 1 BC 2 SC 3 SWL 4 SWH 5 BR 6 SR 7 SO 8 RL 9 RH
-#define SMC_EVT_MAX 400
-struct SmcControl
-{
-   int    who;           // 1 buyers, -1 sellers, 0 nobody
-   long   since;
-   bool   hasFlip;
-   double flipPrice;
-   long   flipTime;
-   int    flipKind;      // 1 LAST LOWER HIGH, 2 LAST HIGH, 3 LAST HIGHER LOW, 4 LAST LOW
-   int    nEvents;
-   SmcEvt events[9];
-};
-
-void AddEvt(EVARR, int &cnt, long t, double price, bool above, bool green, int code)
-{
-   if(cnt >= SMC_EVT_MAX) return;
-   ev[cnt].time = t; ev[cnt].price = price; ev[cnt].above = above; ev[cnt].green = green; ev[cnt].code = code;
-   cnt++;
-}
-
-double CBody(CandleList &c, int k) { return MathAbs(c.c.a[k] - c.o.a[k]); }
-double CRange(CandleList &c, int k) { return c.h.a[k] - c.l.a[k]; }
-
-void ReadControlFull(CandleList &c, int n, double a, SmcControl &out)
-{
-   out.who = 0; out.since = 0; out.hasFlip = false; out.flipPrice = 0; out.flipTime = 0; out.flipKind = 0; out.nEvents = 0;
-   if(n < 40 || !(a > 0)) return;
-   IVec ph, pl;
-   PivotHighs(c, n, ph);
-   PivotLows(c, n, pl);
-   SmcEvt ev[SMC_EVT_MAX];
-   int ne = 0;
-   int who = 0;
-   int since = -1;
-   double sinceLevel = 0;
-   for(int k = 6; k < n; k++)
-   {
-      int hIdx = LastConfirmed(ph, k);
-      int lIdx = LastConfirmed(pl, k);
-      if(who != 1 && hIdx >= 0 && c.c.a[k] > c.h.a[hIdx] + 0.05 * a)
-      {
-         double level = c.h.a[hIdx];
-         bool holds = (k + 1 < n && c.c.a[k + 1] > level) || IsStrong(c, k, true);
-         if(holds) { who = 1; since = k; sinceLevel = level; AddEvt(ev, ne, c.t.a[k], c.l.a[k], false, true, 1); }
-      }
-      else if(who != -1 && lIdx >= 0 && c.c.a[k] < c.l.a[lIdx] - 0.05 * a)
-      {
-         double level = c.l.a[lIdx];
-         bool holds = (k + 1 < n && c.c.a[k + 1] < level) || IsStrong(c, k, false);
-         if(holds) { who = -1; since = k; sinceLevel = level; AddEvt(ev, ne, c.t.a[k], c.h.a[k], true, false, 2); }
-      }
-   }
-   out.who = who;
-   out.since = since >= 0 ? c.t.a[since] : 0;
-   // the line the other side must close beyond
-   if(who == -1)
-   {
-      int i = LastConfirmed(ph, n);
-      if(i >= 0)
-      {
-         int prev = -1;
-         for(int q = 0; q < ph.n; q++) if(ph.a[q] < i) prev = ph.a[q];
-         bool lower = (prev < 0) || c.h.a[i] < c.h.a[prev];
-         out.hasFlip = true; out.flipPrice = c.h.a[i]; out.flipTime = c.t.a[i]; out.flipKind = lower ? 1 : 2;
-      }
-   }
-   else if(who == 1)
-   {
-      int i = LastConfirmed(pl, n);
-      if(i >= 0)
-      {
-         int prev = -1;
-         for(int q = 0; q < pl.n; q++) if(pl.a[q] < i) prev = pl.a[q];
-         bool higher = (prev < 0) || c.l.a[i] > c.l.a[prev];
-         out.hasFlip = true; out.flipPrice = c.l.a[i]; out.flipTime = c.t.a[i]; out.flipKind = higher ? 3 : 4;
-      }
-   }
-   int from = MathMax(6, n - 130);
-   // sweeps: a wick takes out a swing low / high and the candle closes back
-   IVec sweepsLow, sweepsHigh;
-   for(int q = 0; q < pl.n; q++)
-   {
-      int p = pl.a[q];
-      for(int k = p + 4; k < n; k++)
-      {
-         if(c.c.a[k] < c.l.a[p]) break;
-         if(c.l.a[k] < c.l.a[p]) { if(k >= from) sweepsLow.Add(k); break; }
-      }
-   }
-   for(int q = 0; q < ph.n; q++)
-   {
-      int p = ph.a[q];
-      for(int k = p + 4; k < n; k++)
-      {
-         if(c.c.a[k] > c.h.a[p]) break;
-         if(c.h.a[k] > c.h.a[p]) { if(k >= from) sweepsHigh.Add(k); break; }
-      }
-   }
-   // unique, keep the last two (order of first appearance)
-   IVec uLow, uHigh;
-   for(int q = 0; q < sweepsLow.n; q++) { bool f = false; for(int z = 0; z < uLow.n; z++) if(uLow.a[z] == sweepsLow.a[q]) f = true; if(!f) uLow.Add(sweepsLow.a[q]); }
-   for(int q = 0; q < sweepsHigh.n; q++) { bool f = false; for(int z = 0; z < uHigh.n; z++) if(uHigh.a[z] == sweepsHigh.a[q]) f = true; if(!f) uHigh.Add(sweepsHigh.a[q]); }
-   int sl0 = MathMax(0, uLow.n - 2), sh0 = MathMax(0, uHigh.n - 2);
-   for(int q = sl0; q < uLow.n; q++) { int k = uLow.a[q]; AddEvt(ev, ne, c.t.a[k], c.l.a[k], false, true, 3); }
-   for(int q = sh0; q < uHigh.n; q++) { int k = uHigh.a[q]; AddEvt(ev, ne, c.t.a[k], c.h.a[k], true, false, 4); }
-   // the reaction: the first strong candle the other way, right after a sweep
-   for(int q = sl0; q < uLow.n; q++)
-   {
-      int k = uLow.a[q];
-      for(int j = k; j <= MathMin(n - 1, k + 4); j++)
-         if(IsStrong(c, j, true)) { AddEvt(ev, ne, c.t.a[j], c.l.a[j], false, true, 5); break; }
-   }
-   for(int q = sh0; q < uHigh.n; q++)
-   {
-      int k = uHigh.a[q];
-      for(int j = k; j <= MathMin(n - 1, k + 4); j++)
-         if(IsStrong(c, j, false)) { AddEvt(ev, ne, c.t.a[j], c.h.a[j], true, false, 6); break; }
-   }
-   // strong sell-off / strong rally: the biggest big-body candle of the latest stretch
-   int bestRed = -1, bestGreen = -1;
-   for(int k = MathMax(6, n - 80); k < n; k++)
-   {
-      bool big = CBody(c, k) >= 1.8 * MathMax(AvgBody(c, k), 0.2 * a) && CBody(c, k) >= 0.6 * CRange(c, k);
-      if(!big) continue;
-      if(c.c.a[k] < c.o.a[k] && (bestRed < 0 || CBody(c, k) > CBody(c, bestRed))) bestRed = k;
-      if(c.c.a[k] > c.o.a[k] && (bestGreen < 0 || CBody(c, k) > CBody(c, bestGreen))) bestGreen = k;
-   }
-   if(bestRed >= 0) AddEvt(ev, ne, c.t.a[bestRed], c.h.a[bestRed], true, false, 7);
-   if(bestGreen >= 0) AddEvt(ev, ne, c.t.a[bestGreen], c.l.a[bestGreen], false, true, 8);
-   // retest: after control changed, did price come back to the broken line and hold (or fail)?
-   if(who != 0 && since >= 0)
-   {
-      for(int j = since + 1; j < n; j++)
-      {
-         if(who == 1)
-         {
-            if(c.c.a[j] < sinceLevel - 0.05 * a) break;
-            if(c.l.a[j] <= sinceLevel + 0.25 * a && c.c.a[j] > sinceLevel)
-            {
-               if(j >= from) AddEvt(ev, ne, c.t.a[j], c.l.a[j], false, true, 9);
-               break;
-            }
-         }
-         else
-         {
-            if(c.c.a[j] > sinceLevel + 0.05 * a) break;
-            if(c.h.a[j] >= sinceLevel - 0.25 * a && c.c.a[j] < sinceLevel)
-            {
-               if(j >= from) AddEvt(ev, ne, c.t.a[j], c.h.a[j], true, false, 9);
-               break;
-            }
-         }
-      }
-   }
-   // oldest first (stable), keep the window, then the latest 9
-   for(int x = 1; x < ne; x++)
-   {
-      SmcEvt t = ev[x];
-      int y = x - 1;
-      while(y >= 0 && ev[y].time > t.time) { ev[y + 1] = ev[y]; y--; }
-      ev[y + 1] = t;
-   }
-   long fromTime = c.t.a[from];
-   SmcEvt keep[SMC_EVT_MAX];
-   int nk = 0;
-   for(int x = 0; x < ne; x++) if(ev[x].time >= fromTime) { keep[nk] = ev[x]; nk++; }
-   int st = MathMax(0, nk - 9);
-   out.nEvents = 0;
-   for(int x = st; x < nk; x++) { out.events[out.nEvents] = keep[x]; out.nEvents++; }
-}
-
-// WHO IS IN CONTROL on closed candles: 1 = buyers, -1 = sellers, 0 = nobody has proven it
-int ReadControl(CandleList &c, int n, double a)
-{
-   SmcControl ctl;
-   ReadControlFull(c, n, a, ctl);
-   return ctl.who;
-}
-
-// the market's latest swings (HH / HL / LH / LL) and the sentiment they give
-struct SmcSwing { long time; double price; bool high; int tag; };   // tag: 1 HH, 2 HL, 3 LH, 4 LL
-#ifdef __MQL5__
-#define SWARR SmcSwing &sw[]
-#else
-#define SWARR SmcSwing *sw
-#endif
-void TrendOf(CandleList &c, int n, SWARR, int &nSw, int &sentiment)
-{
-   IVec hi, lo;
-   PivotHighs(c, n, hi);
-   PivotLows(c, n, lo);
-   SmcSwing all[64];
-   int na = 0;
-   for(int pass = 0; pass < 2; pass++)
-   {
-      bool high = (pass == 0);
-      IVec use;
-      IVec src;
-      if(high) { for(int q = 0; q < hi.n; q++) src.Add(hi.a[q]); } else { for(int q = 0; q < lo.n; q++) src.Add(lo.a[q]); }
-      int st = MathMax(0, src.n - 6);
-      for(int q = st; q < src.n; q++) use.Add(src.a[q]);
-      for(int k = 1; k < use.n; k++)
-      {
-         double price = high ? c.h.a[use.a[k]] : c.l.a[use.a[k]];
-         double prev = high ? c.h.a[use.a[k - 1]] : c.l.a[use.a[k - 1]];
-         if(na >= 64) break;
-         all[na].time = c.t.a[use.a[k]]; all[na].price = price; all[na].high = high;
-         all[na].tag = high ? (price > prev ? 1 : 3) : (price > prev ? 2 : 4);
-         na++;
-      }
-   }
-   for(int x = 1; x < na; x++)
-   {
-      SmcSwing t = all[x];
-      int y = x - 1;
-      while(y >= 0 && all[y].time > t.time) { all[y + 1] = all[y]; y--; }
-      all[y + 1] = t;
-   }
-   int lastH = -1, lastL = -1;
-   for(int x = 0; x < na; x++) { if(all[x].high) lastH = x; else lastL = x; }
-   sentiment = 0;   // 0 ranging, 1 bullish, -1 bearish
-   if(lastH >= 0 && lastL >= 0)
-   {
-      if(all[lastH].tag == 1 && all[lastL].tag == 2) sentiment = 1;
-      else if(all[lastH].tag == 3 && all[lastL].tag == 4) sentiment = -1;
-   }
-   int s0 = MathMax(0, na - 8);
-   nSw = 0;
-   for(int x = s0; x < na; x++) { sw[nSw] = all[x]; nSw++; }
-}
-
-// one possible SELL setup (a BUY is the same thing on mirrored candles)
-struct SmcCore
-{
-   int    bosIdx, bosFromIdx, hIdx, zoneStartIdx, invalidIdx, touchIdx, missedIdx, targetIdx, triggerIdx, outcomeIdx, outcomeKind;
-   double bosLevel, zoneTop, zoneBottom, targetPrice;
-   bool   hasMajor;
-   int    majorIdx, majorSweepIdx;
-   double majorPrice;
-   bool   hasMss;
-   int    mssIdx;
-   double mssPrice;
-   bool   hasTrade;
-   double entry, stopLoss, takeProfit;
-   bool   hasMinor;  int minorIdx, minorSweepIdx;  double minorPrice;
-   bool   hasWMajor; int wMajorIdx;  double wMajorPrice;
-   bool   hasWMinor; int wMinorIdx;  double wMinorPrice;
-   bool   hasPoc;  double pocPrice;  bool nearZone;
-   int    ilCount;  int ilIdx[2];  double ilPrice[2];  int ilBroken[2];
-};
-struct SmcEv { int idx; int from; int h; double level; };
-
-// steps 2 to 8 for one break of structure (SELL frame)
-void ScanOne(CandleList &c, int n, double a, SmcEv &e, IVec &lows, IVec &highs, int nc, SmcCore &r)
-{
-   int bosIdx = e.idx;
-   int hIdx = e.h;
-   r.bosIdx = bosIdx; r.bosFromIdx = e.from; r.hIdx = hIdx; r.bosLevel = e.level;
-   // 2. the zone
-   double zoneTop = c.h.a[hIdx];
-   int d = -1;
-   for(int k = hIdx; k <= bosIdx; k++)
-   {
-      if(c.c.a[k] < c.o.a[k] && c.o.a[k] - c.c.a[k] >= 0.4 * a) { d = k; break; }
-   }
-   double zoneBottom = d >= 0 ? c.o.a[d] : c.o.a[MathMin(hIdx + 1, bosIdx)];
-   zoneBottom = MathMin(zoneBottom, zoneTop - SMC_MIN_ZONE_ATR * a);
-   zoneBottom = MathMax(zoneBottom, zoneTop - SMC_MAX_ZONE_ATR * a);
-   r.zoneTop = zoneTop; r.zoneBottom = zoneBottom;
-   r.zoneStartIdx = MathMax(0, hIdx - 2);
-   // cancelled by a candle that CLOSES above the zone
-   int invalidIdx = -1;
-   for(int k = bosIdx + 1; k < nc; k++)
-      if(c.c.a[k] > zoneTop) { invalidIdx = k; break; }
-   int end = invalidIdx >= 0 ? invalidIdx : n;
-   r.invalidIdx = invalidIdx;
-   // 3. the retrace
-   int touchIdx = -1;
-   for(int k = bosIdx + 1; k < end; k++)
-      if(c.h.a[k] >= zoneBottom) { touchIdx = k; break; }
-   r.touchIdx = touchIdx;
-   // 4. the target
-   int targetIdx = hIdx;
-   int tEnd = touchIdx >= 0 ? touchIdx : end - 1;
-   for(int k = hIdx; k <= tEnd; k++)
-      if(c.l.a[k] < c.l.a[targetIdx]) targetIdx = k;
-   double targetPrice = c.l.a[targetIdx];
-   r.targetIdx = targetIdx; r.targetPrice = targetPrice;
-   // 5. sweeps: swing highs formed after the BOS, below the zone, that price later took out
-   int touchOrEnd = touchIdx >= 0 ? touchIdx : end;
-   IVec sIdx, sSw;
-   DVec sPr;
-   IVec oIdx;
-   DVec oPr;
-   for(int q = 0; q < highs.n; q++)
-   {
-      int p = highs.a[q];
-      if(p <= bosIdx || p >= touchOrEnd || c.h.a[p] >= zoneBottom) continue;
-      bool swept = false;
-      for(int k = p + SMC_S + 1; k < end; k++)
-      {
-         if(c.h.a[k] > c.h.a[p]) { sIdx.Add(p); sPr.Add(c.h.a[p]); sSw.Add(k); swept = true; break; }
-      }
-      if(!swept) { oIdx.Add(p); oPr.Add(c.h.a[p]); }
-   }
-   int mj = -1;
-   for(int s2 = 0; s2 < sIdx.n; s2++)
-      if(mj < 0 || sPr.a[s2] > sPr.a[mj] || (sPr.a[s2] == sPr.a[mj] && sIdx.a[s2] > sIdx.a[mj])) mj = s2;
-   int mn = -1;
-   for(int s2 = 0; s2 < sIdx.n; s2++)
-   {
-      if(mj < 0 || s2 == mj || sPr.a[s2] >= sPr.a[mj]) continue;
-      if(mn < 0 || sIdx.a[s2] < sIdx.a[mn]) mn = s2;
-   }
-   r.hasMajor = (mj >= 0); r.majorIdx = -1; r.majorSweepIdx = -1; r.majorPrice = 0;
-   if(mj >= 0) { r.majorIdx = sIdx.a[mj]; r.majorPrice = sPr.a[mj]; r.majorSweepIdx = sSw.a[mj]; }
-   r.hasMinor = (mn >= 0); r.minorIdx = -1; r.minorSweepIdx = -1; r.minorPrice = 0;
-   if(mn >= 0) { r.minorIdx = sIdx.a[mn]; r.minorPrice = sPr.a[mn]; r.minorSweepIdx = sSw.a[mn]; }
-   // before any sweep: the untouched swing highs below the zone are the likely traps
-   int wm = -1;
-   if(mj < 0)
-      for(int q = 0; q < oIdx.n; q++)
-         if(wm < 0 || oPr.a[q] > oPr.a[wm] || (oPr.a[q] == oPr.a[wm] && oIdx.a[q] > oIdx.a[wm])) wm = q;
-   r.hasWMajor = (wm >= 0); r.wMajorIdx = wm >= 0 ? oIdx.a[wm] : -1; r.wMajorPrice = wm >= 0 ? oPr.a[wm] : 0;
-   bool hasTrap = (mj >= 0) || (wm >= 0);
-   double trapPrice = mj >= 0 ? sPr.a[mj] : (wm >= 0 ? oPr.a[wm] : 0);
-   int wn = -1;
-   if(mn < 0 && hasTrap)
-      for(int q = 0; q < oIdx.n; q++)
-         if(oPr.a[q] < trapPrice && (wn < 0 || oIdx.a[q] < oIdx.a[wn])) wn = q;
-   r.hasWMinor = (wn >= 0); r.wMinorIdx = wn >= 0 ? oIdx.a[wn] : -1; r.wMinorPrice = wn >= 0 ? oPr.a[wn] : 0;
-   // 4b. point of control of the leg: the price level most candles traded through (time spent; crypto on the site uses real volume)
-   r.hasPoc = false; r.pocPrice = 0; r.nearZone = false;
-   if(targetIdx > hIdx && zoneTop > targetPrice)
-   {
-      double step = (zoneTop - targetPrice) / 24.0;
-      double hits[24];
-      for(int b = 0; b < 24; b++) hits[b] = 0;
-      // real volume when most candles of the leg carry it, otherwise the time spent
-      int have = 0;
-      for(int k = hIdx; k <= targetIdx; k++) if(c.v.a[k] > 0) have++;
-      bool real = (targetIdx >= hIdx) && ((double)have >= 0.8 * (double)(targetIdx - hIdx + 1));
-      for(int k = hIdx; k <= targetIdx; k++)
-      {
-         int b0 = (int)MathMax(0.0, MathFloor((c.l.a[k] - targetPrice) / step));
-         int b1 = (int)MathMin(23.0, MathFloor((c.h.a[k] - targetPrice) / step));
-         double w = real ? c.v.a[k] / (double)(b1 - b0 + 1) : 1.0;
-         for(int b = b0; b <= b1; b++) hits[b] += w;
-      }
-      int bestB = 0;
-      for(int b = 1; b < 24; b++) if(hits[b] >= hits[bestB]) bestB = b;
-      r.hasPoc = true;
-      r.pocPrice = targetPrice + (bestB + 0.5) * step;
-      r.nearZone = r.pocPrice >= zoneBottom - 0.25 * a && r.pocPrice <= zoneTop + 0.25 * a;
-   }
-   // 6. MSS and the entry candle
-   r.hasMss = false; r.mssIdx = -1; r.mssPrice = 0;
-   int triggerIdx = -1;
-   if(touchIdx >= 0 && r.hasMajor)
-   {
-      int start = MathMax(touchIdx, r.majorSweepIdx);
-      IVec after;
-      for(int q = 0; q < lows.n; q++) if(lows.a[q] > start) after.Add(lows.a[q]);
-      IVec consumed;
-      for(int i = 0; i < n; i++) consumed.Add(0);
-      int lim = MathMin(end, nc);
-      for(int k = start + 1; k < lim; k++)
-      {
-         int cand = -1;
-         for(int q = 0; q < after.n; q++)
-         {
-            int p = after.a[q];
-            if(p + SMC_S <= k && consumed.a[p] == 0 && (cand < 0 || p > cand)) cand = p;
-         }
-         if(cand < 0) continue;
-         r.hasMss = true; r.mssIdx = cand; r.mssPrice = c.l.a[cand];
-         if(c.c.a[k] < c.l.a[cand])
-         {
-            if(IsStrongRed(c, k)) { triggerIdx = k; break; }
-            consumed.a[cand] = 1;
-         }
-      }
-      if(triggerIdx < 0)
-      {
-         int cand = -1;
-         for(int q = 0; q < after.n; q++)
-         {
-            int p = after.a[q];
-            if(p + SMC_S <= nc - 1 && consumed.a[p] == 0 && (cand < 0 || p > cand)) cand = p;
-         }
-         if(cand < 0) { r.hasMss = false; r.mssIdx = -1; r.mssPrice = 0; }
-         else { r.hasMss = true; r.mssIdx = cand; r.mssPrice = c.l.a[cand]; }
-      }
-   }
-   r.triggerIdx = triggerIdx;
-   int missedIdx = -1;
-   if(touchIdx >= 0 && triggerIdx < 0)
-   {
-      for(int k = touchIdx + 1; k < end; k++)
-         if(c.l.a[k] < targetPrice) { missedIdx = k; break; }
-   }
-   r.missedIdx = missedIdx;
-   // 7. internal liquidity: the swing lows made while price climbed to the zone, nearest below the entry first
-   double ilRef = r.hasMss ? r.mssPrice : zoneBottom;
-   IVec ilI;
-   for(int q = 0; q < lows.n; q++)
-   {
-      int p = lows.a[q];
-      if(p > bosIdx && p < touchOrEnd && c.l.a[p] < ilRef) ilI.Add(p);
-   }
-   for(int x = 1; x < ilI.n; x++)
-   {
-      int t = ilI.a[x];
-      int y = x - 1;
-      while(y >= 0 && c.l.a[ilI.a[y]] < c.l.a[t]) { ilI.a[y + 1] = ilI.a[y]; y--; }
-      ilI.a[y + 1] = t;
-   }
-   r.ilCount = MathMin(2, ilI.n);
-   for(int x = 0; x < 2; x++) { r.ilIdx[x] = -1; r.ilPrice[x] = 0; r.ilBroken[x] = -1; }
-   for(int x = 0; x < r.ilCount; x++) { r.ilIdx[x] = ilI.a[x]; r.ilPrice[x] = c.l.a[ilI.a[x]]; }
-   // 8. the trade
-   r.hasTrade = false; r.entry = 0; r.stopLoss = 0; r.takeProfit = 0; r.outcomeIdx = -1; r.outcomeKind = 0;
-   if(touchIdx >= 0 && (triggerIdx >= 0 || r.hasMss))
-   {
-      int upTo = triggerIdx >= 0 ? triggerIdx : n - 1;
-      double hh = zoneTop;
-      for(int k = touchIdx; k <= upTo; k++) hh = MathMax(hh, c.h.a[k]);
-      r.stopLoss = hh + SMC_SL_BUFFER_ATR * a;
-      r.takeProfit = targetPrice;
-      r.entry = triggerIdx >= 0 ? c.c.a[triggerIdx] : r.mssPrice;
-      r.hasTrade = true;
-   }
-   if(triggerIdx >= 0 && r.hasTrade)
-   {
-      for(int k = triggerIdx + 1; k < n; k++)
-      {
-         bool stopHit = c.h.a[k] >= r.stopLoss;
-         bool tpHit = c.l.a[k] <= r.takeProfit;
-         if(stopHit || tpHit) { r.outcomeIdx = k; r.outcomeKind = stopHit ? 1 : 2; break; }
-      }
-   }
-   if(triggerIdx >= 0 && r.hasTrade)
-   {
-      for(int x = 0; x < r.ilCount; x++)
-         for(int k = triggerIdx + 1; k < n; k++)
-            if(c.l.a[k] <= r.ilPrice[x]) { r.ilBroken[x] = k; break; }
-   }
-}
-
-// the SELL rule on a series: one SmcCore for each of the latest qualifying breaks of structure (newest first). Returns how many.
-int ScanSell(CandleList &c, int n, double a, int liveIdx, SMCARR, int maxOut)
-{
-   int nc = liveIdx >= 0 ? liveIdx : n;
-   IVec lows, highs;
-   PivotLows(c, nc, lows);
-   PivotHighs(c, nc, highs);
-   SmcEv evs[SMC_EV_MAX];
-   int ne = 0;
-   for(int q = 0; q < lows.n; q++)
-   {
-      int L = lows.a[q];
-      int i = -1;
-      for(int k = L + SMC_S + 1; k < nc; k++)
-         if(c.c.a[k] < c.l.a[L]) { i = k; break; }
-      if(i < 0 || (n - 1 - i > SMC_BOS_MAX_AGE)) continue;
-      int h = -1;
-      for(int k = L + 1; k < i; k++)
-         if(h < 0 || c.h.a[k] >= c.h.a[h]) h = k;
-      if(h < 0) continue;
-      double lowest = c.l.a[h];
-      for(int k = h; k <= i; k++) lowest = MathMin(lowest, c.l.a[k]);
-      if(c.h.a[h] - lowest < SMC_MIN_LEG_ATR * a) continue;
-      if(ne >= SMC_EV_MAX) break;
-      evs[ne].idx = i; evs[ne].level = c.l.a[L]; evs[ne].from = L; evs[ne].h = h;
-      ne++;
-   }
-   // newest break first (a later swing first on a tie), one per break candle
-   for(int x = 1; x < ne; x++)
-   {
-      SmcEv t = evs[x];
-      int y = x - 1;
-      while(y >= 0 && (evs[y].idx < t.idx || (evs[y].idx == t.idx && evs[y].from < t.from)))
-      { evs[y + 1] = evs[y]; y--; }
-      evs[y + 1] = t;
-   }
-   int cnt = 0;
-   int lastIdx = -1000000;
-   for(int x = 0; x < ne && cnt < SMC_MAX_SETUPS && cnt < maxOut; x++)
-   {
-      if(evs[x].idx == lastIdx) continue;
-      lastIdx = evs[x].idx;
-      ScanOne(c, n, a, evs[x], lows, highs, nc, out[cnt]);
-      cnt++;
-   }
-   return cnt;
-}
-
-// ---- the answer of the engine
-struct SmcResult
-{
-   bool   found;       // a setup was picked
-   int    control;     // 1 buyers, -1 sellers, 0 nobody
-   bool   isBuy;
-   int    state;
-   bool   hasRef;      // an entry level exists (the plan, or the entry area)
-   double entry, stopLoss, takeProfit;
-   long   refFromTime;
-   long   zoneStartTime;
-   double zoneTop, zoneBottom;
-   double bosLevel, targetPrice;
-   bool   touched;
-   long   lastClosedTime;
-   // ---- everything the chart shows
-   long   bosFrom, bosTo, targetFrom;
-   bool   hasMinor;  double minorPrice;  long minorFrom, minorTo;  bool minorPending;
-   bool   hasMajor;  double majorPrice;  long majorFrom, majorTo;  bool majorPending;   // majorTo = the sweep (the LS mark)
-   bool   hasPoc;    double pocPrice;    long pocFrom;  bool pocNear;
-   bool   hasMss;    double mssPrice;    long mssFrom, mssTo;
-   int    ilCount;   double ilPrice[2];  long ilFrom[2];  long ilTo[2];  bool ilBroken[2];
-   bool   hasPlan;   bool planned;       // the trade box (entry, stop, target) once the zone was touched
-   bool   hasArea;                       // the entry area before there is a plan
-   bool   hasPartial; double partialTp;  // the first take profit (POC)
-   long   entryTime;  long exitTime;  int exitKind;   // exitKind: 1 stop, 2 target
-   int    sentiment;  int nSwings;  SmcSwing swings[8];
-   SmcControl ctl;
-};
-
-void ClearResult(SmcResult &o)
-{
-   o.found = false; o.control = 0; o.isBuy = false; o.state = ST_NONE; o.hasRef = false;
-   o.entry = 0; o.stopLoss = 0; o.takeProfit = 0; o.refFromTime = 0; o.zoneStartTime = 0; o.zoneTop = 0; o.zoneBottom = 0;
-   o.bosLevel = 0; o.targetPrice = 0; o.touched = false; o.lastClosedTime = 0;
-   o.bosFrom = 0; o.bosTo = 0; o.targetFrom = 0;
-   o.hasMinor = false; o.minorPrice = 0; o.minorFrom = 0; o.minorTo = 0; o.minorPending = false;
-   o.hasMajor = false; o.majorPrice = 0; o.majorFrom = 0; o.majorTo = 0; o.majorPending = false;
-   o.hasPoc = false; o.pocPrice = 0; o.pocFrom = 0; o.pocNear = false;
-   o.hasMss = false; o.mssPrice = 0; o.mssFrom = 0; o.mssTo = 0;
-   o.ilCount = 0;
-   for(int i = 0; i < 2; i++) { o.ilPrice[i] = 0; o.ilFrom[i] = 0; o.ilTo[i] = 0; o.ilBroken[i] = false; }
-   o.hasPlan = false; o.planned = false; o.hasArea = false; o.hasPartial = false; o.partialTp = 0;
-   o.entryTime = 0; o.exitTime = 0; o.exitKind = 0;
-   o.sentiment = 0; o.nSwings = 0;
-   o.ctl.who = 0; o.ctl.since = 0; o.ctl.hasFlip = false; o.ctl.flipPrice = 0; o.ctl.flipTime = 0; o.ctl.flipKind = 0; o.ctl.nEvents = 0;
-}
-
-// closed: closed candles, oldest first. hasForming/f*: the candle still forming. now: seconds (same clock as the candle times).
-void AnalyseSmc(CandleList &closedAll, bool hasForming, long ftime, double fo, double fh, double fl, double fc, long now, SmcResult &out)
-{
-   ClearResult(out);
-   // the latest 400 closed candles
-   CandleList c;
-   int from = MathMax(0, closedAll.n - SMC_MAX_CANDLES);
-   for(int i = from; i < closedAll.n; i++) c.Add(closedAll.t.a[i], closedAll.o.a[i], closedAll.h.a[i], closedAll.l.a[i], closedAll.c.a[i], closedAll.v.a[i]);
-   int n = c.n;
-   if(n < SMC_MIN_CANDLES) { out.state = ST_NONE; return; }
-   long lastT = c.t.a[n - 1];
-   out.lastClosedTime = lastT;
-   long len = c.t.a[n - 1] - c.t.a[n - 2];
-   if(now > 0 && len > 0 && now - (lastT + len) > SMC_STALE_AFTER * len) { out.state = ST_STALE; return; }
-   double a = AtrOf(c, n);
-   if(!(a > 0)) { out.state = ST_NONE; return; }
-   ReadControlFull(c, n, a, out.ctl);
-   int control = out.ctl.who;
-   out.control = control;
-   if(control == 0) { out.state = ST_WAIT_BOS; return; }
-   bool buy = (control == 1);
-   // closed + the forming candle (the forming one only counts for touches and wicks)
-   CandleList cs;
-   for(int i = 0; i < n; i++) cs.Add(c.t.a[i], c.o.a[i], c.h.a[i], c.l.a[i], c.c.a[i], c.v.a[i]);
-   int liveIdx = -1;
-   if(hasForming && ftime > lastT) { cs.Add(ftime, fo, fh, fl, fc); liveIdx = n; }
-   double priceNowReal = hasForming ? fc : c.c.a[n - 1];
-   CandleList work;
-   if(buy) MirrorInto(cs, work);
-   else
-   {
-      for(int i = 0; i < cs.n; i++) work.Add(cs.t.a[i], cs.o.a[i], cs.h.a[i], cs.l.a[i], cs.c.a[i], cs.v.a[i]);
-   }
-   int N = work.n;
-   SmcCore cores[SMC_MAX_SETUPS_N];
-   int cnt = ScanSell(work, N, a, liveIdx, cores, SMC_MAX_SETUPS);
-   if(cnt == 0) { out.state = ST_WAIT_BOS; return; }
-   // the best setup: a live trade first, then an idea still alive (the furthest along), then the zone nearest to price
-   int best = -1;
-   double bt = 0, bp = 0, bd = 0, bb = 0;
-   double wp = buy ? -priceNowReal : priceNowReal;
-   for(int q = 0; q < cnt; q++)
-   {
-      SmcCore k = cores[q];
-      bool rrOk = k.hasTrade && k.stopLoss > k.entry && (k.entry - k.takeProfit) / (k.stopLoss - k.entry) >= SMC_MIN_RR;
-      bool finishedRecently = rrOk && k.outcomeIdx >= 0 && (N - 1 - k.outcomeIdx) <= SMC_SHOW_FINISHED;
-      bool live = rrOk && k.triggerIdx >= 0 && k.outcomeIdx < 0;
-      bool alive = k.invalidIdx < 0 && k.outcomeIdx < 0 && k.missedIdx < 0;
-      double tier = (live || finishedRecently) ? 0 : (alive ? 1 : 2);
-      double progress = (k.touchIdx >= 0 ? 1 : 0) + (k.hasMajor ? 1 : 0) + (k.hasMss ? 1 : 0);
-      double dist = MathMax(0.0, MathMax(k.zoneBottom - wp, wp - k.zoneTop)) / a;
-      double r1 = tier;
-      double r2 = tier == 1 ? -progress : 0;
-      double r3 = tier == 0 ? 0 : dist;
-      double r4 = -(double)k.bosIdx;
-      bool better = false;
-      if(best < 0) better = true;
-      else if(r1 != bt) better = r1 < bt;
-      else if(r2 != bp) better = r2 < bp;
-      else if(r3 != bd) better = r3 < bd;
-      else better = r4 < bb;
-      if(better) { best = q; bt = r1; bp = r2; bd = r3; bb = r4; }
-   }
-   SmcCore core = cores[best];
-   double sg = buy ? -1.0 : 1.0;
-   out.found = true;
-   out.isBuy = buy;
-   // the plan (an entry candle, or the expected MSS level)
-   bool plan = false;
-   double risk = 0, reward = 0;
-   if(core.hasTrade)
-   {
-      risk = core.stopLoss - core.entry;
-      reward = core.entry - core.takeProfit;
-      if(risk > 0 && reward > 0) plan = true;
-   }
-   // the state
-   int state;
-   double lastClose = hasForming ? fc : c.c.a[n - 1];
-   double wpl = buy ? -lastClose : lastClose;
-   if(core.triggerIdx >= 0 && core.outcomeIdx >= 0)
-      state = core.outcomeKind == 2 ? ST_TARGET : ST_INVALID;
-   else if(core.triggerIdx >= 0 && plan)
-   {
-      double share = (core.entry - wpl) / (core.entry - core.takeProfit);
-      if(share > SMC_LATE_SHARE) state = ST_EXPIRED;
-      else if(reward / risk < SMC_MIN_RR) state = ST_POOR;
-      else state = ST_READY;
-   }
-   else if(core.triggerIdx >= 0) state = ST_POOR;
-   else if(core.missedIdx >= 0) state = ST_EXPIRED;
-   else if(core.invalidIdx >= 0) state = ST_INVALID;
-   else if(core.touchIdx < 0) state = ST_WAIT_ZONE;
-   else state = ST_SWEEP;
-   out.state = state;
-   out.touched = core.touchIdx >= 0;
-   out.zoneStartTime = work.t.a[core.zoneStartIdx];
-   double z1 = sg * core.zoneTop, z2 = sg * core.zoneBottom;
-   out.zoneTop = MathMax(z1, z2); out.zoneBottom = MathMin(z1, z2);
-   out.bosLevel = sg * core.bosLevel;
-   out.targetPrice = sg * core.targetPrice;
-   out.bosFrom = work.t.a[core.bosFromIdx]; out.bosTo = work.t.a[core.bosIdx];
-   out.targetFrom = work.t.a[core.targetIdx];
-   // inducements: the swept ones, or (before any sweep) the untouched swing highs that are the likely traps
-   if(core.hasMinor) { out.hasMinor = true; out.minorPrice = sg * core.minorPrice; out.minorFrom = work.t.a[core.minorIdx]; out.minorTo = work.t.a[core.minorSweepIdx]; out.minorPending = false; }
-   else if(core.hasWMinor) { out.hasMinor = true; out.minorPrice = sg * core.wMinorPrice; out.minorFrom = work.t.a[core.wMinorIdx]; out.minorTo = 0; out.minorPending = true; }
-   if(core.hasMajor) { out.hasMajor = true; out.majorPrice = sg * core.majorPrice; out.majorFrom = work.t.a[core.majorIdx]; out.majorTo = work.t.a[core.majorSweepIdx]; out.majorPending = false; }
-   else if(core.hasWMajor) { out.hasMajor = true; out.majorPrice = sg * core.wMajorPrice; out.majorFrom = work.t.a[core.wMajorIdx]; out.majorTo = 0; out.majorPending = true; }
-   if(core.hasPoc) { out.hasPoc = true; out.pocPrice = sg * core.pocPrice; out.pocFrom = work.t.a[core.hIdx]; out.pocNear = core.nearZone; }
-   if(core.hasMss) { out.hasMss = true; out.mssPrice = sg * core.mssPrice; out.mssFrom = work.t.a[core.mssIdx]; out.mssTo = core.triggerIdx >= 0 ? work.t.a[core.triggerIdx] : 0; }
-   out.ilCount = core.ilCount;
-   for(int x = 0; x < core.ilCount; x++)
-   {
-      out.ilPrice[x] = sg * core.ilPrice[x];
-      out.ilFrom[x] = work.t.a[core.ilIdx[x]];
-      out.ilBroken[x] = core.ilBroken[x] >= 0;
-      out.ilTo[x] = core.ilBroken[x] >= 0 ? work.t.a[core.ilBroken[x]] : 0;
-   }
-   out.entryTime = core.triggerIdx >= 0 ? work.t.a[core.triggerIdx] : 0;
-   if(core.outcomeIdx >= 0) { out.exitTime = work.t.a[core.outcomeIdx]; out.exitKind = core.outcomeKind == 2 ? 2 : 1; }
-   // the entry level the alert waits for: the plan (once the zone was touched), otherwise the entry area
-   if(plan && core.touchIdx >= 0)
-   {
-      out.hasRef = true; out.hasPlan = true; out.planned = core.triggerIdx < 0;
-      out.entry = sg * core.entry; out.stopLoss = sg * core.stopLoss; out.takeProfit = sg * core.takeProfit;
-      out.refFromTime = core.triggerIdx >= 0 ? work.t.a[core.triggerIdx] : lastT;
-   }
-   else if(!plan && core.triggerIdx < 0 && core.invalidIdx < 0 && core.missedIdx < 0)
-   {
-      double hh = core.zoneTop;
-      if(core.touchIdx >= 0)
-         for(int k = core.touchIdx; k < N; k++) hh = MathMax(hh, work.h.a[k]);
-      double sl = hh + SMC_SL_BUFFER_ATR * a;
-      if(sl > core.zoneBottom && core.zoneBottom > core.targetPrice)
-      {
-         out.hasRef = true; out.hasArea = true;
-         out.entry = sg * core.zoneBottom; out.stopLoss = sg * sl; out.takeProfit = sg * core.targetPrice;
-         out.refFromTime = lastT;
-      }
-   }
-   // the first take profit: the POC between the entry and the target, still ahead of the last closed candle
-   if(core.hasPoc && out.hasRef)
-   {
-      double pocPx = out.pocPrice;
-      double lastCl = c.c.a[n - 1];
-      bool ok = buy ? (pocPx > out.entry && pocPx < out.takeProfit && pocPx > lastCl) : (pocPx < out.entry && pocPx > out.takeProfit && pocPx < lastCl);
-      if(ok) { out.hasPartial = true; out.partialTp = pocPx; }
-   }
-   // the market's swings (HH / HL / LH / LL)
-   TrendOf(c, n, out.swings, out.nSwings, out.sentiment);
-}
-//==================== END OF ENGINE ====================
-
-//==================== THE ROBOT ====================
 CTrade   trade;
 double   g_levels[];
 string   g_names[];
 string   g_symbols[];
 double   g_lots[];
-string   g_name;          // this chart's market name (as the site calls it)
-double   g_myLots;
-bool     g_listed = false;
-int      g_sessFrom = 7, g_sessTo = 21;
-string   g_lastDrawKey[2];
-string   g_status[2];
-int      g_drawSlot = 0;      // which timeframe is drawn on this chart (0 = M5, 1 = M15)
-long     g_drawNow = 0;
 
+//--- helpers ---------------------------------------------------------
 string Trim(string s) { StringTrimLeft(s); StringTrimRight(s); return s; }
 
 void LoadLevels(string csv)
@@ -970,38 +53,65 @@ void LoadMap()
    for(int i = 0; i < n; i++)
    {
       string kv[];
-      int m = StringSplit(pairs[i], '=', kv);
-      if(m != 2 && m != 3) continue;
+      int parts = StringSplit(pairs[i], '=', kv);
+      if(parts != 2 && parts != 3) continue;          // Name=Symbol or Name=Symbol=Lots
       int k = ArraySize(g_names);
       ArrayResize(g_names, k + 1);
       ArrayResize(g_symbols, k + 1);
       ArrayResize(g_lots, k + 1);
       g_names[k]   = Trim(kv[0]);
       g_symbols[k] = Trim(kv[1]);
-      g_lots[k]    = (m == 3) ? StringToDouble(Trim(kv[2])) : Lots;
+      g_lots[k]    = (parts == 3) ? StringToDouble(Trim(kv[2])) : Lots;
+      if(g_lots[k] <= 0) g_lots[k] = Lots;
    }
 }
 
-// the broker's candle times are server time; sessions are in GMT
-int ServerOffsetSeconds()
+string SymbolFor(string name)
 {
-   long off = (long)TimeTradeServer() - (long)TimeGMT();
-   return (int)(MathRound((double)off / 3600.0) * 3600.0);
+   for(int i = 0; i < ArraySize(g_names); i++) if(g_names[i] == name) return g_symbols[i];
+   return "";
 }
 
-bool SessionOk(long serverTime)
+double LotsFor(string name)
 {
-   long gmt = serverTime - ServerOffsetSeconds();
-   int h = (int)((gmt / 3600) % 24);
-   if(h < 0) h += 24;
-   return h >= g_sessFrom && h < g_sessTo;
+   for(int i = 0; i < ArraySize(g_names); i++) if(g_names[i] == name) return g_lots[i];
+   return Lots;
 }
 
+string GetStr(string obj, string key)
+{
+   string pat = "\"" + key + "\":\"";
+   int p = StringFind(obj, pat);
+   if(p < 0) return "";
+   p += StringLen(pat);
+   int q = StringFind(obj, "\"", p);
+   if(q < 0) return "";
+   return StringSubstr(obj, p, q - p);
+}
+
+double GetNum(string obj, string key)
+{
+   string pat = "\"" + key + "\":";
+   int p = StringFind(obj, pat);
+   if(p < 0) return 0;
+   p += StringLen(pat);
+   int e = p;
+   int len = StringLen(obj);
+   while(e < len)
+   {
+      ushort c = StringGetCharacter(obj, e);
+      if(c == ',' || c == '}' || c == ']') break;
+      e++;
+   }
+   return StringToDouble(StringSubstr(obj, p, e - p));
+}
+
+// remember a signal id for good (survives restarts)
 string SeenKey(string id)
 {
    ulong h = 5381;
    for(int i = 0; i < StringLen(id); i++) h = h * 33 + (ulong)StringGetCharacter(id, i);
-   return "epms_" + IntegerToString((long)(h % 1000000007)) + "_" + IntegerToString(StringLen(id));
+   return "epm_" + (string)h;
 }
 
 int OurPositions()
@@ -1016,648 +126,102 @@ int OurPositions()
    return c;
 }
 
-string TfName(ENUM_TIMEFRAMES tf) { return tf == PERIOD_M5 ? "M5" : "M15"; }
-
-string StateText(SmcResult &r)
+//--- ask the site ----------------------------------------------------
+string Fetch()
 {
-   string who = r.control == 1 ? "Buyers" : (r.control == -1 ? "Sellers" : "Nobody");
-   if(r.control == 0) return "no side has proven control yet";
-   if(!r.found) return who + " in control: waiting for a break of structure";
-   string side = r.isBuy ? "BUY" : "SELL";
-   if(r.state == ST_STALE)     return "waiting for fresh candles (market closed?)";
-   if(r.state == ST_WAIT_BOS)  return who + " in control: waiting for a break of structure";
-   if(r.state == ST_WAIT_ZONE) return side + " zone marked, waiting for price to come back into it";
-   if(r.state == ST_SWEEP)     return side + " zone touched, waiting for the sweep and the shift (MSS)";
-   if(r.state == ST_READY)     return side + " entry confirmed, waiting for price at " + DoubleToString(r.entry, _Digits);
-   if(r.state == ST_INVALID)   return side + " idea cancelled, waiting for a new one";
-   if(r.state == ST_EXPIRED)   return side + " idea is over, waiting for a new one";
-   if(r.state == ST_POOR)      return side + " reward too small, waiting";
-   if(r.state == ST_TARGET)    return side + " target reached, waiting for a new one";
-   return "";
+   string url = SiteUrl + "/api/auto-trade?action=mt5&minutes=10&key=" + SignalsKey;
+   char post[], result[];
+   string headers = "", resHeaders;
+   ResetLastError();
+   int code = WebRequest("GET", url, headers, 5000, post, result, resHeaders);
+   if(code == -1)
+   {
+      Print("WebRequest failed (", GetLastError(), "). Add ", SiteUrl, " under Tools > Options > Expert Advisors > Allow WebRequest.");
+      return "";
+   }
+   if(code != 200) { Print("Site answered ", code); return ""; }
+   return CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
 }
 
-//==================== DRAWING (the same marks as the site's chart) ====================
-// colours of the site (smc-draw.ts)
-color Rgb(int r, int g, int b) { return (color)(r | (g << 8) | (b << 16)); }
-// a translucent colour laid over the chart background (MT5 objects have no transparency)
-color Blend(int r, int g, int b, double alpha)
+void OpenSymbol(string id, string sym, double lots, string side);
+void OpenSignal(string id, string name, string side)
 {
-   int bg = (int)ChartGetInteger(0, CHART_COLOR_BACKGROUND);
-   int br = bg & 255, bgg = (bg >> 8) & 255, bb = (bg >> 16) & 255;
-   return Rgb((int)(r * alpha + br * (1 - alpha)), (int)(g * alpha + bgg * (1 - alpha)), (int)(b * alpha + bb * (1 - alpha)));
-}
-const color C_BOS = clrDarkTurquoise;
-color C_MSS()    { return Rgb(249, 168, 212); }
-color C_POC()    { return Rgb(240, 171, 252); }
-color C_MAJOR()  { return Rgb(251, 191, 36); }
-color C_TARGET() { return Rgb(252, 211, 77); }
-color C_SWEEP()  { return Rgb(168, 85, 247); }
-color C_BROKEN() { return Rgb(148, 163, 184); }
-color C_ENTRY()  { return Rgb(59, 130, 246); }
-color C_SL()     { return Rgb(239, 68, 68); }
-color C_TP()     { return Rgb(34, 197, 94); }
-color C_LINE()   { return Rgb(203, 213, 225); }
-color C_UP()     { return Rgb(74, 222, 128); }
-color C_DOWN()   { return Rgb(248, 113, 113); }
-
-string g_pfx;                    // prefix of every object of the current drawing
-// names written on the chart (hidden when two would be written over each other; the more important one stays)
-string g_lbName[]; long g_lbTime[]; double g_lbPrice[]; int g_lbPrio[]; int g_lbW[];
-int    g_nLb = 0;
-// the name boxes at the right edge (like the site's price-scale tags)
-string g_tgName[]; double g_tgPrice[]; int g_tgPrio[]; string g_tgText[];
-int    g_nTg = 0;
-
-void ClearDrawing()
-{
-   ObjectsDeleteAll(0, "EPM_D_");
-   ObjectsDeleteAll(0, "EPM_TAG_");
-   g_nLb = 0;
-   g_nTg = 0;
+   string sym = SymbolFor(name);
+   if(sym == "") return;                                   // not a market we trade
+   OpenSymbol(id, sym, LotsFor(name), side);
 }
 
-int PrioOf(string text)
+void OpenSymbol(string id, string sym, double lots, string side)
 {
-   if(text == "ES" || text == "EB" || text == "SL" || text == "TARGET ✓") return 1;
-   if(text == "BOS" || text == "MSS") return 2;
-   if(text == "MIT" || text == "MI" || text == "SSL" || text == "BSL" || text == "LS") return 3;
-   if(StringFind(text, "IL-") == 0) return 4;
-   if(text == "HH" || text == "HL" || text == "LH" || text == "LL" || text == "BC" || text == "RL") return 6;
-   return 5;
-}
-
-void AddLabelRec(string name, long t, double price, int prio, int w)
-{
-   ArrayResize(g_lbName, g_nLb + 1); ArrayResize(g_lbTime, g_nLb + 1); ArrayResize(g_lbPrice, g_nLb + 1); ArrayResize(g_lbPrio, g_nLb + 1); ArrayResize(g_lbW, g_nLb + 1);
-   g_lbName[g_nLb] = name; g_lbTime[g_nLb] = t; g_lbPrice[g_nLb] = price; g_lbPrio[g_nLb] = prio; g_lbW[g_nLb] = w;
-   g_nLb++;
-}
-
-// a written name on the chart: anchor 0 = centred on the point, 1 = above it, 2 = below it
-void PutText(string text, long t, double price, color col, int anchor, int size, bool declutter)
-{
-   string name = g_pfx + "txt" + IntegerToString(g_nLb) + "_" + text;
-   if(!ObjectCreate(0, name, OBJ_TEXT, 0, (datetime)t, price)) return;
-   ObjectSetString(0, name, OBJPROP_TEXT, text);
-   ObjectSetInteger(0, name, OBJPROP_COLOR, col);
-   ObjectSetInteger(0, name, OBJPROP_FONTSIZE, size);
-   ObjectSetString(0, name, OBJPROP_FONT, "Arial Bold");
-   ObjectSetInteger(0, name, OBJPROP_ANCHOR, anchor == 1 ? ANCHOR_LOWER : (anchor == 2 ? ANCHOR_UPPER : ANCHOR_CENTER));
-   ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
-   ObjectSetInteger(0, name, OBJPROP_HIDDEN, true);
-   if(declutter) AddLabelRec(name, t, price, PrioOf(text), (int)(StringLen(text) * 7 + 12));
-}
-
-// a line from t0 to t1 with its name written on it (a name is written once for the same level)
-void Segment(double price, long t0, long t1, color col, string text, color textCol, long labelAt, int width, bool dashed, bool hidden, int secs)
-{
-   long to = MathMax(t1, t0 + secs);
-   if(!hidden)
-   {
-      string name = g_pfx + "seg" + IntegerToString(ObjectsTotal(0, 0, OBJ_TREND)) + "_" + DoubleToString(price, 5);
-      if(ObjectCreate(0, name, OBJ_TREND, 0, (datetime)t0, price, (datetime)to, price))
-      {
-         ObjectSetInteger(0, name, OBJPROP_COLOR, col);
-         ObjectSetInteger(0, name, OBJPROP_STYLE, dashed ? STYLE_DASH : STYLE_SOLID);
-         ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
-         ObjectSetInteger(0, name, OBJPROP_RAY_RIGHT, false);
-         ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
-         ObjectSetInteger(0, name, OBJPROP_HIDDEN, true);
-      }
-   }
-   if(text != "")
-   {
-      long lt = labelAt;
-      if(lt < t0) lt = t0;
-      if(lt > to) lt = to;
-      PutText(text, lt, price, textCol, 1, 8, true);
-   }
-}
-
-// a shaded area between two prices (blended with the background, drawn behind the candles)
-void Zone(long t0, long t1, double p1, double p2, color col)
-{
-   string name = g_pfx + "zone" + IntegerToString(ObjectsTotal(0, 0, OBJ_RECTANGLE));
-   if(!ObjectCreate(0, name, OBJ_RECTANGLE, 0, (datetime)t0, p1, (datetime)t1, p2)) return;
-   ObjectSetInteger(0, name, OBJPROP_COLOR, col);
-   ObjectSetInteger(0, name, OBJPROP_FILL, true);
-   ObjectSetInteger(0, name, OBJPROP_BACK, true);
-   ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
-   ObjectSetInteger(0, name, OBJPROP_HIDDEN, true);
-}
-
-// a coloured name box at the right edge, at a price (the price itself is written in it)
-void AxisTag(double price, string title, color col, int prio, bool line, bool dashed)
-{
-   if(line)
-   {
-      string ln = "EPM_TAG_line" + IntegerToString(g_nTg);
-      if(ObjectCreate(0, ln, OBJ_HLINE, 0, 0, price))
-      {
-         ObjectSetInteger(0, ln, OBJPROP_COLOR, col);
-         ObjectSetInteger(0, ln, OBJPROP_STYLE, dashed ? STYLE_DASH : STYLE_SOLID);
-         ObjectSetInteger(0, ln, OBJPROP_WIDTH, 2);
-         ObjectSetInteger(0, ln, OBJPROP_SELECTABLE, false);
-         ObjectSetInteger(0, ln, OBJPROP_HIDDEN, true);
-         ObjectSetInteger(0, ln, OBJPROP_BACK, true);
-      }
-   }
-   string name = "EPM_TAG_box" + IntegerToString(g_nTg);
-   if(!ObjectCreate(0, name, OBJ_EDIT, 0, 0, 0)) return;
-   ObjectSetString(0, name, OBJPROP_TEXT, title + "  " + DoubleToString(price, _Digits));
-   ObjectSetInteger(0, name, OBJPROP_BGCOLOR, col);
-   ObjectSetInteger(0, name, OBJPROP_BORDER_COLOR, col);
-   ObjectSetInteger(0, name, OBJPROP_COLOR, clrWhite);
-   ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 8);
-   ObjectSetString(0, name, OBJPROP_FONT, "Arial Bold");
-   ObjectSetInteger(0, name, OBJPROP_READONLY, true);
-   ObjectSetInteger(0, name, OBJPROP_ALIGN, ALIGN_CENTER);
-   ObjectSetInteger(0, name, OBJPROP_XSIZE, (int)(StringLen(title + "  " + DoubleToString(price, _Digits)) * 9 + 24));
-   ObjectSetInteger(0, name, OBJPROP_YSIZE, 18);
-   ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
-   ObjectSetInteger(0, name, OBJPROP_HIDDEN, true);
-   ArrayResize(g_tgName, g_nTg + 1); ArrayResize(g_tgPrice, g_nTg + 1); ArrayResize(g_tgPrio, g_nTg + 1); ArrayResize(g_tgText, g_nTg + 1);
-   g_tgName[g_nTg] = name; g_tgPrice[g_nTg] = price; g_tgPrio[g_nTg] = prio; g_tgText[g_nTg] = title;
-   g_nTg++;
-}
-
-// a small arrow mark with its name (the site's chart markers)
-void Marker(long t, double price, bool above, color col, string text, double off)
-{
-   string name = g_pfx + "mk" + IntegerToString(g_nLb) + "_" + text;
-   if(ObjectCreate(0, name, OBJ_ARROW, 0, (datetime)t, above ? price + off * 0.4 : price - off * 0.4))
-   {
-      ObjectSetInteger(0, name, OBJPROP_ARROWCODE, above ? 234 : 233);
-      ObjectSetInteger(0, name, OBJPROP_COLOR, col);
-      ObjectSetInteger(0, name, OBJPROP_ANCHOR, above ? ANCHOR_BOTTOM : ANCHOR_TOP);
-      ObjectSetInteger(0, name, OBJPROP_WIDTH, 1);
-      ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
-      ObjectSetInteger(0, name, OBJPROP_HIDDEN, true);
-   }
-   PutText(text, t, above ? price + off * 1.9 : price - off * 1.9, col, above ? 1 : 2, 8, true);
-}
-
-// two names that would be written over each other: the less important one is hidden. Runs again when the chart is moved or zoomed.
-void Declutter()
-{
-   int w = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
-   // the name boxes at the right edge
-   int order[];
-   ArrayResize(order, g_nTg);
-   for(int i = 0; i < g_nTg; i++) order[i] = i;
-   for(int x = 1; x < g_nTg; x++)
-   {
-      int t = order[x];
-      int y = x - 1;
-      while(y >= 0 && g_tgPrio[order[y]] > g_tgPrio[t]) { order[y + 1] = order[y]; y--; }
-      order[y + 1] = t;
-   }
-   int takenY[];
-   ArrayResize(takenY, 0);
-   for(int q = 0; q < g_nTg; q++)
-   {
-      int i = order[q];
-      int px = 0, py = 0;
-      bool ok = ChartTimePriceToXY(0, 0, (datetime)TimeCurrent(), g_tgPrice[i], px, py);
-      bool clash = false;
-      if(ok) for(int z = 0; z < ArraySize(takenY); z++) if(MathAbs(takenY[z] - py) < 19) clash = true;
-      bool show = ok && (!clash || g_tgPrio[i] == 1);
-      ObjectSetInteger(0, g_tgName[i], OBJPROP_TIMEFRAMES, show ? OBJ_ALL_PERIODS : OBJ_NO_PERIODS);
-      if(show)
-      {
-         int bw = (int)ObjectGetInteger(0, g_tgName[i], OBJPROP_XSIZE);
-         ObjectSetInteger(0, g_tgName[i], OBJPROP_XDISTANCE, MathMax(0, w - bw - 2));
-         ObjectSetInteger(0, g_tgName[i], OBJPROP_YDISTANCE, py - 9);
-         int k = ArraySize(takenY);
-         ArrayResize(takenY, k + 1);
-         takenY[k] = py;
-      }
-   }
-   // the names written on the chart
-   int ord2[];
-   ArrayResize(ord2, g_nLb);
-   for(int i = 0; i < g_nLb; i++) ord2[i] = i;
-   for(int x = 1; x < g_nLb; x++)
-   {
-      int t = ord2[x];
-      int y = x - 1;
-      while(y >= 0 && (g_lbPrio[ord2[y]] > g_lbPrio[t] || (g_lbPrio[ord2[y]] == g_lbPrio[t] && g_lbTime[ord2[y]] < g_lbTime[t]))) { ord2[y + 1] = ord2[y]; y--; }
-      ord2[y + 1] = t;
-   }
-   int bx0[], bx1[], by0[], by1[];
-   ArrayResize(bx0, 0); ArrayResize(bx1, 0); ArrayResize(by0, 0); ArrayResize(by1, 0);
-   for(int q = 0; q < g_nLb; q++)
-   {
-      int i = ord2[q];
-      int px = 0, py = 0;
-      bool ok = ChartTimePriceToXY(0, 0, (datetime)g_lbTime[i], g_lbPrice[i], px, py);
-      if(!ok) { ObjectSetInteger(0, g_lbName[i], OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS); continue; }
-      int hw = g_lbW[i] / 2 + 4;
-      int x0 = px - hw, x1 = px + hw, y0 = py - 14, y1 = py + 14;
-      bool clash = false;
-      for(int z = 0; z < ArraySize(bx0); z++) if(x0 < bx1[z] && bx0[z] < x1 && y0 < by1[z] && by0[z] < y1) clash = true;
-      bool show = !clash || g_lbPrio[i] == 1;
-      ObjectSetInteger(0, g_lbName[i], OBJPROP_TIMEFRAMES, show ? OBJ_ALL_PERIODS : OBJ_NO_PERIODS);
-      if(show)
-      {
-         int k = ArraySize(bx0);
-         ArrayResize(bx0, k + 1); ArrayResize(bx1, k + 1); ArrayResize(by0, k + 1); ArrayResize(by1, k + 1);
-         bx0[k] = x0; bx1[k] = x1; by0[k] = y0; by1[k] = y1;
-      }
-   }
-   ChartRedraw();
-}
-
-// the whole drawing of one setup, like the site
-void DrawAll(SmcResult &r, int secs, long lastT)
-{
-   ClearDrawing();
-   g_pfx = "EPM_D_";
-   long gutter = lastT + (long)secs * 40;
-   long endT = gutter;
-   double vis = ChartGetDouble(0, CHART_PRICE_MAX) - ChartGetDouble(0, CHART_PRICE_MIN);
-   double off = vis > 0 ? vis * 0.03 : _Point * 20;
-   color bgc = (color)ChartGetInteger(0, CHART_COLOR_BACKGROUND);
-   if(r.ctl.who != 0)
-   {
-      // who is in control: written in the corner
-      string cn = "EPM_D_ctl";
-      if(ObjectCreate(0, cn, OBJ_LABEL, 0, 0, 0))
-      {
-         ObjectSetString(0, cn, OBJPROP_TEXT, r.ctl.who == 1 ? "BUYERS IN CONTROL" : "SELLERS IN CONTROL");
-         ObjectSetInteger(0, cn, OBJPROP_COLOR, r.ctl.who == 1 ? C_UP() : C_DOWN());
-         ObjectSetInteger(0, cn, OBJPROP_FONTSIZE, 9);
-         ObjectSetString(0, cn, OBJPROP_FONT, "Consolas");
-         ObjectSetInteger(0, cn, OBJPROP_CORNER, CORNER_RIGHT_LOWER);
-         ObjectSetInteger(0, cn, OBJPROP_ANCHOR, ANCHOR_RIGHT_LOWER);
-         ObjectSetInteger(0, cn, OBJPROP_XDISTANCE, 12);
-         ObjectSetInteger(0, cn, OBJPROP_YDISTANCE, 24);
-         ObjectSetInteger(0, cn, OBJPROP_SELECTABLE, false);
-         ObjectSetInteger(0, cn, OBJPROP_HIDDEN, true);
-      }
-      // the line the other side must close beyond
-      if(r.ctl.hasFlip)
-      {
-         Segment(r.ctl.flipPrice, r.ctl.flipTime, endT, clrWhite, "", clrWhite, lastT, 2, true, false, secs);
-         string fk = r.ctl.flipKind == 1 ? "LAST LOWER HIGH" : (r.ctl.flipKind == 2 ? "LAST HIGH" : (r.ctl.flipKind == 3 ? "LAST HIGHER LOW" : "LAST LOW"));
-         AxisTag(r.ctl.flipPrice, fk, Rgb(102, 102, 102), 2, false, false);
-      }
-      // the small marks read from the candles
-      for(int i = 0; i < r.ctl.nEvents; i++)
-      {
-         string t = "BC";
-         int code = r.ctl.events[i].code;
-         if(code == 2) t = "SC"; else if(code == 3) t = "SWL"; else if(code == 4) t = "SWH"; else if(code == 5) t = "BR";
-         else if(code == 6) t = "SR"; else if(code == 7) t = "SO"; else if(code == 8) t = "RL"; else if(code == 9) t = "RH";
-         Marker(r.ctl.events[i].time, r.ctl.events[i].price, r.ctl.events[i].above, r.ctl.events[i].green ? C_UP() : C_DOWN(), t, off);
-      }
-   }
-   if(!r.found) { Declutter(); return; }
-   bool sell = !r.isBuy;
-   // ---- the zone
-   color zFill = sell ? Blend(248, 152, 136, 0.26) : Blend(112, 216, 184, 0.24);
-   color zEdge = sell ? Rgb(248, 152, 136) : Rgb(112, 216, 184);
-   Zone(r.zoneStartTime, endT, r.zoneBottom, r.zoneTop, zFill);
-   Segment(r.zoneTop, r.zoneStartTime, endT, zEdge, "", zEdge, lastT, 1, false, false, secs);
-   Segment(r.zoneBottom, r.zoneStartTime, endT, zEdge, "", zEdge, lastT, 1, false, false, secs);
-   string zlabel = (sell ? "SELL" : "BUY") + " ENTRY AREA · " + (sell ? "SUPPLY" : "DEMAND") + " ZONE · " + (r.touched ? "MITIGATED" : "UNMITIGATED");
-   PutText(zlabel, lastT + (long)secs * 21, (r.zoneTop + r.zoneBottom) / 2, clrWhite, 0, 8, false);
-   // ---- BOS, the target, the inducements and the sweep
-   Segment(r.bosLevel, r.bosFrom, r.bosTo, C_BOS, "BOS", C_BOS, (r.bosFrom + r.bosTo) / 2, 2, false, false, secs);
-   Segment(r.targetPrice, r.targetFrom, endT, C_TARGET(), sell ? "SSL" : "BSL", C_TARGET(), lastT - (long)secs * 20, 1, false, false, secs);
-   if(r.hasMinor)
-   {
-      long to = r.minorTo > 0 ? r.minorTo : (r.minorPending ? endT : lastT);
-      Segment(r.minorPrice, r.minorFrom, to, clrWhite, "MI", clrWhite, (r.minorFrom + to) / 2, 1, r.minorPending, false, secs);
-   }
-   if(r.hasMajor)
-   {
-      long to = r.majorTo > 0 ? r.majorTo : (r.majorPending ? endT : lastT);
-      Segment(r.majorPrice, r.majorFrom, to, C_MAJOR(), "MIT", C_MAJOR(), (r.majorFrom + to) / 2, 2, r.majorPending, false, secs);
-      if(!r.majorPending) Marker(r.majorTo, r.majorPrice, sell, C_SWEEP(), "LS", off);
-   }
-   // ---- POC: the most-traded price of the drop (bold when it sits in the zone)
-   if(r.hasPoc)
-   {
-      Segment(r.pocPrice, r.pocFrom, endT, C_POC(), "", C_POC(), lastT, r.pocNear ? 2 : 1, !r.pocNear, false, secs);
-      AxisTag(r.pocPrice, r.pocNear ? "POC + ZONE" : "POC", Rgb(96, 68, 101), 2, false, false);
-   }
-   // ---- MSS and the internal liquidity
-   if(r.hasMss)
-   {
-      long to = r.mssTo > 0 ? r.mssTo : endT;
-      Segment(r.mssPrice, r.mssFrom, to, C_MSS(), "MSS", C_MSS(), (r.mssFrom + (r.mssTo > 0 ? r.mssTo : lastT)) / 2, 2, false, false, secs);
-   }
-   for(int i = 0; i < r.ilCount; i++)
-   {
-      long to = r.ilTo[i] > 0 ? r.ilTo[i] : endT;
-      string nm = "IL-" + IntegerToString(i + 1) + (r.ilBroken[i] ? " broken" : "");
-      Segment(r.ilPrice[i], r.ilFrom[i], to, r.ilBroken[i] ? C_BROKEN() : C_LINE(), nm, r.ilBroken[i] ? C_BROKEN() : Rgb(226, 232, 240), lastT - (long)secs * 10, 1, r.ilBroken[i], false, secs);
-   }
-   // ---- the trade box and its tags
-   if(r.hasRef && r.hasPlan)
-   {
-      bool faint = r.planned;
-      Zone(r.refFromTime, endT, r.entry, r.takeProfit, faint ? Blend(45, 212, 191, 0.10) : Blend(45, 212, 191, 0.22));
-      Zone(r.refFromTime, endT, r.entry, r.stopLoss, faint ? Blend(245, 158, 11, 0.08) : Blend(245, 158, 11, 0.18));
-      double rr = MathAbs(r.takeProfit - r.entry) / (MathAbs(r.stopLoss - r.entry) > 0 ? MathAbs(r.stopLoss - r.entry) : 1.0);
-      AxisTag(r.entry, faint ? "Entry " + (sell ? "SELL" : "BUY") + " (planned, on MSS break)" : "ENTRY " + (sell ? "SELL" : "BUY"), C_ENTRY(), 1, true, faint);
-      AxisTag(r.stopLoss, "SL", C_SL(), 1, true, false);
-      AxisTag(r.takeProfit, "TP · RR 1:" + DoubleToString(rr, 1), C_TP(), 1, true, false);
-   }
-   else if(r.hasRef && r.hasArea)
-   {
-      Zone(r.refFromTime, endT, r.entry, r.takeProfit, Blend(45, 212, 191, 0.10));
-      Zone(r.refFromTime, endT, r.entry, r.stopLoss, Blend(245, 158, 11, 0.08));
-      double rr = MathAbs(r.takeProfit - r.entry) / (MathAbs(r.stopLoss - r.entry) > 0 ? MathAbs(r.stopLoss - r.entry) : 1.0);
-      AxisTag(r.entry, (sell ? "SELL" : "BUY") + " ENTRY AREA", C_ENTRY(), 1, true, true);
-      AxisTag(r.stopLoss, "SL (idea fails)", C_SL(), 1, true, true);
-      AxisTag(r.takeProfit, "TP · RR 1:" + DoubleToString(rr, 1), C_TP(), 1, true, true);
-   }
-   if(r.hasPartial) AxisTag(r.partialTp, "TP1 · POC", Rgb(96, 68, 101), 3, true, true);
-   if(r.entryTime > 0) Marker(r.entryTime, r.entry, sell, C_ENTRY(), sell ? "ES" : "EB", off);
-   if(r.exitTime > 0) Marker(r.exitTime, r.exitKind == 2 ? r.takeProfit : r.stopLoss, r.exitKind == 2 ? !sell : sell, r.exitKind == 2 ? C_TP() : C_SL(), r.exitKind == 2 ? "TARGET ✓" : "SL", off);
-   // ---- the market's swings: HH / HL (rising) green, LH / LL (falling) red
-   for(int i = 0; i < r.nSwings; i++)
-   {
-      int tg = r.swings[i].tag;
-      string t = tg == 1 ? "HH" : (tg == 2 ? "HL" : (tg == 3 ? "LH" : "LL"));
-      bool rising = (tg == 1 || tg == 2);
-      PutText(t, r.swings[i].time, r.swings[i].high ? r.swings[i].price + off * 0.5 : r.swings[i].price - off * 0.5, rising ? C_UP() : C_DOWN(), r.swings[i].high ? 1 : 2, 8, true);
-   }
-   Declutter();
-}
-
-
-//==================== ABR: the list of short names (same as the site) ====================
-bool g_abrOpen = false;
-void BuildAbr()
-{
-   ObjectsDeleteAll(0, "EPM_ABR_");
-   if(!g_abrOpen) return;
-   string k[] = {"BC","SC","BR","SR","SO","RL","SWL","SWH","RH","HH","HL","LH","LL","LS","BOS","POC","IL","MIT","MI","SEA","BEA","SZ","DZ","MTG","UMT","SSL","BSL"};
-   string v[] = {"Buyers confirmed","Sellers confirmed","Buyers react","Sellers react","Strong sell-off","Strong rally","Sweep of the low","Sweep of the high","Retest held","Higher high","Higher low","Lower high","Lower low","Liquidity sweep","Break of structure","Point of control","Internal liquidity","Major inducement (trap)","Minor inducement","Sell entry area","Buy entry area","Supply zone","Demand zone","Mitigated","Unmitigated","Sell side liquidity","Buy side liquidity"};
-   int n = ArraySize(k);
-   string bg = "EPM_ABR_bg";
-   if(ObjectCreate(0, bg, OBJ_RECTANGLE_LABEL, 0, 0, 0))
-   {
-      ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, 8);
-      ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, 62);
-      ObjectSetInteger(0, bg, OBJPROP_XSIZE, 250);
-      ObjectSetInteger(0, bg, OBJPROP_YSIZE, 12 + n * 17);
-      ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, Rgb(30, 34, 45));
-      ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, Rgb(70, 78, 95));
-      ObjectSetInteger(0, bg, OBJPROP_SELECTABLE, false);
-      ObjectSetInteger(0, bg, OBJPROP_HIDDEN, true);
-   }
-   for(int i = 0; i < n; i++)
-   {
-      for(int c = 0; c < 2; c++)
-      {
-         string nm = "EPM_ABR_" + IntegerToString(i) + "_" + IntegerToString(c);
-         if(!ObjectCreate(0, nm, OBJ_LABEL, 0, 0, 0)) continue;
-         ObjectSetString(0, nm, OBJPROP_TEXT, c == 0 ? k[i] : v[i]);
-         ObjectSetInteger(0, nm, OBJPROP_COLOR, c == 0 ? Rgb(226, 232, 240) : Rgb(170, 178, 192));
-         ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 9);
-         ObjectSetString(0, nm, OBJPROP_FONT, "Arial");
-         ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, c == 0 ? 18 : 70);
-         ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 68 + i * 17);
-         ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
-         ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
-      }
-   }
-   ChartRedraw();
-}
-
-void MakeAbrButton()
-{
-   string b = "EPM_ABRBTN";
-   if(ObjectFind(0, b) >= 0) return;
-   if(!ObjectCreate(0, b, OBJ_BUTTON, 0, 0, 0)) return;
-   ObjectSetString(0, b, OBJPROP_TEXT, "ABR");
-   ObjectSetInteger(0, b, OBJPROP_XDISTANCE, 8);
-   ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 34);
-   ObjectSetInteger(0, b, OBJPROP_XSIZE, 56);
-   ObjectSetInteger(0, b, OBJPROP_YSIZE, 22);
-   ObjectSetInteger(0, b, OBJPROP_FONTSIZE, 9);
-   ObjectSetInteger(0, b, OBJPROP_COLOR, Rgb(226, 232, 240));
-   ObjectSetInteger(0, b, OBJPROP_BGCOLOR, Rgb(30, 34, 45));
-   ObjectSetInteger(0, b, OBJPROP_BORDER_COLOR, Rgb(70, 78, 95));
-   ObjectSetInteger(0, b, OBJPROP_SELECTABLE, false);
-   ObjectSetInteger(0, b, OBJPROP_HIDDEN, true);
-}
-
-
-//==================== REAL VOLUME (the POC is weighed by it, like the site) ====================
-// crypto: Binance volume (needs the two Binance addresses in Tools > Options > Expert Advisors > Allow WebRequest)
-// everything else: the tick count of each candle
-string g_binSym = "";     // crypto: the Binance market (BTCUSDT ...)
-string g_yahooSym = "";   // indices, gold, oil, forex: the CME futures on Yahoo (ES=F, NQ=F, GC=F, 6E=F ...)
-struct VolBook { long t[]; double v[]; long last; long failAt; bool warned; };
-VolBook g_vb[2];
-
-string BinanceSymbolOf(string sym)
-{
-   string base[] = {"BTC","ETH","LTC","BCH","XRP","SOL","DOGE","ADA","BNB","LINK","DOT","AVAX"};
-   string u = sym;
-   StringToUpper(u);
-   for(int i = 0; i < ArraySize(base); i++)
-      if(StringFind(u, base[i]) == 0 && StringFind(u, "USD", StringLen(base[i])) == StringLen(base[i])) return base[i] + "USDT";
-   return "";
-}
-
-// the CME futures that carry the real volume of this market ("" = none known)
-string YahooSymbolOf(string name, string sym)
-{
-   string key = name + "|" + sym;
-   StringToUpper(key);
-   string k[] = {"US 500","SP 500","US500","US TECH 100","USTEC","NAS100","WALL STREET","US30","XAUUSD","GOLD","XAGUSD","SILVER","BRENT","US OIL","WTI","XTIUSD","EUR/USD","EURUSD","GBP/USD","GBPUSD","AUD/USD","AUDUSD","NZD/USD","NZDUSD","USD/JPY","USDJPY","USD/CHF","USDCHF","USD/CAD","USDCAD"};
-   string y[] = {"ES=F","ES=F","ES=F","NQ=F","NQ=F","NQ=F","YM=F","YM=F","GC=F","GC=F","SI=F","SI=F","BZ=F","CL=F","CL=F","CL=F","6E=F","6E=F","6B=F","6B=F","6A=F","6A=F","6N=F","6N=F","6J=F","6J=F","6S=F","6S=F","6C=F","6C=F"};
-   for(int i = 0; i < ArraySize(k); i++)
-      if(StringFind(key, k[i]) >= 0) return y[i];
-   return "";
-}
-
-// Yahoo futures candles (5 or 15 minutes, GMT). Needs https://query1.finance.yahoo.com and https://query2.finance.yahoo.com in Allow WebRequest.
-bool LoadYahoo(int slot, ENUM_TIMEFRAMES tf)
-{
-   string iv  = tf == PERIOD_M5 ? "5m" : "15m";
-   string rng = tf == PERIOD_M5 ? "5d" : "1mo";
-   string hosts[2] = {"https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"};
-   string kT = "\"timestamp\":[";
-   string kV = "\"volume\":[";
-   for(int h = 0; h < 2; h++)
-   {
-      string url = hosts[h] + "/v8/finance/chart/" + g_yahooSym + "?interval=" + iv + "&range=" + rng;
-      StringReplace(url, "=F", "%3DF");
-      char post[], res[];
-      string rh;
-      ResetLastError();
-      int code = WebRequest("GET", url, "User-Agent: Mozilla/5.0\r\n", 5000, post, res, rh);
-      if(code != 200) continue;
-      string body = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
-      int ts = StringFind(body, kT);
-      if(ts < 0) continue;
-      int vs = StringFind(body, kV, ts);
-      if(vs < 0) continue;
-      ts += StringLen(kT); vs += StringLen(kV);
-      int te = StringFind(body, "]", ts);
-      int ve = StringFind(body, "]", vs);
-      if(te < 0 || ve < 0) continue;
-      string tsx[], vsx[];
-      int nt = StringSplit(StringSubstr(body, ts, te - ts), ',', tsx);
-      int nv = StringSplit(StringSubstr(body, vs, ve - vs), ',', vsx);
-      int n = MathMin(nt, nv);
-      if(n < 50) continue;
-      ArrayResize(g_vb[slot].t, n); ArrayResize(g_vb[slot].v, n);
-      for(int i = 0; i < n; i++)
-      {
-         g_vb[slot].t[i] = StringToInteger(tsx[i]);
-         g_vb[slot].v[i] = (StringFind(vsx[i], "null") >= 0) ? 0.0 : StringToDouble(vsx[i]);   // a candle with no volume = 0
-      }
-      return true;
-   }
-   return false;
-}
-
-bool LoadBinance(int slot, ENUM_TIMEFRAMES tf)
-{
-   string iv = tf == PERIOD_M5 ? "5m" : "15m";
-   string hosts[2] = {"https://data-api.binance.vision", "https://api.binance.com"};
-   for(int h = 0; h < 2; h++)
-   {
-      string url = hosts[h] + "/api/v3/klines?symbol=" + g_binSym + "&interval=" + iv + "&limit=1000";
-      char post[], res[];
-      string rh;
-      ResetLastError();
-      int code = WebRequest("GET", url, "", 4000, post, res, rh);
-      if(code != 200) continue;
-      string body = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
-      long tt[]; double vv[];
-      ArrayResize(tt, 0); ArrayResize(vv, 0);
-      int pos = 1, n = 0;
-      while(true)
-      {
-         int a = StringFind(body, "[", pos);
-         if(a < 0) break;
-         int b = StringFind(body, "]", a);
-         if(b < 0) break;
-         string row = StringSubstr(body, a + 1, b - a - 1);
-         pos = b + 1;
-         string f[];
-         if(StringSplit(row, ',', f) < 6) continue;
-         StringReplace(f[5], "\"", "");
-         ArrayResize(tt, n + 1); ArrayResize(vv, n + 1);
-         tt[n] = (long)(StringToInteger(f[0]) / 1000);
-         vv[n] = StringToDouble(f[5]);
-         n++;
-      }
-      if(n < 50) continue;
-      ArrayResize(g_vb[slot].t, n); ArrayResize(g_vb[slot].v, n);
-      for(int i = 0; i < n; i++) { g_vb[slot].t[i] = tt[i]; g_vb[slot].v[i] = vv[i]; }
-      return true;
-   }
-   return false;
-}
-
-// refresh the Binance candles when they are older than 30 s (a failed try waits 60 s)
-void RefreshVolume(int slot, ENUM_TIMEFRAMES tf)
-{
-   if(!UseRealVolume || (g_binSym == "" && g_yahooSym == "")) return;
-   long now = (long)TimeLocal();
-   long every = g_binSym != "" ? 30 : 60;
-   if(now - g_vb[slot].last < every || now - g_vb[slot].failAt < 60) return;
-   bool ok = g_binSym != "" ? LoadBinance(slot, tf) : LoadYahoo(slot, tf);
-   if(ok) { g_vb[slot].last = now; g_vb[slot].warned = false; }
-   else
-   {
-      g_vb[slot].failAt = now;
-      if(!g_vb[slot].warned)
-      {
-         g_vb[slot].warned = true;
-         if(g_binSym != "") Print("Binance volume not reachable. Add https://data-api.binance.vision and https://api.binance.com in Tools > Options > Expert Advisors > Allow WebRequest. Using the tick count meanwhile.");
-         else Print("Futures volume not reachable. Add https://query1.finance.yahoo.com and https://query2.finance.yahoo.com in Tools > Options > Expert Advisors > Allow WebRequest. Using the tick count meanwhile.");
-      }
-   }
-}
-
-// the volume of one candle (server time in, Binance is on GMT)
-double VolumeOf(int slot, long serverTime, long tickVol)
-{
-   int n = ArraySize(g_vb[slot].t);
-   if(UseRealVolume && (g_binSym != "" || g_yahooSym != "") && n > 0)
-   {
-      long gmt = serverTime - ServerOffsetSeconds();
-      int lo = 0, hi = n - 1;
-      while(lo <= hi)
-      {
-         int mid = (lo + hi) / 2;
-         if(g_vb[slot].t[mid] == gmt) return g_vb[slot].v[mid];
-         if(g_vb[slot].t[mid] < gmt) lo = mid + 1; else hi = mid - 1;
-      }
-      return 0.0;   // the feed is loaded but has no candle here: never mix real volume with tick counts
-   }
-   return (double)tickVol;
-}
-
-//--- the touch of the entry (1-minute candles since the entry level was set) ---
-// returns 1 = touched (touchTime set), -1 = price went past the stop first, 0 = not yet
-int EntryTouch(SmcResult &r, long now, long &touchTime)
-{
-   MqlRates m1[];
-   ArraySetAsSeries(m1, false);
-   int g = CopyRates(_Symbol, PERIOD_M1, (datetime)r.refFromTime, (datetime)now, m1);
-   if(g <= 0) return 0;
-   for(int i = 0; i < g; i++)
-   {
-      if((long)m1[i].time < r.refFromTime) continue;
-      bool sell = !r.isBuy;
-      if(sell ? m1[i].high >= r.stopLoss : m1[i].low <= r.stopLoss) return -1;
-      if(sell ? m1[i].high >= r.entry : m1[i].low <= r.entry) { touchTime = (long)m1[i].time; return 1; }
-   }
-   return 0;
-}
-
-//--- trading ----------------------------------------------------------
-void OpenTrade(string id, bool buy)
-{
-   if(!g_listed) { Print("Not traded: ", _Symbol, " is not in MarketMap (alerts only)."); return; }
-   if(OurPositions() >= MaxOpen) { Print("Not opened: ", MaxOpen, " trades already open"); return; }
-   string sym = _Symbol;
-   if(!SymbolSelect(sym, true)) { Print("Symbol not found: ", sym); return; }
+   if(!SymbolSelect(sym, true)) { Print("Symbol not found on this account: ", sym); GlobalVariableSet(SeenKey(id), 1); return; }
+   if(OurPositions() >= MaxOpen) return;
    // netting account: only one position per market, a second signal would merge into it or close it, so skip it
-   if(AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING && PositionSelect(sym)) { Print("Netting account: already in a ", sym, " trade, new signal skipped."); return; }
+   if(AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING && PositionSelect(sym))
+   { Print("Netting account: already in a ", sym, " trade, new signal skipped."); GlobalVariableSet(SeenKey(id), 1); return; }
+
    double step = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
-   double vol  = MathFloor(g_myLots / step + 1e-9) * step;
+   double vol  = MathFloor(lots / step + 1e-9) * step;
    vol = MathMax(vol, SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN));
    int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+
    bool ok;
-   string tag = SeenKey(id);
-   if(buy)
+   if(side == "BUY")
    {
       double px = SymbolInfoDouble(sym, SYMBOL_ASK);
       double sl = NormalizeDouble(px * (1.0 - StopPercent / 100.0), digits);
-      ok = trade.Buy(vol, sym, 0, sl, 0, tag);
-      if(!ok && trade.ResultRetcode() == TRADE_RETCODE_INVALID_FILL) { trade.SetTypeFilling(ORDER_FILLING_IOC); ok = trade.Buy(vol, sym, 0, sl, 0, tag); }
+      ok = trade.Buy(vol, sym, 0, sl, 0, "EPM");
    }
    else
    {
       double px = SymbolInfoDouble(sym, SYMBOL_BID);
       double sl = NormalizeDouble(px * (1.0 + StopPercent / 100.0), digits);
-      ok = trade.Sell(vol, sym, 0, sl, 0, tag);
-      if(!ok && trade.ResultRetcode() == TRADE_RETCODE_INVALID_FILL) { trade.SetTypeFilling(ORDER_FILLING_IOC); ok = trade.Sell(vol, sym, 0, sl, 0, tag); }
+      ok = trade.Sell(vol, sym, 0, sl, 0, "EPM");
    }
-   if(ok) Print("OPENED ", buy ? "BUY " : "SELL ", sym, " ", DoubleToString(vol, 2), " lots for ", id);
-   else   Print("Could not open ", buy ? "BUY " : "SELL ", sym, ": ", trade.ResultRetcodeDescription());
+   if(ok) { GlobalVariableSet(SeenKey(id), 1); Print("Opened ", side, " ", sym, " for signal ", id); }
+   else   Print("Could not open ", side, " ", sym, ": ", trade.ResultRetcodeDescription());
 }
 
-//--- the ladder: lock exactly at the level reached ---------------------
+void ReadSignals()
+{
+   string body = Fetch();
+   if(body == "") return;
+
+   int lv = StringFind(body, "\"levels\":[");
+   if(lv >= 0)
+   {
+      int s = lv + 10, e = StringFind(body, "]", s);
+      if(e > s) LoadLevels(StringSubstr(body, s, e - s));
+   }
+
+   int sg = StringFind(body, "\"signals\":[");
+   if(sg < 0) return;
+   string rest = StringSubstr(body, sg);
+   int p = 0;
+   while(true)
+   {
+      int a = StringFind(rest, "{\"id\"", p);
+      if(a < 0) break;
+      int b = StringFind(rest, "}", a);
+      if(b < 0) break;
+      string obj = StringSubstr(rest, a, b - a + 1);
+      p = b + 1;
+
+      string id = GetStr(obj, "id");
+      if(id == "" || GlobalVariableCheck(SeenKey(id))) continue;
+      if(GetStr(obj, "status") != "open") { GlobalVariableSet(SeenKey(id), 1); continue; }
+      if(GetNum(obj, "ageSeconds") > MaxAgeSeconds) { GlobalVariableSet(SeenKey(id), 1); continue; }
+      OpenSignal(id, GetStr(obj, "name"), GetStr(obj, "side"));
+   }
+}
+
+//--- the ladder: lock exactly at the level reached ------------------
 void ManageLadder()
 {
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
       ulong t = PositionGetTicket(i);
       if(t == 0 || PositionGetInteger(POSITION_MAGIC) != MagicNumber) continue;
+
       string sym   = PositionGetString(POSITION_SYMBOL);
       bool   buy   = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY;
       double open  = PositionGetDouble(POSITION_PRICE_OPEN);
@@ -1665,7 +229,9 @@ void ManageLadder()
       double tp    = PositionGetDouble(POSITION_TP);
       double cur   = buy ? SymbolInfoDouble(sym, SYMBOL_BID) : SymbolInfoDouble(sym, SYMBOL_ASK);
       int    digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
-      double movePct = (buy ? (cur - open) : (open - cur)) / open * 100.0;
+
+      double movePct = (buy ? (cur - open) : (open - cur)) / open * 100.0;   // in favour of the trade
+
       double level = 0;
       for(int k = 0; k < ArraySize(g_levels); k++) if(movePct >= g_levels[k] - 1e-9) level = g_levels[k];
       // endless ladder: past the last step, keep adding steps of the same size (the gap between the last two steps)
@@ -1676,6 +242,7 @@ void ManageLadder()
          if(stepSz > 0) level = g_levels[nl - 1] + MathFloor((movePct - g_levels[nl - 1]) / stepSz + 1e-9) * stepSz;
       }
       if(level <= 0) continue;
+
       double newSl = NormalizeDouble(buy ? open * (1.0 + level / 100.0) : open * (1.0 - level / 100.0), digits);
       bool better = (sl == 0) || (buy ? newSl > sl : newSl < sl);
       if(!better) continue;
@@ -1689,133 +256,56 @@ void ManageLadder()
    }
 }
 
-//--- the signal history file: MQL5\\Files in the common folder, EpmSignals.csv (opens in Excel) ---
-void LogSignal(string tfName, bool isBuy, double entry, double stop, double target, string status)
+//--- signals handed over by the EpmSmartMoneySignals robot (shared inside this MT5) ---
+void ReadSmartMoney()
 {
-   string file = "EpmSignals.csv";
-   int h = FileOpen(file, FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, ',');
-   if(h == INVALID_HANDLE) return;
-   if(FileSize(h) == 0) FileWrite(h, "time_gmt", "market", "symbol", "timeframe", "side", "entry", "stop", "target", "what_happened");
-   FileSeek(h, 0, SEEK_END);
-   FileWrite(h, TimeToString(TimeGMT(), TIME_DATE | TIME_MINUTES | TIME_SECONDS), g_name, _Symbol, tfName, isBuy ? "BUY" : "SELL",
-             DoubleToString(entry, _Digits), DoubleToString(stop, _Digits), DoubleToString(target, _Digits), status);
-   FileClose(h);
-}
-
-//--- hand a signal to the EpmTradingBot (it reads these shared values and opens the trade) ---
-void PublishSignal(string id, bool isBuy)
-{
-   ulong h = 5381;
-   for(int i = 0; i < StringLen(id); i++) h = h * 33 + (ulong)StringGetCharacter(id, i);
-   GlobalVariableSet("EPMSM|" + _Symbol + "|" + (string)h, (double)((long)TimeCurrent() * 2 + (isBuy ? 1 : 0)));
-}
-
-//--- one look at one timeframe ----------------------------------------
-void LookAt(ENUM_TIMEFRAMES tf, int slot)
-{
-   int secs = PeriodSeconds(tf);
-   MqlRates rates[];
-   ArraySetAsSeries(rates, false);
-   int got = CopyRates(_Symbol, tf, 0, SMC_MAX_CANDLES + 2, rates);
-   if(got < SMC_MIN_CANDLES + 2) { g_status[slot] = TfName(tf) + ": loading candles..."; return; }
-   long now = (long)TimeCurrent();
-   bool forming = ((long)rates[got - 1].time + secs > now);
-   int closedN = forming ? got - 1 : got;
-   CandleList closed;
-   RefreshVolume(slot, tf);
-   for(int i = 0; i < closedN; i++) closed.Add((long)rates[i].time, rates[i].open, rates[i].high, rates[i].low, rates[i].close, VolumeOf(slot, (long)rates[i].time, rates[i].tick_volume));
-   SmcResult r;
-   if(forming) AnalyseSmc(closed, true, (long)rates[got - 1].time, rates[got - 1].open, rates[got - 1].high, rates[got - 1].low, rates[got - 1].close, now, r);
-   else        AnalyseSmc(closed, false, 0, 0, 0, 0, 0, now, r);
-   g_status[slot] = TfName(tf) + ": " + StateText(r);
-
-   if(DrawOnChart && slot == g_drawSlot)
+   for(int i = GlobalVariablesTotal() - 1; i >= 0; i--)
    {
-      string key = IntegerToString((long)r.found) + "|" + IntegerToString(r.state) + "|" + IntegerToString(r.zoneStartTime) + "|" + DoubleToString(r.entry, 5) + "|" + DoubleToString(r.stopLoss, 5)
-                 + "|" + IntegerToString((long)r.touched) + "|" + DoubleToString(r.mssPrice, 5) + "|" + DoubleToString(r.majorPrice, 5) + "|" + DoubleToString(r.minorPrice, 5) + "|" + IntegerToString(r.lastClosedTime)
-                 + "|" + IntegerToString(r.ctl.who) + "|" + IntegerToString(r.ctl.nEvents) + "|" + IntegerToString(r.entryTime) + "|" + IntegerToString(r.exitTime) + "|" + IntegerToString(r.ilCount);
-      if(key != g_lastDrawKey[slot])
+      string nm = GlobalVariableName(i);
+      if(StringFind(nm, "EPMSM|") != 0) continue;
+      long v = (long)GlobalVariableGet(nm);
+      long created = v / 2;
+      bool buy = (v % 2) == 1;
+      long age = (long)TimeCurrent() - created;
+      if(GlobalVariableCheck(SeenKey(nm)))
       {
-         g_lastDrawKey[slot] = key;
-         DrawAll(r, secs, r.lastClosedTime > 0 ? r.lastClosedTime : (long)rates[closedN - 1].time);
+         if(age > 86400) { GlobalVariableDel(nm); GlobalVariableDel(SeenKey(nm)); }   // tidy up old ones
+         continue;
       }
+      if(age > MaxAgeSeconds) { GlobalVariableSet(SeenKey(nm), 1); continue; }
+      string p[];
+      if(StringSplit(nm, '|', p) < 3) continue;
+      string sym = p[1];
+      double lots = Lots;
+      bool listed = false;
+      for(int k = 0; k < ArraySize(g_symbols); k++) if(g_symbols[k] == sym) { lots = g_lots[k]; listed = true; }
+      if(!listed) { GlobalVariableSet(SeenKey(nm), 1); continue; }   // only the markets in MarketMap are traded
+      OpenSymbol(nm, sym, lots, buy ? "BUY" : "SELL");
    }
-
-   if(!r.found || !r.hasRef) return;
-   if(r.state != ST_WAIT_ZONE && r.state != ST_SWEEP && r.state != ST_READY) return;
-   bool sell = !r.isBuy;
-   bool ordered = sell ? (r.takeProfit < r.entry && r.entry < r.stopLoss) : (r.stopLoss < r.entry && r.entry < r.takeProfit);
-   if(!ordered) return;
-   string id = g_name + "|" + TfName(tf) + "|" + (r.isBuy ? "BUY" : "SELL") + "|" + IntegerToString(r.zoneStartTime);
-   if(GlobalVariableCheck(SeenKey(id))) return;
-   long touchTime = 0;
-   int tch = EntryTouch(r, now, touchTime);
-   if(tch != 1) return;
-   // a signal: once per setup
-   GlobalVariableSet(SeenKey(id), 1);
-   string msg = "SIGNAL " + (r.isBuy ? "BUY " : "SELL ") + g_name + " " + TfName(tf) + "  entry " + DoubleToString(r.entry, _Digits) + "  stop " + DoubleToString(r.stopLoss, _Digits) + "  target " + DoubleToString(r.takeProfit, _Digits);
-   if(now - touchTime > FreshSeconds) { Print(msg, "  - too late (", (int)(now - touchTime), " s after the touch), not traded"); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "too late (" + IntegerToString((int)(now - touchTime)) + " s after the touch), not traded"); return; }
-   Print(msg);
-   if(PopupAlert) Alert(msg);
-   if(!TradeEnabled) { Print("TradeEnabled is false, no trade opened."); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "alert only, not traded"); return; }
-   if(!SessionOk(touchTime)) { Print("Not traded: outside the trading hours (", Sessions, " GMT)"); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "outside trading hours, not traded"); return; }
-   LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "traded by this robot");
-   OpenTrade(id, r.isBuy);
 }
 
 //--- events ----------------------------------------------------------
 int OnInit()
 {
+   if(Source != "smartmoney" && SignalsKey == "") { Print("Enter SignalsKey in the robot's inputs."); return INIT_PARAMETERS_INCORRECT; }
    LoadMap();
    LoadLevels(LadderLevels);
-   g_name = _Symbol;
-   g_myLots = Lots;
-   g_binSym = BinanceSymbolOf(_Symbol);
-   for(int i = 0; i < ArraySize(g_symbols); i++)
-      if(g_symbols[i] == _Symbol) { g_name = g_names[i]; g_myLots = g_lots[i] > 0 ? g_lots[i] : Lots; g_listed = true; }
-   g_yahooSym = (g_binSym == "") ? YahooSymbolOf(g_name, _Symbol) : "";
-   string ss[];
-   if(StringSplit(Sessions, '-', ss) == 2) { g_sessFrom = (int)StringToInteger(Trim(ss[0])); g_sessTo = (int)StringToInteger(Trim(ss[1])); }
-   g_drawSlot = (UseM15 && (_Period == PERIOD_M15 || !UseM5)) ? 1 : 0;
    trade.SetExpertMagicNumber(MagicNumber);
    trade.SetDeviationInPoints(100);
    trade.SetTypeFilling(ORDER_FILLING_FOK);
-   g_lastDrawKey[0] = ""; g_lastDrawKey[1] = ""; g_status[0] = ""; g_status[1] = "";
-   if(DrawOnChart)
-   {
-      ChartSetInteger(0, CHART_SHIFT, true);               // empty space on the right for the names, like the site
-      ChartSetDouble(0, CHART_SHIFT_SIZE, 35.0);
-   }
-   if(DrawOnChart) MakeAbrButton();
    EventSetTimer(1);
-   Print("EPM Smart Money robot started on ", _Symbol, " (market name: ", g_name, "). Volume: ", g_binSym != "" ? "Binance " + g_binSym : (g_yahooSym != "" ? "futures " + g_yahooSym : "tick count"), ". ", TradeEnabled ? "TRADING IS ON." : "Stage 1: drawing and logging only, no trades.");
+   Print("EPM robot started. Markets: ", MarketMap);
    return INIT_SUCCEEDED;
 }
 
-void OnDeinit(const int reason)
-{
-   EventKillTimer();
-   ObjectsDeleteAll(0, "EPM_");
-   Comment("");
-}
+void OnDeinit(const int reason) { EventKillTimer(); }
 
 void OnTimer()
 {
+   static datetime last = 0;
    ManageLadder();
-   if(UseM5)  LookAt(PERIOD_M5, 0);
-   if(UseM15) LookAt(PERIOD_M15, 1);
-}
-
-void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
-{
-   if(id == CHARTEVENT_OBJECT_CLICK && sparam == "EPM_ABRBTN")
-   {
-      g_abrOpen = !g_abrOpen;
-      ObjectSetInteger(0, "EPM_ABRBTN", OBJPROP_STATE, g_abrOpen);
-      BuildAbr();
-      return;
-   }
-   if(id == CHARTEVENT_CHART_CHANGE && DrawOnChart && (g_nTg > 0 || g_nLb > 0)) Declutter();
+   if(Source != "smartmoney" && TimeLocal() - last >= PollSeconds) { last = TimeLocal(); ReadSignals(); }
+   if(Source != "site") ReadSmartMoney();
 }
 
 void OnTick() { ManageLadder(); }
