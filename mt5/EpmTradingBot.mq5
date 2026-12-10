@@ -243,9 +243,12 @@ void ManageLadder()
       double newSl = NormalizeDouble(buy ? open * (1.0 + level / 100.0) : open * (1.0 - level / 100.0), digits);
       bool better = (sl == 0) || (buy ? newSl > sl : newSl < sl);
       if(!better) continue;
-      // the stop must be on the right side of the price
-      if(buy && newSl >= cur) continue;
-      if(!buy && newSl <= cur) continue;
+      // the broker keeps stops a minimum distance from the price: if the step is too close, put the stop as close as allowed
+      double pt  = SymbolInfoDouble(sym, SYMBOL_POINT);
+      double gap = (double)MathMax(SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL), SymbolInfoInteger(sym, SYMBOL_TRADE_FREEZE_LEVEL)) * pt + 2.0 * pt;
+      if(buy && newSl > cur - gap) newSl = NormalizeDouble(cur - gap, digits);
+      if(!buy && newSl < cur + gap) newSl = NormalizeDouble(cur + gap, digits);
+      if(sl != 0 && (buy ? newSl <= sl : newSl >= sl)) continue;   // not better than the stop we already have
       if(!trade.PositionModify(t, newSl, tp)) Print("Could not move the stop: ", trade.ResultRetcodeDescription());
    }
 }
