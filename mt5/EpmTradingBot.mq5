@@ -155,6 +155,9 @@ void OpenSymbol(string id, string sym, double lots, string side)
 {
    if(!SymbolSelect(sym, true)) { Print("Symbol not found on this account: ", sym); GlobalVariableSet(SeenKey(id), 1); return; }
    if(OurPositions() >= MaxOpen) return;
+   // netting account: only one position per market, a second signal would merge into it or close it, so skip it
+   if(AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING && PositionSelect(sym))
+   { Print("Netting account: already in a ", sym, " trade, new signal skipped."); GlobalVariableSet(SeenKey(id), 1); return; }
 
    double step = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
    double vol  = MathFloor(lots / step + 1e-9) * step;

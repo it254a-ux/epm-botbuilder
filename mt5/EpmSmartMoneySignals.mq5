@@ -1624,6 +1624,8 @@ void OpenTrade(string id, bool buy)
    if(OurPositions() >= MaxOpen) { Print("Not opened: ", MaxOpen, " trades already open"); return; }
    string sym = _Symbol;
    if(!SymbolSelect(sym, true)) { Print("Symbol not found: ", sym); return; }
+   // netting account: only one position per market, a second signal would merge into it or close it, so skip it
+   if(AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING && PositionSelect(sym)) { Print("Netting account: already in a ", sym, " trade, new signal skipped."); return; }
    double step = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
    double vol  = MathFloor(g_myLots / step + 1e-9) * step;
    vol = MathMax(vol, SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN));
