@@ -1686,6 +1686,19 @@ void ManageLadder()
    }
 }
 
+//--- the signal history file: MQL5\\Files in the common folder, EpmSignals.csv (opens in Excel) ---
+void LogSignal(string tfName, bool isBuy, double entry, double stop, double target, string status)
+{
+   string file = "EpmSignals.csv";
+   int h = FileOpen(file, FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, ',');
+   if(h == INVALID_HANDLE) return;
+   if(FileSize(h) == 0) FileWrite(h, "time_gmt", "market", "symbol", "timeframe", "side", "entry", "stop", "target", "what_happened");
+   FileSeek(h, 0, SEEK_END);
+   FileWrite(h, TimeToString(TimeGMT(), TIME_DATE | TIME_MINUTES | TIME_SECONDS), g_name, _Symbol, tfName, isBuy ? "BUY" : "SELL",
+             DoubleToString(entry, _Digits), DoubleToString(stop, _Digits), DoubleToString(target, _Digits), status);
+   FileClose(h);
+}
+
 //--- hand a signal to the EpmTradingBot (it reads these shared values and opens the trade) ---
 void PublishSignal(string id, bool isBuy)
 {
@@ -1738,16 +1751,17 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    // a signal: once per setup
    GlobalVariableSet(SeenKey(id), 1);
    string msg = "SIGNAL " + (r.isBuy ? "BUY " : "SELL ") + g_name + " " + TfName(tf) + "  entry " + DoubleToString(r.entry, _Digits) + "  stop " + DoubleToString(r.stopLoss, _Digits) + "  target " + DoubleToString(r.takeProfit, _Digits);
-   if(now - touchTime > FreshSeconds) { Print(msg, "  - too late (", (int)(now - touchTime), " s after the touch), not traded"); return; }
+   if(now - touchTime > FreshSeconds) { Print(msg, "  - too late (", (int)(now - touchTime), " s after the touch), not traded"); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "too late (" + IntegerToString((int)(now - touchTime)) + " s after the touch), not traded"); return; }
    Print(msg);
    if(PopupAlert) Alert(msg);
    if(!TradeEnabled)
    {
-      if(SendToTradingBot && SessionOk(touchTime)) { PublishSignal(id, r.isBuy); Print("Signal handed to EpmTradingBot."); }
-      else Print("Stage 1: TradeEnabled is false, no trade opened.");
+      if(SendToTradingBot && SessionOk(touchTime)) { PublishSignal(id, r.isBuy); Print("Signal handed to EpmTradingBot."); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "handed to EpmTradingBot"); }
+      else { Print("Stage 1: TradeEnabled is false, no trade opened."); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "alert only, not traded"); }
       return;
    }
-   if(!SessionOk(touchTime)) { Print("Not traded: outside the trading hours (", Sessions, " GMT)"); return; }
+   if(!SessionOk(touchTime)) { Print("Not traded: outside the trading hours (", Sessions, " GMT)"); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "outside trading hours, not traded"); return; }
+   LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "traded by this robot");
    OpenTrade(id, r.isBuy);
 }
 

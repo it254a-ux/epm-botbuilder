@@ -306,3 +306,40 @@ void OnTimer()
 }
 
 void OnTick() { ManageLadder(); }
+
+//--- the trade history file: MQL5\\Files in the common folder, EpmTrades.csv (opens in Excel) ---
+void OnTradeTransaction(const MqlTradeTransaction &trans, const MqlTradeRequest &request, const MqlTradeResult &result)
+{
+   if(trans.type != TRADE_TRANSACTION_DEAL_ADD) return;
+   ulong deal = trans.deal;
+   if(deal == 0 || !HistoryDealSelect(deal)) return;
+   if(HistoryDealGetInteger(deal, DEAL_MAGIC) != MagicNumber) return;
+   if(HistoryDealGetInteger(deal, DEAL_ENTRY) != DEAL_ENTRY_OUT) return;
+
+   string sym      = HistoryDealGetString(deal, DEAL_SYMBOL);
+   long   closeT   = HistoryDealGetInteger(deal, DEAL_TIME);
+   double closeP   = HistoryDealGetDouble(deal, DEAL_PRICE);
+   double lots     = HistoryDealGetDouble(deal, DEAL_VOLUME);
+   double profit   = HistoryDealGetDouble(deal, DEAL_PROFIT) + HistoryDealGetDouble(deal, DEAL_SWAP) + HistoryDealGetDouble(deal, DEAL_COMMISSION);
+   long   reason   = HistoryDealGetInteger(deal, DEAL_REASON);
+   bool   wasBuy   = HistoryDealGetInteger(deal, DEAL_TYPE) == DEAL_TYPE_SELL;     // a sell deal closes a buy
+   long   posId    = HistoryDealGetInteger(deal, DEAL_POSITION_ID);
+   long   openT = 0; double openP = 0;
+   if(HistorySelectByPosition(posId))
+      for(int i = 0; i < HistoryDealsTotal(); i++)
+      {
+         ulong d = HistoryDealGetTicket(i);
+         if(HistoryDealGetInteger(d, DEAL_ENTRY) == DEAL_ENTRY_IN) { openT = HistoryDealGetInteger(d, DEAL_TIME); openP = HistoryDealGetDouble(d, DEAL_PRICE); break; }
+      }
+   long off = (long)MathRound(((double)TimeGMT() - (double)TimeCurrent()) / 900.0) * 900;   // server time to GMT
+   string how = reason == DEAL_REASON_SL ? "stop (ladder or first stop)" : (reason == DEAL_REASON_TP ? "target" : "closed by hand or other");
+   int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+
+   int h = FileOpen("EpmTrades.csv", FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, ',');
+   if(h == INVALID_HANDLE) return;
+   if(FileSize(h) == 0) FileWrite(h, "opened_gmt", "closed_gmt", "symbol", "side", "lots", "open_price", "close_price", "profit_money", "closed_by");
+   FileSeek(h, 0, SEEK_END);
+   FileWrite(h, TimeToString((datetime)(openT - off), TIME_DATE | TIME_MINUTES), TimeToString((datetime)(closeT - off), TIME_DATE | TIME_MINUTES), sym,
+             wasBuy ? "BUY" : "SELL", DoubleToString(lots, 2), DoubleToString(openP, digits), DoubleToString(closeP, digits), DoubleToString(profit, 2), how);
+   FileClose(h);
+}
