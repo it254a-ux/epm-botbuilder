@@ -24,7 +24,7 @@ input bool   UseM15         = true;                                 // read the 
 input bool   UseRealVolume = true;        // POC weighed by REAL volume: crypto from Binance, indices/gold/oil/forex from the CME futures (Yahoo); tick count only if a feed is down
 input bool   DrawOnChart    = true;                                 // draw zone, entry, stop and target
 input bool   PopupAlert     = true;                                 // pop-up message when a signal appears
-input int    MaxOpen        = 10;                                   // most trades open at once
+input int    MaxOpen        = 1;                                    // most trades open at once
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // profit steps in % of price
 input long   MagicNumber    = 2540001;
 

@@ -16,7 +16,7 @@ input string MarketMap      = "US Tech 100=US Tech 100;USD/CHF=USDCHF=0.01;NZD/U
 input double Lots           = 0.1;                                  // trade size
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
 input int    MaxAgeSeconds  = 180;                                  // ignore signals older than this
-input int    MaxOpen        = 10;                                   // most trades open at once
+input int    MaxOpen        = 1;                                    // most trades open at once
 input int    PollSeconds    = 5;                                    // how often to ask the site
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // used if the site does not send them
 input long   MagicNumber    = 2540001;
