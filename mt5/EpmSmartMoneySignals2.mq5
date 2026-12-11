@@ -17,7 +17,7 @@ input bool   TradeEnabled   = false;                                // false = o
 input string MarketMap      = "US 500=US SP 500;US Tech 100=US Tech 100;Wall Street 30=Wall Street 30;USD/CHF=USDCHF=0.01;NZD/USD=NZDUSD=0.01"; // signal name=MT5 symbol[=lots]
 input double Lots           = 0.1;                                  // trade size when the map has no size for this market
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
-input int    FreshSeconds   = 60;                                   // a touch of the entry older than this is too late
+input int    FreshSeconds   = 120;                                   // a touch of the entry older than this is too late
 input string Sessions       = "7-21";                               // trade only between these GMT hours (0-24 = all day)
 input bool   UseM5          = true;                                 // read the M5 chart
 input bool   UseM15         = true;                                 // read the M15 chart
@@ -30,7 +30,7 @@ input bool   PopupAlert     = true;                                 // pop-up me
 input int    MaxOpen        = 10;                                   // most trades open at once
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // profit steps in % of price
 input long   MagicNumber    = 2540002;                              // keep different from EpmTradingBot (2540001)
-input bool   WatchAllMarkets = true;                                // true = one chart watches every market in MarketMap. false = only the chart it is on
+input bool   WatchAllMarkets = false;                                // true = one chart watches every market in MarketMap. false = only the chart it is on
 input double LateTolerance  = 0;                                    // the age of a signal counts from its candle close. 0 = always trade it. Above 0 = skip it if price is already further than this fraction of the stop distance from the entry
 input bool   UseNewsPause   = true;                                 // hold signals around high-impact news (MT5 economic calendar)
 input int    NewsBeforeMin  = 120;                                  // minutes before the news
