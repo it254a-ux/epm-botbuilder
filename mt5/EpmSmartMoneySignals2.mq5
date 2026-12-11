@@ -1793,6 +1793,109 @@ void ManageLadder()
 }
 
 //--- the signal history file: MQL5\\Files in the common folder, EpmSignals.csv (opens in Excel) ---
+//--- the signal result tracker: follows every signal on 1-minute candles and writes its outcome to EpmSignalResults.csv ---
+struct Trk
+{
+   string name, sym, tf;
+   bool   buy;
+   double entry, stop, target;
+   int    digits;
+   long   start;        // the touch (server time)
+   long   scanned;      // last 1-minute candle already read
+   double maxFav;       // best move in your favour, % of the entry
+   double lockPct;      // profit locked by the ladder, % (0 = none yet)
+   bool   fixedDone;  string fixedRes;  long fixedAt;
+   bool   ladDone;    double ladRes;    long ladAt;
+};
+Trk g_trk[];
+
+double LadderLevelFor(double fav)
+{
+   double lv = 0;
+   int n = ArraySize(g_levels);
+   for(int k = 0; k < n; k++) if(fav >= g_levels[k] - 1e-9) lv = g_levels[k];
+   if(n >= 2 && fav >= g_levels[n - 1] - 1e-9)
+   {
+      double st = g_levels[n - 1] - g_levels[n - 2];
+      if(st > 0) lv = g_levels[n - 1] + MathFloor((fav - g_levels[n - 1]) / st + 1e-9) * st;
+   }
+   return lv;
+}
+
+void TrackAdd(string tfName, bool buy, double entry, double stop, double target, long start)
+{
+   int k = ArraySize(g_trk);
+   ArrayResize(g_trk, k + 1);
+   g_trk[k].name = g_name; g_trk[k].sym = g_sym; g_trk[k].tf = tfName; g_trk[k].buy = buy;
+   g_trk[k].entry = entry; g_trk[k].stop = stop; g_trk[k].target = target; g_trk[k].digits = g_digits;
+   g_trk[k].start = start; g_trk[k].scanned = start - 60;
+   g_trk[k].maxFav = 0; g_trk[k].lockPct = 0;
+   g_trk[k].fixedDone = false; g_trk[k].fixedRes = ""; g_trk[k].fixedAt = 0;
+   g_trk[k].ladDone = false; g_trk[k].ladRes = 0; g_trk[k].ladAt = 0;
+}
+
+void TrackWrite(int i, bool unsettled)
+{
+   int h = FileOpen("EpmSignalResults.csv", FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, ',');
+   if(h == INVALID_HANDLE) return;
+   if(FileSize(h) == 0) FileWrite(h, "signal_time_gmt", "market", "symbol", "timeframe", "side", "entry", "stop", "target", "result_vs_signal_levels", "minutes_to_result", "ladder_result_pct", "ladder_minutes", "best_move_pct");
+   FileSeek(h, 0, SEEK_END);
+   long off = (long)MathRound(((double)TimeGMT() - (double)TimeCurrent()) / 900.0) * 900;
+   string fr = g_trk[i].fixedDone ? g_trk[i].fixedRes : (unsettled ? "unsettled after 2 days" : "running");
+   FileWrite(h, TimeToString((datetime)(g_trk[i].start - off), TIME_DATE | TIME_MINUTES), g_trk[i].name, g_trk[i].sym, g_trk[i].tf, g_trk[i].buy ? "BUY" : "SELL",
+             DoubleToString(g_trk[i].entry, g_trk[i].digits), DoubleToString(g_trk[i].stop, g_trk[i].digits), DoubleToString(g_trk[i].target, g_trk[i].digits),
+             fr, g_trk[i].fixedDone ? IntegerToString((int)((g_trk[i].fixedAt - g_trk[i].start) / 60)) : "",
+             g_trk[i].ladDone ? DoubleToString(g_trk[i].ladRes, 2) : DoubleToString(g_trk[i].lockPct, 2) + " (so far)",
+             g_trk[i].ladDone ? IntegerToString((int)((g_trk[i].ladAt - g_trk[i].start) / 60)) : "",
+             DoubleToString(g_trk[i].maxFav, 2));
+   FileClose(h);
+}
+
+void TrackUpdate()
+{
+   for(int i = ArraySize(g_trk) - 1; i >= 0; i--)
+   {
+      MqlRates rt[];
+      int n = CopyRates(g_trk[i].sym, PERIOD_M1, (datetime)(g_trk[i].scanned + 60), TimeCurrent(), rt);
+      for(int b = 0; b < n; b++)
+      {
+         if((long)rt[b].time < g_trk[i].start - 59) continue;     // only candles from the touch on
+         g_trk[i].scanned = (long)rt[b].time;
+         double e = g_trk[i].entry;
+         double fav = g_trk[i].buy ? (rt[b].high - e) / e * 100.0 : (e - rt[b].low) / e * 100.0;      // best of this candle, %
+         double adv = g_trk[i].buy ? (e - rt[b].low) / e * 100.0 : (rt[b].high - e) / e * 100.0;      // worst of this candle, %
+         // against the signal's own stop and target (stop wins if both are inside one candle)
+         if(!g_trk[i].fixedDone)
+         {
+            bool hitS = g_trk[i].buy ? rt[b].low <= g_trk[i].stop : rt[b].high >= g_trk[i].stop;
+            bool hitT = g_trk[i].buy ? rt[b].high >= g_trk[i].target : rt[b].low <= g_trk[i].target;
+            if(hitS)      { g_trk[i].fixedDone = true; g_trk[i].fixedRes = "STOP hit";   g_trk[i].fixedAt = (long)rt[b].time; }
+            else if(hitT) { g_trk[i].fixedDone = true; g_trk[i].fixedRes = "TARGET hit"; g_trk[i].fixedAt = (long)rt[b].time; }
+         }
+         // what EpmTradingBot's ladder would have made: first stop StopPercent against you, then the steps
+         if(!g_trk[i].ladDone)
+         {
+            double curStop = g_trk[i].lockPct > 0 ? g_trk[i].lockPct : -StopPercent;      // in % of the entry
+            if(-adv <= curStop + 1e-9) { g_trk[i].ladDone = true; g_trk[i].ladRes = curStop; g_trk[i].ladAt = (long)rt[b].time; }
+            else
+            {
+               if(fav > g_trk[i].maxFav) g_trk[i].maxFav = fav;
+               g_trk[i].lockPct = LadderLevelFor(g_trk[i].maxFav);
+            }
+         }
+         if(g_trk[i].fixedDone && g_trk[i].ladDone) break;
+      }
+      bool both = g_trk[i].fixedDone && g_trk[i].ladDone;
+      bool old  = ((long)TimeCurrent() - g_trk[i].start) > 2 * 86400;
+      if(both || old)
+      {
+         TrackWrite(i, old && !both);
+         for(int k = i; k < ArraySize(g_trk) - 1; k++) g_trk[k] = g_trk[k + 1];
+         ArrayResize(g_trk, ArraySize(g_trk) - 1);
+      }
+   }
+}
+
 void LogSignal(string tfName, bool isBuy, double entry, double stop, double target, string status)
 {
    string file = "EpmSignals.csv";
@@ -1854,6 +1957,7 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    long touchTime = 0;
    int tch = EntryTouch(r, now, touchTime);
    if(tch != 1) return;
+   long rawTouch = touchTime;                      // the real touch, for the result tracker
    // the robot can only know the entry when its candle has closed. A touch inside that last closed candle is counted from the
    // close, if price is still close to the entry (so it is a real "right now" entry, not a guess)
    long eff = touchTime;
@@ -1879,6 +1983,7 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    touchTime = eff;
    // a signal: once per setup
    GlobalVariableSet(SeenKey(id), 1);
+   TrackAdd(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, rawTouch);
    string msg = "SIGNAL " + (r.isBuy ? "BUY " : "SELL ") + g_name + " " + TfName(tf) + "  entry " + DoubleToString(r.entry, g_digits) + "  stop " + DoubleToString(r.stopLoss, g_digits) + "  target " + DoubleToString(r.takeProfit, g_digits);
    if(now - touchTime > FreshSeconds) { Print(msg, "  - too late (", (int)(now - touchTime), " s after the touch), not traded"); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "too late (" + IntegerToString((int)(now - touchTime)) + " s after the touch), not traded"); return; }
    Print(msg);
@@ -1962,6 +2067,7 @@ void OnTimer()
    static long tick = 0;
    tick++;
    UpdateCandleTimer();
+   if(tick % 20 == 0) TrackUpdate();
    ManageLadder();
    // each market is looked at every 3 seconds (spreads the work)
    for(int m = 0; m < g_nMarkets; m++)
