@@ -1,4 +1,4 @@
-const { getDb } = require('./_lib/db');
+const { getDb, resetDb } = require('./_lib/db');
 const A = require('./_lib/auth');
 
 const TERMS_VERSION = '2026-10-04';
@@ -18,7 +18,7 @@ module.exports = async function handler(req, res) {
     if (!A.onPlatformHost(req, 'open')) return send(res, 404, { error: 'Not found' });
 
     const action = String(req.query.action || '');
-    const sql = getDb();
+    let sql = getDb();
 
     try {
         if (req.method === 'GET' && action === 'me') {
@@ -71,9 +71,18 @@ module.exports = async function handler(req, res) {
             const password = typeof body.password === 'string' ? body.password.slice(0, A.MAX_PASSWORD) : '';
             if (!email || !password) return send(res, 400, { error: 'Enter your email and password.' });
 
-            const tooMany =
-                (await A.hit(sql, `login:ip:${ip}`, 900)) > 20 ||
-                (await A.hit(sql, `login:email:${email}`, 900)) > 8;
+            // The saved database connection can be dead after a pause (Cloudflare cancels a stuck request and the
+            // connection stays broken). If the first query fails, open a fresh connection and try once more.
+            let ipHits;
+            try {
+                ipHits = await A.hit(sql, `login:ip:${ip}`, 900);
+            } catch (e) {
+                console.error('login: first database call failed, reconnecting once:', e && e.message);
+                resetDb();
+                sql = getDb();
+                ipHits = await A.hit(sql, `login:ip:${ip}`, 900);
+            }
+            const tooMany = ipHits > 20 || (await A.hit(sql, `login:email:${email}`, 900)) > 8;
             if (tooMany) return send(res, 429, { error: 'Too many attempts. Please wait 15 minutes and try again.' });
 
             let rows;
