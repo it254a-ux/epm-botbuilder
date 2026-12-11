@@ -2048,7 +2048,7 @@ int OnInit()
       ChartSetDouble(0, CHART_SHIFT_SIZE, 35.0);
    }
    if(DrawOnChart) MakeAbrButton();
-   EventSetTimer(1);
+   EventSetMillisecondTimer(250);
    string lst = "";
    for(int i = 0; i < g_nMarkets; i++) lst += (i > 0 ? ", " : "") + g_mName[i] + " (" + g_mSym[i] + ")" + (g_mBin[i] != "" ? " Binance volume" : (g_mYahoo[i] != "" ? " futures volume " + g_mYahoo[i] : " tick volume"));
    Print("EPM Smart Money robot started. Watching ", g_nMarkets, " market(s): ", lst, ". ", TradeEnabled ? "TRADING IS ON." : "Signals only (handed to EpmTradingBot if SendToTradingBot).");
@@ -2065,8 +2065,11 @@ void OnDeinit(const int reason)
 void OnTimer()
 {
    static long tick = 0;
+   static uint lastHeavy = 0;
+   UpdateCandleTimer();                                   // the clock is light: it runs 4 times a second so it stays smooth
+   if(GetTickCount() - lastHeavy < 1000) return;          // the heavy work still runs once a second
+   lastHeavy = GetTickCount();
    tick++;
-   UpdateCandleTimer();
    if(tick % 20 == 0) TrackUpdate();
    ManageLadder();
    // each market is looked at every 3 seconds (spreads the work)
