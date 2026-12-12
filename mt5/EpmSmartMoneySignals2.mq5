@@ -1482,6 +1482,141 @@ void MakeAbrButton()
 }
 
 
+//==================== SCORE PANEL: wins and losses of every tracked signal (the SCORE button) ====================
+// reads EpmSignalResults.csv (written by the tracker, shared by all charts). Win/loss = what EpmTradingBot's ladder made.
+bool g_scoreOpen = false;
+
+void MakeScoreButton()
+{
+   string b = "EPM_SCOREBTN";
+   if(ObjectFind(0, b) >= 0) return;
+   if(!ObjectCreate(0, b, OBJ_BUTTON, 0, 0, 0)) return;
+   ObjectSetString(0, b, OBJPROP_TEXT, "SCORE");
+   ObjectSetInteger(0, b, OBJPROP_XDISTANCE, 68);
+   ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 34);
+   ObjectSetInteger(0, b, OBJPROP_XSIZE, 62);
+   ObjectSetInteger(0, b, OBJPROP_YSIZE, 22);
+   ObjectSetInteger(0, b, OBJPROP_FONTSIZE, 9);
+   ObjectSetInteger(0, b, OBJPROP_COLOR, Rgb(226, 232, 240));
+   ObjectSetInteger(0, b, OBJPROP_BGCOLOR, Rgb(30, 34, 45));
+   ObjectSetInteger(0, b, OBJPROP_BORDER_COLOR, Rgb(70, 78, 95));
+   ObjectSetInteger(0, b, OBJPROP_SELECTABLE, false);
+   ObjectSetInteger(0, b, OBJPROP_HIDDEN, true);
+}
+
+string ScPad(string t, int n) { while(StringLen(t) < n) t += " "; return t; }
+
+void ScLine(int idx, string text, color c, int y0)
+{
+   string nm = "EPM_SC_L" + IntegerToString(idx);
+   if(ObjectFind(0, nm) < 0)
+   {
+      ObjectCreate(0, nm, OBJ_LABEL, 0, 0, 0);
+      ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, 16);
+      ObjectSetString(0, nm, OBJPROP_FONT, "Consolas");
+      ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 9);
+      ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
+   }
+   ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, y0 + idx * 15);
+   ObjectSetInteger(0, nm, OBJPROP_COLOR, c);
+   ObjectSetString(0, nm, OBJPROP_TEXT, text);
+}
+
+string ScRow(string label, int n, int w, int l, double net)
+{
+   double rate = (w + l) > 0 ? 100.0 * w / (w + l) : 0;
+   return ScPad(label, 13) + StringFormat("%3d signals  %3d W  %3d L  %3.0f%%  %+.2f%%", n, w, l, rate, net);
+}
+
+void BuildScore()
+{
+   ObjectsDeleteAll(0, "EPM_SC_");
+   if(!g_scoreOpen) return;
+   long gmt = (long)TimeGMT();
+   long day0 = gmt - gmt % 86400;
+   MqlDateTime dt; TimeToStruct((datetime)gmt, dt);
+   long week0 = day0 - (long)((dt.day_of_week + 6) % 7) * 86400;
+   int n[3], w[3], l[3]; double net[3];
+   ArrayInitialize(n, 0); ArrayInitialize(w, 0); ArrayInitialize(l, 0); ArrayInitialize(net, 0.0);
+   string mk[]; int mn[], mw[], ml[]; double mnet[];
+   int running = 0;
+   int h = FileOpen("EpmSignalResults.csv", FILE_READ | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, ',');
+   int total = 0;
+   if(h != INVALID_HANDLE)
+   {
+      bool first = true;
+      while(!FileIsEnding(h))
+      {
+         string f[]; int nf = 0;
+         while(!FileIsEnding(h))
+         {
+            string v = FileReadString(h);
+            ArrayResize(f, nf + 1); f[nf++] = v;
+            if(FileIsLineEnding(h)) break;
+         }
+         if(first) { first = false; continue; }
+         if(nf < 11) continue;
+         if(StringFind(f[10], "so far") >= 0 || f[10] == "") { running++; continue; }
+         double r = StringToDouble(f[10]);
+         long t = (long)StringToTime(f[0]);
+         bool win = r > 0;
+         for(int p = 0; p < 3; p++)
+         {
+            long from = p == 0 ? day0 : (p == 1 ? week0 : 0);
+            if(t < from) continue;
+            n[p]++; net[p] += r;
+            if(win) w[p]++; else l[p]++;
+         }
+         total++;
+         if(t >= week0)
+         {
+            int k = -1;
+            for(int j = 0; j < ArraySize(mk); j++) if(mk[j] == f[1]) { k = j; break; }
+            if(k < 0)
+            {
+               k = ArraySize(mk);
+               ArrayResize(mk, k + 1); ArrayResize(mn, k + 1); ArrayResize(mw, k + 1); ArrayResize(ml, k + 1); ArrayResize(mnet, k + 1);
+               mk[k] = f[1]; mn[k] = 0; mw[k] = 0; ml[k] = 0; mnet[k] = 0;
+            }
+            mn[k]++; mnet[k] += r;
+            if(win) mw[k]++; else ml[k]++;
+         }
+      }
+      FileClose(h);
+   }
+   int rows = 6 + ArraySize(mk) + (ArraySize(mk) > 0 ? 2 : 0);
+   string bg = "EPM_SC_BG";
+   ObjectCreate(0, bg, OBJ_RECTANGLE_LABEL, 0, 0, 0);
+   ObjectSetInteger(0, bg, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, 8);
+   ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, 60);
+   ObjectSetInteger(0, bg, OBJPROP_XSIZE, 470);
+   ObjectSetInteger(0, bg, OBJPROP_YSIZE, 14 + rows * 15);
+   ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, Rgb(20, 24, 34));
+   ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, Rgb(70, 78, 95));
+   ObjectSetInteger(0, bg, OBJPROP_SELECTABLE, false);
+   ObjectSetInteger(0, bg, OBJPROP_HIDDEN, true);
+   color cw = Rgb(226, 232, 240), cg = Rgb(120, 220, 140), cr = Rgb(240, 120, 120), cm = Rgb(150, 160, 180);
+   int y0 = 66, i = 0;
+   ScLine(i++, "SIGNAL SCORE (win = ladder locked profit, loss = stopped)", cm, y0);
+   ScLine(i++, ScRow("Today", n[0], w[0], l[0], net[0]), net[0] >= 0 ? cg : cr, y0);
+   ScLine(i++, ScRow("This week", n[1], w[1], l[1], net[1]), net[1] >= 0 ? cg : cr, y0);
+   ScLine(i++, ScRow("All time", n[2], w[2], l[2], net[2]), net[2] >= 0 ? cg : cr, y0);
+   ScLine(i++, "Still running: " + IntegerToString(running) + "   (net = % of price, summed)", cm, y0);
+   if(total == 0) ScLine(i++, "No finished signals yet. Results appear once a signal is stopped or settled.", cw, y0);
+   else ScLine(i++, " ", cw, y0);
+   if(ArraySize(mk) > 0)
+   {
+      ScLine(i++, "This week by market:", cm, y0);
+      for(int j = 0; j < ArraySize(mk); j++)
+         ScLine(i++, ScRow(mk[j], mn[j], mw[j], ml[j], mnet[j]), mnet[j] >= 0 ? cg : cr, y0);
+   }
+   ChartRedraw(0);
+}
+
+
 //==================== REAL VOLUME (the POC is weighed by it, like the site) ====================
 // crypto: Binance volume (needs the two Binance addresses in Tools > Options > Expert Advisors > Allow WebRequest)
 // everything else: the tick count of each candle
@@ -2097,6 +2232,7 @@ int OnInit()
       ChartSetDouble(0, CHART_SHIFT_SIZE, 35.0);
    }
    if(DrawOnChart) MakeAbrButton();
+   MakeScoreButton();
    EventSetMillisecondTimer(250);
    string lst = "";
    for(int i = 0; i < g_nMarkets; i++) lst += (i > 0 ? ", " : "") + g_mName[i] + " (" + g_mSym[i] + ")" + (g_mBin[i] != "" ? " Binance volume" : (g_mYahoo[i] != "" ? " futures volume " + g_mYahoo[i] : " tick volume"));
@@ -2120,6 +2256,7 @@ void OnTimer()
    lastHeavy = GetTickCount();
    tick++;
    if(tick % 20 == 0) TrackUpdate();
+   if(g_scoreOpen && tick % 30 == 0) BuildScore();
    ManageLadder();
    // each market is looked at every 3 seconds (spreads the work)
    for(int m = 0; m < g_nMarkets; m++)
@@ -2138,6 +2275,13 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
       g_abrOpen = !g_abrOpen;
       ObjectSetInteger(0, "EPM_ABRBTN", OBJPROP_STATE, g_abrOpen);
       BuildAbr();
+      return;
+   }
+   if(id == CHARTEVENT_OBJECT_CLICK && sparam == "EPM_SCOREBTN")
+   {
+      g_scoreOpen = !g_scoreOpen;
+      ObjectSetInteger(0, "EPM_SCOREBTN", OBJPROP_STATE, g_scoreOpen);
+      BuildScore();
       return;
    }
    if(id == CHARTEVENT_CHART_CHANGE && DrawOnChart && (g_nTg > 0 || g_nLb > 0)) Declutter();
