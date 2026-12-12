@@ -1412,10 +1412,10 @@ void BuildAbr()
    {
       ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, 8);
       ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, 62);
-      ObjectSetInteger(0, bg, OBJPROP_XSIZE, 250);
-      ObjectSetInteger(0, bg, OBJPROP_YSIZE, 12 + n * 17);
-      ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, Rgb(30, 34, 45));
-      ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, Rgb(70, 78, 95));
+      ObjectSetInteger(0, bg, OBJPROP_XSIZE, 226);
+      ObjectSetInteger(0, bg, OBJPROP_YSIZE, 14 + n * 15);
+      ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, Rgb(17, 21, 31));
+      ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, Rgb(52, 60, 78));
       ObjectSetInteger(0, bg, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, bg, OBJPROP_HIDDEN, true);
    }
@@ -1426,11 +1426,11 @@ void BuildAbr()
          string nm = "EPM_ABR_" + IntegerToString(i) + "_" + IntegerToString(c);
          if(!ObjectCreate(0, nm, OBJ_LABEL, 0, 0, 0)) continue;
          ObjectSetString(0, nm, OBJPROP_TEXT, c == 0 ? k[i] : v[i]);
-         ObjectSetInteger(0, nm, OBJPROP_COLOR, c == 0 ? Rgb(226, 232, 240) : Rgb(170, 178, 192));
-         ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 9);
-         ObjectSetString(0, nm, OBJPROP_FONT, "Arial");
-         ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, c == 0 ? 18 : 70);
-         ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 68 + i * 17);
+         ObjectSetInteger(0, nm, OBJPROP_COLOR, c == 0 ? Rgb(125, 211, 252) : Rgb(160, 170, 188));
+         ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 8);
+         ObjectSetString(0, nm, OBJPROP_FONT, "Segoe UI Semilight");
+         ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, c == 0 ? 18 : 66);
+         ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 68 + i * 15);
          ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
          ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
       }
@@ -1447,11 +1447,11 @@ void UpdateCandleTimer()
    {
       if(!ObjectCreate(0, nm, OBJ_LABEL, 0, 0, 0)) return;
       ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-      ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, 72);
+      ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, 64);
       ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 37);
-      ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 10);
-      ObjectSetString(0, nm, OBJPROP_FONT, "Consolas");
-      ObjectSetInteger(0, nm, OBJPROP_COLOR, Rgb(226, 232, 240));
+      ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 9);
+      ObjectSetString(0, nm, OBJPROP_FONT, "Segoe UI Semilight");
+      ObjectSetInteger(0, nm, OBJPROP_COLOR, Rgb(200, 208, 222));
       ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
    }
@@ -1460,7 +1460,18 @@ void UpdateCandleTimer()
    long left = barOpen + PeriodSeconds(_Period) - (long)TimeTradeServer();
    if(left < 0) left = 0;
    long h = left / 3600, m = (left % 3600) / 60, sec = left % 60;
+   ObjectSetInteger(0, nm, OBJPROP_COLOR, left <= 10 ? Rgb(251, 191, 36) : Rgb(200, 208, 222));   // amber in the last 10 seconds
    ObjectSetString(0, nm, OBJPROP_TEXT, h > 0 ? StringFormat("%d:%02d:%02d", (int)h, (int)m, (int)sec) : StringFormat("%d:%02d", (int)m, (int)sec));
+}
+
+// thin, flat button look shared by ABR and SCORE (open = accent)
+void StyleBtn(string b, bool open)
+{
+   ObjectSetString(0, b, OBJPROP_FONT, "Segoe UI Semilight");
+   ObjectSetInteger(0, b, OBJPROP_FONTSIZE, 8);
+   ObjectSetInteger(0, b, OBJPROP_COLOR, open ? Rgb(15, 23, 42) : Rgb(200, 208, 222));
+   ObjectSetInteger(0, b, OBJPROP_BGCOLOR, open ? Rgb(125, 211, 252) : Rgb(17, 21, 31));
+   ObjectSetInteger(0, b, OBJPROP_BORDER_COLOR, open ? Rgb(125, 211, 252) : Rgb(52, 60, 78));
 }
 
 void MakeAbrButton()
@@ -1470,13 +1481,10 @@ void MakeAbrButton()
    if(!ObjectCreate(0, b, OBJ_BUTTON, 0, 0, 0)) return;
    ObjectSetString(0, b, OBJPROP_TEXT, "ABR");
    ObjectSetInteger(0, b, OBJPROP_XDISTANCE, 8);
-   ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 34);
-   ObjectSetInteger(0, b, OBJPROP_XSIZE, 56);
-   ObjectSetInteger(0, b, OBJPROP_YSIZE, 22);
-   ObjectSetInteger(0, b, OBJPROP_FONTSIZE, 9);
-   ObjectSetInteger(0, b, OBJPROP_COLOR, Rgb(226, 232, 240));
-   ObjectSetInteger(0, b, OBJPROP_BGCOLOR, Rgb(30, 34, 45));
-   ObjectSetInteger(0, b, OBJPROP_BORDER_COLOR, Rgb(70, 78, 95));
+   ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 35);
+   ObjectSetInteger(0, b, OBJPROP_XSIZE, 46);
+   ObjectSetInteger(0, b, OBJPROP_YSIZE, 20);
+   StyleBtn(b, false);
    ObjectSetInteger(0, b, OBJPROP_SELECTABLE, false);
    ObjectSetInteger(0, b, OBJPROP_HIDDEN, true);
 }
@@ -1492,14 +1500,11 @@ void MakeScoreButton()
    if(ObjectFind(0, b) >= 0) return;
    if(!ObjectCreate(0, b, OBJ_BUTTON, 0, 0, 0)) return;
    ObjectSetString(0, b, OBJPROP_TEXT, "SCORE");
-   ObjectSetInteger(0, b, OBJPROP_XDISTANCE, 118);
-   ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 34);
-   ObjectSetInteger(0, b, OBJPROP_XSIZE, 62);
-   ObjectSetInteger(0, b, OBJPROP_YSIZE, 22);
-   ObjectSetInteger(0, b, OBJPROP_FONTSIZE, 9);
-   ObjectSetInteger(0, b, OBJPROP_COLOR, Rgb(226, 232, 240));
-   ObjectSetInteger(0, b, OBJPROP_BGCOLOR, Rgb(30, 34, 45));
-   ObjectSetInteger(0, b, OBJPROP_BORDER_COLOR, Rgb(70, 78, 95));
+   ObjectSetInteger(0, b, OBJPROP_XDISTANCE, 116);
+   ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 35);
+   ObjectSetInteger(0, b, OBJPROP_XSIZE, 52);
+   ObjectSetInteger(0, b, OBJPROP_YSIZE, 20);
+   StyleBtn(b, false);
    ObjectSetInteger(0, b, OBJPROP_SELECTABLE, false);
    ObjectSetInteger(0, b, OBJPROP_HIDDEN, true);
 }
@@ -1515,11 +1520,11 @@ void ScLine(int idx, string text, color c, int y0)
       ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
       ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, 16);
       ObjectSetString(0, nm, OBJPROP_FONT, "Consolas");
-      ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 9);
+      ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 8);
       ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
    }
-   ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, y0 + idx * 15);
+   ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, y0 + idx * 14);
    ObjectSetInteger(0, nm, OBJPROP_COLOR, c);
    ObjectSetString(0, nm, OBJPROP_TEXT, text);
 }
@@ -1527,7 +1532,7 @@ void ScLine(int idx, string text, color c, int y0)
 string ScRow(string label, int n, int w, int l, double net)
 {
    double rate = (w + l) > 0 ? 100.0 * w / (w + l) : 0;
-   return ScPad(label, 13) + StringFormat("%3d signals  %3d W  %3d L  %3.0f%%  %+.2f%%", n, w, l, rate, net);
+   return ScPad(label, 11) + StringFormat("%3d sig  %3d W  %3d L  %3.0f%%  %+.2f%%", n, w, l, rate, net);
 }
 
 void BuildScore()
@@ -1592,19 +1597,31 @@ void BuildScore()
    ObjectSetInteger(0, bg, OBJPROP_CORNER, CORNER_LEFT_UPPER);
    ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, 8);
    ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, 60);
-   ObjectSetInteger(0, bg, OBJPROP_XSIZE, 470);
-   ObjectSetInteger(0, bg, OBJPROP_YSIZE, 14 + rows * 15);
-   ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, Rgb(20, 24, 34));
-   ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, Rgb(70, 78, 95));
+   ObjectSetInteger(0, bg, OBJPROP_XSIZE, 410);
+   ObjectSetInteger(0, bg, OBJPROP_YSIZE, 18 + rows * 14);
+   ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, Rgb(17, 21, 31));
+   ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, Rgb(52, 60, 78));
    ObjectSetInteger(0, bg, OBJPROP_SELECTABLE, false);
    ObjectSetInteger(0, bg, OBJPROP_HIDDEN, true);
-   color cw = Rgb(226, 232, 240), cg = Rgb(120, 220, 140), cr = Rgb(240, 120, 120), cm = Rgb(150, 160, 180);
-   int y0 = 66, i = 0;
-   ScLine(i++, "SIGNAL SCORE (win = ladder locked profit, loss = stopped)", cm, y0);
+   // thin accent line on top: green when the week is positive, red when not
+   string ac = "EPM_SC_AC";
+   ObjectCreate(0, ac, OBJ_RECTANGLE_LABEL, 0, 0, 0);
+   ObjectSetInteger(0, ac, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, ac, OBJPROP_XDISTANCE, 8);
+   ObjectSetInteger(0, ac, OBJPROP_YDISTANCE, 60);
+   ObjectSetInteger(0, ac, OBJPROP_XSIZE, 410);
+   ObjectSetInteger(0, ac, OBJPROP_YSIZE, 2);
+   ObjectSetInteger(0, ac, OBJPROP_BGCOLOR, net[1] >= 0 ? Rgb(74, 222, 128) : Rgb(248, 113, 113));
+   ObjectSetInteger(0, ac, OBJPROP_BORDER_COLOR, net[1] >= 0 ? Rgb(74, 222, 128) : Rgb(248, 113, 113));
+   ObjectSetInteger(0, ac, OBJPROP_SELECTABLE, false);
+   ObjectSetInteger(0, ac, OBJPROP_HIDDEN, true);
+   color cw = Rgb(226, 232, 240), cg = Rgb(110, 231, 160), cr = Rgb(252, 140, 140), cm = Rgb(125, 211, 252);
+   int y0 = 68, i = 0;
+   ScLine(i++, "SIGNAL SCORE  win = ladder profit, loss = stopped", cm, y0);
    ScLine(i++, ScRow("Today", n[0], w[0], l[0], net[0]), net[0] >= 0 ? cg : cr, y0);
    ScLine(i++, ScRow("This week", n[1], w[1], l[1], net[1]), net[1] >= 0 ? cg : cr, y0);
    ScLine(i++, ScRow("All time", n[2], w[2], l[2], net[2]), net[2] >= 0 ? cg : cr, y0);
-   ScLine(i++, "Still running: " + IntegerToString(running) + "   (net = % of price, summed)", cm, y0);
+   ScLine(i++, "Still running: " + IntegerToString(running) + "   net = % of price", cm, y0);
    if(total == 0) ScLine(i++, "No finished signals yet. Results appear once a signal is stopped or settled.", cw, y0);
    else ScLine(i++, " ", cw, y0);
    if(ArraySize(mk) > 0)
@@ -2273,14 +2290,16 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
    if(id == CHARTEVENT_OBJECT_CLICK && sparam == "EPM_ABRBTN")
    {
       g_abrOpen = !g_abrOpen;
-      ObjectSetInteger(0, "EPM_ABRBTN", OBJPROP_STATE, g_abrOpen);
+      ObjectSetInteger(0, "EPM_ABRBTN", OBJPROP_STATE, false);
+      StyleBtn("EPM_ABRBTN", g_abrOpen);
       BuildAbr();
       return;
    }
    if(id == CHARTEVENT_OBJECT_CLICK && sparam == "EPM_SCOREBTN")
    {
       g_scoreOpen = !g_scoreOpen;
-      ObjectSetInteger(0, "EPM_SCOREBTN", OBJPROP_STATE, g_scoreOpen);
+      ObjectSetInteger(0, "EPM_SCOREBTN", OBJPROP_STATE, false);
+      StyleBtn("EPM_SCOREBTN", g_scoreOpen);
       BuildScore();
       return;
    }
