@@ -334,7 +334,9 @@ const ForexTrader = ({
     const [symbol, setSymbol] = useSharedPick('symbol', controlledSymbol ?? 'R_25', shared);
     const [tf, setTf] = useSharedPick('tf', 3600, shared);
     const [category, setCategory] = useSharedPick('category', STRATEGY_CATEGORIES[0], shared);
-    const [strategyId, setStrategyId] = useSharedPick('strategyId', 1, shared);
+    const [pickedStrategyId, setStrategyId] = useSharedPick('strategyId', 34, shared);
+    // an old saved pick (a strategy that is no longer in the list) falls back to Smart Money
+    const strategyId = STRATEGIES.some(st => st.id === pickedStrategyId) ? pickedStrategyId : 34;
     const [direction, setDirection] = useSharedPick('direction', 'auto', shared);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
