@@ -1532,7 +1532,7 @@ void ScLine(int idx, string text, color c, int y0)
 string ScRow(string label, int n, int w, int l, double net)
 {
    double rate = (w + l) > 0 ? 100.0 * w / (w + l) : 0;
-   return ScPad(label, 11) + StringFormat("%3d sig  %3d W  %3d L  %3.0f%%  %+.2f%%", n, w, l, rate, net);
+   return ScPad(label, 14) + StringFormat("%3d sig  %3d W  %3d L  %4.0f%%  %+.2f%%", n, w, l, rate, net);
 }
 
 void BuildScore()
@@ -1591,14 +1591,14 @@ void BuildScore()
       }
       FileClose(h);
    }
-   int rows = 6 + ArraySize(mk) + (ArraySize(mk) > 0 ? 2 : 0);
+   int rows = 6 + ArraySize(mk) + (ArraySize(mk) > 0 ? 1 : 0);
    string bg = "EPM_SC_BG";
    ObjectCreate(0, bg, OBJ_RECTANGLE_LABEL, 0, 0, 0);
    ObjectSetInteger(0, bg, OBJPROP_CORNER, CORNER_LEFT_UPPER);
    ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, 8);
    ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, 60);
-   ObjectSetInteger(0, bg, OBJPROP_XSIZE, 410);
-   ObjectSetInteger(0, bg, OBJPROP_YSIZE, 18 + rows * 14);
+   ObjectSetInteger(0, bg, OBJPROP_XSIZE, 420);
+   ObjectSetInteger(0, bg, OBJPROP_YSIZE, 16 + rows * 14);
    ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, Rgb(17, 21, 31));
    ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, Rgb(52, 60, 78));
    ObjectSetInteger(0, bg, OBJPROP_SELECTABLE, false);
@@ -1609,14 +1609,14 @@ void BuildScore()
    ObjectSetInteger(0, ac, OBJPROP_CORNER, CORNER_LEFT_UPPER);
    ObjectSetInteger(0, ac, OBJPROP_XDISTANCE, 8);
    ObjectSetInteger(0, ac, OBJPROP_YDISTANCE, 60);
-   ObjectSetInteger(0, ac, OBJPROP_XSIZE, 410);
+   ObjectSetInteger(0, ac, OBJPROP_XSIZE, 420);
    ObjectSetInteger(0, ac, OBJPROP_YSIZE, 2);
    ObjectSetInteger(0, ac, OBJPROP_BGCOLOR, net[1] >= 0 ? Rgb(74, 222, 128) : Rgb(248, 113, 113));
    ObjectSetInteger(0, ac, OBJPROP_BORDER_COLOR, net[1] >= 0 ? Rgb(74, 222, 128) : Rgb(248, 113, 113));
    ObjectSetInteger(0, ac, OBJPROP_SELECTABLE, false);
    ObjectSetInteger(0, ac, OBJPROP_HIDDEN, true);
    color cw = Rgb(226, 232, 240), cg = Rgb(110, 231, 160), cr = Rgb(252, 140, 140), cm = Rgb(125, 211, 252);
-   int y0 = 68, i = 0;
+   int y0 = 71, i = 0;
    ScLine(i++, "SIGNAL SCORE  win = ladder profit, loss = stopped", cm, y0);
    ScLine(i++, ScRow("Today", n[0], w[0], l[0], net[0]), net[0] >= 0 ? cg : cr, y0);
    ScLine(i++, ScRow("This week", n[1], w[1], l[1], net[1]), net[1] >= 0 ? cg : cr, y0);
