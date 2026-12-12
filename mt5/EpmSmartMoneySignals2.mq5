@@ -31,8 +31,10 @@ input int    MaxOpen        = 10;                                   // most trad
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // profit steps in % of price
 input long   MagicNumber    = 2540002;                              // keep different from EpmTradingBot (2540001)
 input bool   WatchAllMarkets = false;                                // true = one chart watches every market in MarketMap. false = only the chart it is on
-input double LateTolerance  = 0;                                    // the age of a signal counts from its candle close. 0 = always trade it. Above 0 = skip it if price is already further than this fraction of the stop distance from the entry
+input double LateTolerance  = 1.0;                                    // the age of a signal counts from its candle close. 0 = always trade it. Above 0 = skip it if price is already further than this fraction of the stop distance from the entry
 input bool   UseTopDown     = true;                                 // top-down: send a signal only when it agrees with who is in control on the 4h and 1h charts (buyers or sellers). false = send all
+input double MaxSpreadShare  = 0.3;                                 // skip a signal when the broker's spread (buy price minus sell price) is more than this share of the distance from entry to target. 0 = off
+input bool   UseWickCheck    = true;                                // skip a BUY right after a rejection wick from a high (or a SELL right after one from a low) on the same chart
 input bool   UseNewsPause   = true;                                 // hold signals around high-impact news (MT5 economic calendar)
 input int    NewsBeforeMin  = 120;                                  // minutes before the news
 input int    NewsAfterMin   = 30;                                   // minutes after the news
@@ -1881,6 +1883,29 @@ int HtfControl(string sym, ENUM_TIMEFRAMES htf)
    return who;
 }
 
+//--- a rejection wick in the last 3 closed candles: +1 = a long lower wick that swept a low (bullish), -1 = a long upper wick that swept a high (bearish)
+int WickRejection(string sym, ENUM_TIMEFRAMES tf)
+{
+   MqlRates h[];
+   ArraySetAsSeries(h, false);
+   int n = CopyRates(sym, tf, 1, 16, h);                    // closed candles, oldest first
+   if(n < 14) return 0;
+   int res = 0;
+   for(int k = n - 3; k < n; k++)
+   {
+      double range = h[k].high - h[k].low;
+      if(range <= 0) continue;
+      double body  = MathAbs(h[k].close - h[k].open);
+      double upper = h[k].high - MathMax(h[k].open, h[k].close);
+      double lower = MathMin(h[k].open, h[k].close) - h[k].low;
+      double hh = h[k - 10].high, ll = h[k - 10].low;
+      for(int q = k - 10; q < k; q++) { if(h[q].high > hh) hh = h[q].high; if(h[q].low < ll) ll = h[q].low; }
+      if(upper >= 0.5 * range && upper >= 2.0 * body && h[k].high > hh) res = -1;   // swept the highs and was rejected
+      if(lower >= 0.5 * range && lower >= 2.0 * body && h[k].low  < ll) res = 1;    // swept the lows and was rejected
+   }
+   return res;
+}
+
 //--- the signal result tracker: follows every signal on 1-minute candles and writes its outcome to EpmSignalResults.csv ---
 struct Trk
 {
@@ -2085,6 +2110,34 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
          string why1 = (r.isBuy ? "BUY " : "SELL ") + g_name + " " + TfName(tf) + " skipped: against the 4h/1h direction (" + (ctl > 0 ? "buyers" : "sellers") + " in control)";
          Print(why1);
          LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "skipped, against the 4h/1h direction");
+         return;
+      }
+   }
+   // lower charts and the broker's price: skipped signals are announced once
+   {
+      string skip = "";
+      if(UseTopDown)
+      {
+         int c15 = HtfControl(g_sym, PERIOD_M15);
+         if((c15 > 0 && !r.isBuy) || (c15 < 0 && r.isBuy)) skip = "against the 15m direction (" + (c15 > 0 ? "buyers" : "sellers") + " in control)";
+      }
+      if(skip == "" && UseWickCheck)
+      {
+         int wk = WickRejection(g_sym, tf);
+         if(wk < 0 && r.isBuy)  skip = "a rejection wick from a high just formed";
+         if(wk > 0 && !r.isBuy) skip = "a rejection wick from a low just formed";
+      }
+      if(skip == "" && MaxSpreadShare > 0)
+      {
+         double spr = SymbolInfoDouble(g_sym, SYMBOL_ASK) - SymbolInfoDouble(g_sym, SYMBOL_BID);
+         double dist = MathAbs(r.takeProfit - r.entry);
+         if(dist > 0 && spr > MaxSpreadShare * dist) skip = "the spread (" + DoubleToString(spr, g_digits) + ") is too big for the target distance (" + DoubleToString(dist, g_digits) + ")";
+      }
+      if(skip != "")
+      {
+         GlobalVariableSet(SeenKey(id), 1);
+         Print((r.isBuy ? "BUY " : "SELL ") + g_name + " " + TfName(tf) + " skipped: " + skip);
+         LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "skipped: " + skip);
          return;
       }
    }
