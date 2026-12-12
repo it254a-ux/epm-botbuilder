@@ -584,6 +584,36 @@ void ScanOne(CandleList &c, int n, double a, SmcEv &e, IVec &lows, IVec &highs, 
       int have = 0;
       for(int k = hIdx; k <= targetIdx; k++) if(c.v.a[k] > 0) have++;
       bool real = (targetIdx >= hIdx) && ((double)have >= 0.8 * (double)(targetIdx - hIdx + 1));
+      // fine mode: 1-minute volume, each minute spread over its own small range (only when the minutes of the leg carry real volume)
+      bool fine = false;
+      if(real && g_m1n > 0)
+      {
+         int mins = 0, withVol = 0;
+         for(int k = hIdx; k <= targetIdx; k++)
+         {
+            int f = FirstMinute(c.t.a[k]);
+            for(int q = f; f >= 0 && q < g_m1n && (long)g_m1[q].time < c.t.a[k] + g_tfSecs; q++) { mins++; if(g_m1v[q] > 0) withVol++; }
+         }
+         fine = (mins > 0) && ((double)withVol >= 0.8 * (double)mins);
+      }
+      if(fine)
+      {
+         for(int k = hIdx; k <= targetIdx; k++)
+         {
+            int f = FirstMinute(c.t.a[k]);
+            for(int q = f; f >= 0 && q < g_m1n && (long)g_m1[q].time < c.t.a[k] + g_tfSecs; q++)
+            {
+               double mh = g_fineMirror ? -g_m1[q].low  : g_m1[q].high;
+               double ml = g_fineMirror ? -g_m1[q].high : g_m1[q].low;
+               int m0 = (int)MathMax(0.0, MathFloor((ml - targetPrice) / step));
+               int m1 = (int)MathMin(23.0, MathFloor((mh - targetPrice) / step));
+               if(m1 < m0) continue;
+               double mw = g_m1v[q] / (double)(m1 - m0 + 1);
+               for(int b = m0; b <= m1; b++) hits[b] += mw;
+            }
+         }
+      }
+      else
       for(int k = hIdx; k <= targetIdx; k++)
       {
          int b0 = (int)MathMax(0.0, MathFloor((c.l.a[k] - targetPrice) / step));
@@ -820,6 +850,7 @@ void AnalyseSmc(CandleList &closedAll, bool hasForming, long ftime, double fo, d
    {
       for(int i = 0; i < cs.n; i++) work.Add(cs.t.a[i], cs.o.a[i], cs.h.a[i], cs.l.a[i], cs.c.a[i], cs.v.a[i]);
    }
+   g_fineMirror = buy;                       // the POC reads minute candles: BUY setups are worked on a mirrored (negated) price
    int N = work.n;
    SmcCore cores[SMC_MAX_SETUPS_N];
    int cnt = ScanSell(work, N, a, liveIdx, cores, SMC_MAX_SETUPS);
@@ -1412,10 +1443,10 @@ void BuildAbr()
    {
       ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, 8);
       ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, 62);
-      ObjectSetInteger(0, bg, OBJPROP_XSIZE, 226);
-      ObjectSetInteger(0, bg, OBJPROP_YSIZE, 14 + n * 15);
-      ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, Rgb(17, 21, 31));
-      ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, Rgb(52, 60, 78));
+      ObjectSetInteger(0, bg, OBJPROP_XSIZE, 250);
+      ObjectSetInteger(0, bg, OBJPROP_YSIZE, 12 + n * 17);
+      ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, Rgb(30, 34, 45));
+      ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, Rgb(70, 78, 95));
       ObjectSetInteger(0, bg, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, bg, OBJPROP_HIDDEN, true);
    }
@@ -1426,11 +1457,11 @@ void BuildAbr()
          string nm = "EPM_ABR_" + IntegerToString(i) + "_" + IntegerToString(c);
          if(!ObjectCreate(0, nm, OBJ_LABEL, 0, 0, 0)) continue;
          ObjectSetString(0, nm, OBJPROP_TEXT, c == 0 ? k[i] : v[i]);
-         ObjectSetInteger(0, nm, OBJPROP_COLOR, c == 0 ? Rgb(125, 211, 252) : Rgb(160, 170, 188));
-         ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 8);
-         ObjectSetString(0, nm, OBJPROP_FONT, "Segoe UI Semilight");
-         ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, c == 0 ? 18 : 66);
-         ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 68 + i * 15);
+         ObjectSetInteger(0, nm, OBJPROP_COLOR, c == 0 ? Rgb(226, 232, 240) : Rgb(170, 178, 192));
+         ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 9);
+         ObjectSetString(0, nm, OBJPROP_FONT, "Arial");
+         ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, c == 0 ? 18 : 70);
+         ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 68 + i * 17);
          ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
          ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
       }
@@ -1445,28 +1476,13 @@ void UpdateCandleTimer()
    string nm = "EPM_TIMER";
    if(ObjectFind(0, nm) < 0)
    {
-      // the card behind the clock: same look as the ABR and SCORE buttons
-      string cd = "EPM_TIMERCARD";
-      if(ObjectFind(0, cd) < 0 && ObjectCreate(0, cd, OBJ_RECTANGLE_LABEL, 0, 0, 0))
-      {
-         ObjectSetInteger(0, cd, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-         ObjectSetInteger(0, cd, OBJPROP_XDISTANCE, 58);
-         ObjectSetInteger(0, cd, OBJPROP_YDISTANCE, 35);
-         ObjectSetInteger(0, cd, OBJPROP_XSIZE, 52);
-         ObjectSetInteger(0, cd, OBJPROP_YSIZE, 20);
-         ObjectSetInteger(0, cd, OBJPROP_BGCOLOR, Rgb(17, 21, 31));
-         ObjectSetInteger(0, cd, OBJPROP_BORDER_COLOR, Rgb(52, 60, 78));
-         ObjectSetInteger(0, cd, OBJPROP_SELECTABLE, false);
-         ObjectSetInteger(0, cd, OBJPROP_HIDDEN, true);
-      }
       if(!ObjectCreate(0, nm, OBJ_LABEL, 0, 0, 0)) return;
       ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-      ObjectSetInteger(0, nm, OBJPROP_ANCHOR, ANCHOR_CENTER);
-      ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, 84);
-      ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 45);
-      ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 9);
-      ObjectSetString(0, nm, OBJPROP_FONT, "Segoe UI Semilight");
-      ObjectSetInteger(0, nm, OBJPROP_COLOR, Rgb(200, 208, 222));
+      ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, 72);
+      ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 37);
+      ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 10);
+      ObjectSetString(0, nm, OBJPROP_FONT, "Consolas");
+      ObjectSetInteger(0, nm, OBJPROP_COLOR, Rgb(226, 232, 240));
       ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
    }
@@ -1475,21 +1491,7 @@ void UpdateCandleTimer()
    long left = barOpen + PeriodSeconds(_Period) - (long)TimeTradeServer();
    if(left < 0) left = 0;
    long h = left / 3600, m = (left % 3600) / 60, sec = left % 60;
-   string txt = h > 0 ? StringFormat("%d:%02d:%02d", (int)h, (int)m, (int)sec) : StringFormat("%d:%02d", (int)m, (int)sec);
-   if(ObjectGetString(0, nm, OBJPROP_TEXT) == txt) return;                                          // same second: nothing to draw
-   ObjectSetInteger(0, nm, OBJPROP_COLOR, left <= 10 ? Rgb(251, 191, 36) : Rgb(200, 208, 222));   // amber in the last 10 seconds
-   ObjectSetString(0, nm, OBJPROP_TEXT, txt);
-   ChartRedraw(0);                                                                                  // paint now, so the clock ticks every second
-}
-
-// thin, flat button look shared by ABR and SCORE (open = accent)
-void StyleBtn(string b, bool open)
-{
-   ObjectSetString(0, b, OBJPROP_FONT, "Segoe UI Semilight");
-   ObjectSetInteger(0, b, OBJPROP_FONTSIZE, 8);
-   ObjectSetInteger(0, b, OBJPROP_COLOR, open ? Rgb(15, 23, 42) : Rgb(200, 208, 222));
-   ObjectSetInteger(0, b, OBJPROP_BGCOLOR, open ? Rgb(125, 211, 252) : Rgb(17, 21, 31));
-   ObjectSetInteger(0, b, OBJPROP_BORDER_COLOR, open ? Rgb(125, 211, 252) : Rgb(52, 60, 78));
+   ObjectSetString(0, nm, OBJPROP_TEXT, h > 0 ? StringFormat("%d:%02d:%02d", (int)h, (int)m, (int)sec) : StringFormat("%d:%02d", (int)m, (int)sec));
 }
 
 void MakeAbrButton()
@@ -1499,158 +1501,42 @@ void MakeAbrButton()
    if(!ObjectCreate(0, b, OBJ_BUTTON, 0, 0, 0)) return;
    ObjectSetString(0, b, OBJPROP_TEXT, "ABR");
    ObjectSetInteger(0, b, OBJPROP_XDISTANCE, 8);
-   ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 35);
-   ObjectSetInteger(0, b, OBJPROP_XSIZE, 46);
-   ObjectSetInteger(0, b, OBJPROP_YSIZE, 20);
-   StyleBtn(b, false);
+   ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 34);
+   ObjectSetInteger(0, b, OBJPROP_XSIZE, 56);
+   ObjectSetInteger(0, b, OBJPROP_YSIZE, 22);
+   ObjectSetInteger(0, b, OBJPROP_FONTSIZE, 9);
+   ObjectSetInteger(0, b, OBJPROP_COLOR, Rgb(226, 232, 240));
+   ObjectSetInteger(0, b, OBJPROP_BGCOLOR, Rgb(30, 34, 45));
+   ObjectSetInteger(0, b, OBJPROP_BORDER_COLOR, Rgb(70, 78, 95));
    ObjectSetInteger(0, b, OBJPROP_SELECTABLE, false);
    ObjectSetInteger(0, b, OBJPROP_HIDDEN, true);
 }
 
 
-//==================== SCORE PANEL: wins and losses of every tracked signal (the SCORE button) ====================
-// reads EpmSignalResults.csv (written by the tracker, shared by all charts). Win/loss = what EpmTradingBot's ladder made.
-bool g_scoreOpen = false;
-
-void MakeScoreButton()
+//==================== FINE POC: 1-minute volume instead of 5 / 15-minute volume ====================
+// The POC of a leg is the price where most was traded. A 5 or 15 minute candle only says how much traded in total, so its volume has to be
+// spread over the whole candle range. With 1-minute volume (Binance / CME futures) each minute is spread over its own small range: much closer to the truth.
+MqlRates g_m1[];  double g_m1v[];  int g_m1n = 0;  int g_tfSecs = 300;  bool g_fineMirror = false;
+void LoadFineMinutes(long fromTime, long now)
 {
-   string b = "EPM_SCOREBTN";
-   if(ObjectFind(0, b) >= 0) return;
-   if(!ObjectCreate(0, b, OBJ_BUTTON, 0, 0, 0)) return;
-   ObjectSetString(0, b, OBJPROP_TEXT, "SCORE");
-   ObjectSetInteger(0, b, OBJPROP_XDISTANCE, 116);
-   ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 35);
-   ObjectSetInteger(0, b, OBJPROP_XSIZE, 52);
-   ObjectSetInteger(0, b, OBJPROP_YSIZE, 20);
-   StyleBtn(b, false);
-   ObjectSetInteger(0, b, OBJPROP_SELECTABLE, false);
-   ObjectSetInteger(0, b, OBJPROP_HIDDEN, true);
+   g_m1n = 0;
+   if(!UseRealVolume || (g_binSym == "" && g_yahooSym == "")) return;
+   RefreshVolume(2, PERIOD_M1);
+   if(ArraySize(g_vb[VBI(2)].t) == 0) return;
+   ArraySetAsSeries(g_m1, false);
+   int n = CopyRates(g_sym, PERIOD_M1, (datetime)fromTime, (datetime)now, g_m1);
+   if(n < 60) return;
+   ArrayResize(g_m1v, n);
+   for(int i = 0; i < n; i++) g_m1v[i] = VolumeOf(2, (long)g_m1[i].time, g_m1[i].tick_volume);
+   g_m1n = n;
 }
-
-string ScPad(string t, int n) { while(StringLen(t) < n) t += " "; return t; }
-
-void ScLine(int idx, string text, color c, int y0)
+// first minute candle at or after a time (-1 = none)
+int FirstMinute(long t)
 {
-   string nm = "EPM_SC_L" + IntegerToString(idx);
-   if(ObjectFind(0, nm) < 0)
-   {
-      ObjectCreate(0, nm, OBJ_LABEL, 0, 0, 0);
-      ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-      ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, 16);
-      ObjectSetString(0, nm, OBJPROP_FONT, "Consolas");
-      ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 8);
-      ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
-      ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
-   }
-   ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, y0 + idx * 14);
-   ObjectSetInteger(0, nm, OBJPROP_COLOR, c);
-   ObjectSetString(0, nm, OBJPROP_TEXT, text);
+   int lo = 0, hi = g_m1n - 1, ans = -1;
+   while(lo <= hi) { int mid = (lo + hi) / 2; if((long)g_m1[mid].time >= t) { ans = mid; hi = mid - 1; } else lo = mid + 1; }
+   return ans;
 }
-
-string ScRow(string label, int n, int w, int l, double net)
-{
-   double rate = (w + l) > 0 ? 100.0 * w / (w + l) : 0;
-   return ScPad(label, 14) + StringFormat("%3d sig  %3d W  %3d L  %4.0f%%  %+.2f%%", n, w, l, rate, net);
-}
-
-void BuildScore()
-{
-   ObjectsDeleteAll(0, "EPM_SC_");
-   if(!g_scoreOpen) return;
-   long gmt = (long)TimeGMT();
-   long day0 = gmt - gmt % 86400;
-   MqlDateTime dt; TimeToStruct((datetime)gmt, dt);
-   long week0 = day0 - (long)((dt.day_of_week + 6) % 7) * 86400;
-   int n[3], w[3], l[3]; double net[3];
-   ArrayInitialize(n, 0); ArrayInitialize(w, 0); ArrayInitialize(l, 0); ArrayInitialize(net, 0.0);
-   string mk[]; int mn[], mw[], ml[]; double mnet[];
-   int running = 0;
-   int h = FileOpen("EpmSignalResults.csv", FILE_READ | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, ',');
-   int total = 0;
-   if(h != INVALID_HANDLE)
-   {
-      bool first = true;
-      while(!FileIsEnding(h))
-      {
-         string f[]; int nf = 0;
-         while(!FileIsEnding(h))
-         {
-            string v = FileReadString(h);
-            ArrayResize(f, nf + 1); f[nf++] = v;
-            if(FileIsLineEnding(h)) break;
-         }
-         if(first) { first = false; continue; }
-         if(nf < 11) continue;
-         if(StringFind(f[10], "so far") >= 0 || f[10] == "") { running++; continue; }
-         double r = StringToDouble(f[10]);
-         long t = (long)StringToTime(f[0]);
-         bool win = r > 0;
-         for(int p = 0; p < 3; p++)
-         {
-            long from = p == 0 ? day0 : (p == 1 ? week0 : 0);
-            if(t < from) continue;
-            n[p]++; net[p] += r;
-            if(win) w[p]++; else l[p]++;
-         }
-         total++;
-         if(t >= week0)
-         {
-            int k = -1;
-            for(int j = 0; j < ArraySize(mk); j++) if(mk[j] == f[1]) { k = j; break; }
-            if(k < 0)
-            {
-               k = ArraySize(mk);
-               ArrayResize(mk, k + 1); ArrayResize(mn, k + 1); ArrayResize(mw, k + 1); ArrayResize(ml, k + 1); ArrayResize(mnet, k + 1);
-               mk[k] = f[1]; mn[k] = 0; mw[k] = 0; ml[k] = 0; mnet[k] = 0;
-            }
-            mn[k]++; mnet[k] += r;
-            if(win) mw[k]++; else ml[k]++;
-         }
-      }
-      FileClose(h);
-   }
-   int rows = 6 + ArraySize(mk) + (ArraySize(mk) > 0 ? 1 : 0);
-   string bg = "EPM_SC_BG";
-   ObjectCreate(0, bg, OBJ_RECTANGLE_LABEL, 0, 0, 0);
-   ObjectSetInteger(0, bg, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-   ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, 8);
-   ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, 60);
-   ObjectSetInteger(0, bg, OBJPROP_XSIZE, 520);
-   ObjectSetInteger(0, bg, OBJPROP_YSIZE, 16 + rows * 14);
-   ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, Rgb(17, 21, 31));
-   ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, Rgb(52, 60, 78));
-   ObjectSetInteger(0, bg, OBJPROP_SELECTABLE, false);
-   ObjectSetInteger(0, bg, OBJPROP_HIDDEN, true);
-   // thin accent line on top: green when the week is positive, red when not
-   string ac = "EPM_SC_AC";
-   ObjectCreate(0, ac, OBJ_RECTANGLE_LABEL, 0, 0, 0);
-   ObjectSetInteger(0, ac, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-   ObjectSetInteger(0, ac, OBJPROP_XDISTANCE, 8);
-   ObjectSetInteger(0, ac, OBJPROP_YDISTANCE, 60);
-   ObjectSetInteger(0, ac, OBJPROP_XSIZE, 520);
-   ObjectSetInteger(0, ac, OBJPROP_YSIZE, 2);
-   ObjectSetInteger(0, ac, OBJPROP_BGCOLOR, net[1] >= 0 ? Rgb(74, 222, 128) : Rgb(248, 113, 113));
-   ObjectSetInteger(0, ac, OBJPROP_BORDER_COLOR, net[1] >= 0 ? Rgb(74, 222, 128) : Rgb(248, 113, 113));
-   ObjectSetInteger(0, ac, OBJPROP_SELECTABLE, false);
-   ObjectSetInteger(0, ac, OBJPROP_HIDDEN, true);
-   color cw = Rgb(226, 232, 240), cg = Rgb(110, 231, 160), cr = Rgb(252, 140, 140), cm = Rgb(125, 211, 252);
-   int y0 = 71, i = 0;
-   ScLine(i++, "SIGNAL SCORE  win = ladder profit, loss = stopped", cm, y0);
-   ScLine(i++, ScRow("Today", n[0], w[0], l[0], net[0]), net[0] >= 0 ? cg : cr, y0);
-   ScLine(i++, ScRow("This week", n[1], w[1], l[1], net[1]), net[1] >= 0 ? cg : cr, y0);
-   ScLine(i++, ScRow("All time", n[2], w[2], l[2], net[2]), net[2] >= 0 ? cg : cr, y0);
-   ScLine(i++, "Still running: " + IntegerToString(running) + "   net = % of price", cm, y0);
-   if(total == 0) ScLine(i++, "No finished signals yet. Results appear once a signal is stopped or settled.", cw, y0);
-   else ScLine(i++, " ", cw, y0);
-   if(ArraySize(mk) > 0)
-   {
-      ScLine(i++, "This week by market:", cm, y0);
-      for(int j = 0; j < ArraySize(mk); j++)
-         ScLine(i++, ScRow(mk[j], mn[j], mw[j], ml[j], mnet[j]), mnet[j] >= 0 ? cg : cr, y0);
-   }
-   ChartRedraw(0);
-}
-
 
 //==================== REAL VOLUME (the POC is weighed by it, like the site) ====================
 // crypto: Binance volume (needs the two Binance addresses in Tools > Options > Expert Advisors > Allow WebRequest)
@@ -1658,11 +1544,11 @@ void BuildScore()
 string g_binSym = "";     // crypto: the Binance market (BTCUSDT ...)
 string g_yahooSym = "";   // indices, gold, oil, forex: the CME futures on Yahoo (ES=F, NQ=F, GC=F, 6E=F ...)
 struct VolBook { long t[]; double v[]; long last; long failAt; bool warned; };
-VolBook g_vb[];                 // two per market (M5, M15)
+VolBook g_vb[];                 // three per market (M5, M15, M1)
 int     g_cur = 0;              // the market being looked at now
 string  g_sym = "";             // its MT5 symbol
 int     g_digits = 5;
-int VBI(int slot) { return g_cur * 2 + slot; }
+int VBI(int slot) { return g_cur * 3 + slot; }
 string g_mSym[]; string g_mName[]; double g_mLots[]; string g_mBin[]; string g_mYahoo[];
 int g_nMarkets = 0;
 void SelectMarket(int m)
@@ -1701,8 +1587,8 @@ string YahooSymbolOf(string name, string sym)
 // Yahoo futures candles (5 or 15 minutes, GMT). Needs https://query1.finance.yahoo.com and https://query2.finance.yahoo.com in Allow WebRequest.
 bool LoadYahoo(int slot, ENUM_TIMEFRAMES tf)
 {
-   string iv  = tf == PERIOD_M5 ? "5m" : "15m";
-   string rng = tf == PERIOD_M5 ? "5d" : "1mo";
+   string iv  = tf == PERIOD_M1 ? "1m" : (tf == PERIOD_M5 ? "5m" : "15m");
+   string rng = tf == PERIOD_M1 ? "5d" : (tf == PERIOD_M5 ? "5d" : "1mo");
    string hosts[2] = {"https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"};
    string kT = "\"timestamp\":[";
    string kV = "\"volume\":[";
@@ -1740,10 +1626,9 @@ bool LoadYahoo(int slot, ENUM_TIMEFRAMES tf)
    return false;
 }
 
-string g_binWhy = "";   // why the last Binance try failed (shown in the Experts tab)
 bool LoadBinance(int slot, ENUM_TIMEFRAMES tf)
 {
-   string iv = tf == PERIOD_M5 ? "5m" : "15m";
+   string iv = tf == PERIOD_M1 ? "1m" : (tf == PERIOD_M5 ? "5m" : "15m");
    string hosts[2] = {"https://data-api.binance.vision", "https://api.binance.com"};
    for(int h = 0; h < 2; h++)
    {
@@ -1751,8 +1636,8 @@ bool LoadBinance(int slot, ENUM_TIMEFRAMES tf)
       char post[], res[];
       string rh;
       ResetLastError();
-      int code = WebRequest("GET", url, "", 6000, post, res, rh);
-      if(code != 200) { g_binWhy = hosts[h] + " answered " + IntegerToString(code) + " (MT5 error " + IntegerToString(GetLastError()) + ")"; continue; }
+      int code = WebRequest("GET", url, "", 4000, post, res, rh);
+      if(code != 200) continue;
       string body = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
       long tt[]; double vv[];
       ArrayResize(tt, 0); ArrayResize(vv, 0);
@@ -1796,7 +1681,7 @@ void RefreshVolume(int slot, ENUM_TIMEFRAMES tf)
       if(!g_vb[VBI(slot)].warned)
       {
          g_vb[VBI(slot)].warned = true;
-         if(g_binSym != "") Print("Binance volume not reachable. Add https://data-api.binance.vision and https://api.binance.com in Tools > Options > Expert Advisors > Allow WebRequest. Using the tick count meanwhile. Reason: " + g_binWhy);
+         if(g_binSym != "") Print("Binance volume not reachable. Add https://data-api.binance.vision and https://api.binance.com in Tools > Options > Expert Advisors > Allow WebRequest. Using the tick count meanwhile.");
          else Print("Futures volume not reachable. Add https://query1.finance.yahoo.com and https://query2.finance.yahoo.com in Tools > Options > Expert Advisors > Allow WebRequest. Using the tick count meanwhile.");
       }
    }
@@ -2132,6 +2017,8 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    int closedN = forming ? got - 1 : got;
    CandleList closed;
    RefreshVolume(slot, tf);
+   LoadFineMinutes((long)rates[0].time, now);
+   g_tfSecs = secs;
    for(int i = 0; i < closedN; i++) closed.Add((long)rates[i].time, rates[i].open, rates[i].high, rates[i].low, rates[i].close, VolumeOf(slot, (long)rates[i].time, rates[i].tick_volume));
    SmcResult r;
    if(forming) AnalyseSmc(closed, true, (long)rates[got - 1].time, rates[got - 1].open, rates[got - 1].high, rates[got - 1].low, rates[got - 1].close, now, r);
@@ -2251,8 +2138,8 @@ int OnInit()
          g_nMarkets++;
       }
    }
-   ArrayResize(g_vb, g_nMarkets * 2);
-   for(int i = 0; i < g_nMarkets * 2; i++) { g_vb[i].last = 0; g_vb[i].failAt = 0; g_vb[i].warned = false; }
+   ArrayResize(g_vb, g_nMarkets * 3);
+   for(int i = 0; i < g_nMarkets * 3; i++) { g_vb[i].last = 0; g_vb[i].failAt = 0; g_vb[i].warned = false; }
    SelectMarket(0);
    string ss[];
    if(StringSplit(Sessions, '-', ss) == 2) { g_sessFrom = (int)StringToInteger(Trim(ss[0])); g_sessTo = (int)StringToInteger(Trim(ss[1])); }
@@ -2268,7 +2155,6 @@ int OnInit()
       ChartSetDouble(0, CHART_SHIFT_SIZE, 35.0);
    }
    if(DrawOnChart) MakeAbrButton();
-   MakeScoreButton();
    EventSetMillisecondTimer(250);
    string lst = "";
    for(int i = 0; i < g_nMarkets; i++) lst += (i > 0 ? ", " : "") + g_mName[i] + " (" + g_mSym[i] + ")" + (g_mBin[i] != "" ? " Binance volume" : (g_mYahoo[i] != "" ? " futures volume " + g_mYahoo[i] : " tick volume"));
@@ -2288,11 +2174,10 @@ void OnTimer()
    static long tick = 0;
    static uint lastHeavy = 0;
    UpdateCandleTimer();                                   // the clock is light: it runs 4 times a second so it stays smooth
-   if(GetTickCount() - lastHeavy < 2000) return;          // the heavy work runs every 2 seconds, so the clock is blocked less often
+   if(GetTickCount() - lastHeavy < 1000) return;          // the heavy work still runs once a second
    lastHeavy = GetTickCount();
    tick++;
    if(tick % 20 == 0) TrackUpdate();
-   if(g_scoreOpen && tick % 30 == 0) BuildScore();
    ManageLadder();
    // each market is looked at every 3 seconds (spreads the work)
    for(int m = 0; m < g_nMarkets; m++)
@@ -2309,17 +2194,8 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
    if(id == CHARTEVENT_OBJECT_CLICK && sparam == "EPM_ABRBTN")
    {
       g_abrOpen = !g_abrOpen;
-      ObjectSetInteger(0, "EPM_ABRBTN", OBJPROP_STATE, false);
-      StyleBtn("EPM_ABRBTN", g_abrOpen);
+      ObjectSetInteger(0, "EPM_ABRBTN", OBJPROP_STATE, g_abrOpen);
       BuildAbr();
-      return;
-   }
-   if(id == CHARTEVENT_OBJECT_CLICK && sparam == "EPM_SCOREBTN")
-   {
-      g_scoreOpen = !g_scoreOpen;
-      ObjectSetInteger(0, "EPM_SCOREBTN", OBJPROP_STATE, false);
-      StyleBtn("EPM_SCOREBTN", g_scoreOpen);
-      BuildScore();
       return;
    }
    if(id == CHARTEVENT_CHART_CHANGE && DrawOnChart && (g_nTg > 0 || g_nLb > 0)) Declutter();
