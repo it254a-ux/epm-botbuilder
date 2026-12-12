@@ -1740,6 +1740,7 @@ bool LoadYahoo(int slot, ENUM_TIMEFRAMES tf)
    return false;
 }
 
+string g_binWhy = "";   // why the last Binance try failed (shown in the Experts tab)
 bool LoadBinance(int slot, ENUM_TIMEFRAMES tf)
 {
    string iv = tf == PERIOD_M5 ? "5m" : "15m";
@@ -1750,8 +1751,8 @@ bool LoadBinance(int slot, ENUM_TIMEFRAMES tf)
       char post[], res[];
       string rh;
       ResetLastError();
-      int code = WebRequest("GET", url, "", 4000, post, res, rh);
-      if(code != 200) continue;
+      int code = WebRequest("GET", url, "", 6000, post, res, rh);
+      if(code != 200) { g_binWhy = hosts[h] + " answered " + IntegerToString(code) + " (MT5 error " + IntegerToString(GetLastError()) + ")"; continue; }
       string body = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
       long tt[]; double vv[];
       ArrayResize(tt, 0); ArrayResize(vv, 0);
@@ -1795,7 +1796,7 @@ void RefreshVolume(int slot, ENUM_TIMEFRAMES tf)
       if(!g_vb[VBI(slot)].warned)
       {
          g_vb[VBI(slot)].warned = true;
-         if(g_binSym != "") Print("Binance volume not reachable. Add https://data-api.binance.vision and https://api.binance.com in Tools > Options > Expert Advisors > Allow WebRequest. Using the tick count meanwhile.");
+         if(g_binSym != "") Print("Binance volume not reachable. Add https://data-api.binance.vision and https://api.binance.com in Tools > Options > Expert Advisors > Allow WebRequest. Using the tick count meanwhile. Reason: " + g_binWhy);
          else Print("Futures volume not reachable. Add https://query1.finance.yahoo.com and https://query2.finance.yahoo.com in Tools > Options > Expert Advisors > Allow WebRequest. Using the tick count meanwhile.");
       }
    }
