@@ -129,3 +129,59 @@ export async function loadTickVolume(ws: TickSender, symbol: string, tfSec: numb
     });
     return out;
 }
+
+// ---- FUTURES VOLUME (indices, gold, forex): the real traded volume of the matching CME futures, read from Yahoo's free chart data.
+// Futures trade at (almost) the same prices as the cash market, so where most contracts changed hands is a good guide to the real POC.
+
+const FUTURES: Record<string, string> = {
+    OTC_NDX: 'NQ=F',
+    OTC_SPC: 'ES=F',
+    OTC_DJI: 'YM=F',
+    frxXAUUSD: 'GC=F',
+    frxXAGUSD: 'SI=F',
+    frxEURUSD: '6E=F',
+    frxGBPUSD: '6B=F',
+    frxAUDUSD: '6A=F',
+    frxNZDUSD: '6N=F',
+    frxUSDJPY: '6J=F',
+    frxUSDCHF: '6S=F',
+    frxUSDCAD: '6C=F',
+};
+const YAHOO_INTERVALS: Record<number, string> = { 60: '1m', 300: '5m', 900: '15m', 1800: '30m', 3600: '60m' };
+
+/** The CME futures ticker for a Deriv symbol, or null when there is none. */
+export const futuresSymbol = (derivSymbol: string): string | null => FUTURES[derivSymbol] ?? null;
+
+/** The last few days of futures volume, keyed by candle start time (seconds). Candles with no volume are left out. */
+export async function loadFuturesVolume(derivSymbol: string, tfSec: number): Promise<Map<number, RealVolume>> {
+    const out = new Map<number, RealVolume>();
+    const ticker = futuresSymbol(derivSymbol);
+    const interval = YAHOO_INTERVALS[tfSec];
+    if (!ticker || !interval) return out;
+    let lastErr: unknown = null;
+    for (const host of ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com']) {
+        try {
+            const res = await fetch(`${host}/v8/finance/chart/${encodeURIComponent(ticker)}?interval=${interval}&range=5d`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+            if (!res.ok) throw new Error(String(res.status));
+            const j = (await res.json()) as { chart?: { result?: Array<{ timestamp?: number[]; indicators?: { quote?: Array<{ volume?: Array<number | null> }> } }> } };
+            const r = j.chart?.result?.[0];
+            const ts = r?.timestamp ?? [];
+            const vol = r?.indicators?.quote?.[0]?.volume ?? [];
+            ts.forEach((t, i) => {
+                const v = vol[i];
+                if (typeof v === 'number' && v > 0) out.set(t, { volume: v });
+            });
+            return out;
+        } catch (e) {
+            lastErr = e;
+        }
+    }
+    throw lastErr instanceof Error ? lastErr : new Error('Yahoo not reachable');
+}
+
+/** Real volume for any Deriv symbol that has it (crypto from Binance, indices / gold / forex from CME futures), else an empty map. */
+export async function loadRealVolume(derivSymbol: string, tfSec: number, bars: number): Promise<Map<number, RealVolume>> {
+    const bin = binanceSymbol(derivSymbol);
+    if (bin) return loadVolumeHistory(bin, tfSec, bars);
+    return loadFuturesVolume(derivSymbol, tfSec);
+}

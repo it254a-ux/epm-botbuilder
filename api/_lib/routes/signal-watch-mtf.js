@@ -32,6 +32,7 @@ const pdhMod = require('../pdh');
 const grabMod = require('../grab');
 const grabTg = require('../grab-telegram');
 const smcTouch = require('../smc-touch');
+const realVolume = require('../real-volume');
 const smcChart = require('../smc-chart');
 const smcResult = require('../smc-result');
 const approachMod = require('../approach');
@@ -43,6 +44,17 @@ const escapeHtmlSafe = core.escapeHtml;
 const gmtHm = t => new Date(t * 1000).toISOString().slice(11, 16);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Real volume per market and candle size, kept for one minute so each run does not ask the volume feed again.
+const volumeCache = new Map();
+async function volumeFor(symbol, tf, now) {
+    const k = `${symbol}|${tf}`;
+    const hit = volumeCache.get(k);
+    if (hit && now - hit.at < 60) return hit.vols;
+    const vols = await realVolume.loadRealVolume(symbol, tf, 800);
+    volumeCache.set(k, { at: now, vols });
+    return vols;
+}
 const MTF_TF = 300;
 const MTF_STRATEGY_ID = 6;
 const MTF_STRATEGY_NAME = 'M15 direction + M5 entry';
@@ -308,7 +320,11 @@ module.exports = async function handler(req, res) {
                       const out = entry.smc[tn];
                       try {
                         if (!s1) s1 = await withRetry(() => deriv.getCandles(client, symbol, 60, 0.25));
-                        const s15 = await closedCandles(client, sql, symbol, tf, days, snow);
+                        let s15 = await closedCandles(client, sql, symbol, tf, days, snow);
+                        // real traded volume (Binance for crypto, CME futures for indices / gold / forex) makes the POC a real one; without it the old method is used
+                        if (String(process.env.SMC_REAL_VOLUME || 'on').toLowerCase() !== 'off') {
+                            try { s15 = realVolume.withVolume(s15, await volumeFor(symbol, tf, snow)); out.volume = s15.some(c => c.volume > 0) ? 'real' : 'none'; } catch (e) { out.volume = `unavailable: ${e.message}`; }
+                        }
                         const r = smcTouch.findSmcEntry(s15, s1, require('../engine').marketKind(info.market), snow, smcCfg, tf);
                         out.stage = r.stage;
                         out.note = r.note;
