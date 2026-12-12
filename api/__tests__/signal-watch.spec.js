@@ -532,7 +532,7 @@ describe('helpers', () => {
     });
     test('config defaults and clean-up', () => {
         expect(core.readConfig({})).toEqual({
-            symbols: ['frxEURUSD'], timeframe: 3600, strategies: [1, 2, 3, 4, 5], minRr: 2, maxAgeCandles: 3,
+            symbols: ['frxEURUSD'], timeframe: 3600, strategies: [], minRr: 2, maxAgeCandles: 3,
             concurrency: 3, batchGapMs: 1000, budgetMs: 45000, telegramGapMs: 1100, priority: core.MAIN_MARKETS, minStopAtr: 1, maxRr: 0,
             entryTouch: true, entryFreshSeconds: 300, waitCandles: 24, watchLoopMs: 48000, watchPollMs: 8000,
         });

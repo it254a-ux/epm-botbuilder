@@ -339,6 +339,12 @@ module.exports = async function handler(req, res) {
                                 const ctl = require('../smc-control').readControl(h1, eng.atr(h1, 14));
                                 htf = smcTouch.htfNote(ctl, r.side);
                             } catch (e) { out.htf = `unavailable: ${e.message}`; }
+                            // top-down: the 1h chart gives the direction. A signal against the 1h control is not sent (SMC_HTF=off turns this filter off).
+                            if (htf && !htf.agrees && String(process.env.SMC_HTF || 'on').toLowerCase() !== 'off') {
+                                out.skipped = `Against the 1h direction: ${htf.text}`;
+                                summary.smc.htfSkipped = (summary.smc.htfSkipped || 0) + 1;
+                                continue;
+                            }
                             const text = smcTouch.formatSmcEntry(r, info.underlying_symbol_name, smcCfg, { siteUrl: core.signalsPageUrl(), symbol, newsNote: sn.upcoming ? news.newsNote(sn.upcoming, snow) : null, htf });
                             const btns = smcTouch.isPriority(info.underlying_symbol_name) ? smcTouch.priorityButtons(smcTouch.tradeLink(core.signalsPageUrl(), symbol, r.side)) : [];
                             const alertKey = `${symbol}|smc-${r.side.toLowerCase()}|${r.key}`;

@@ -138,7 +138,8 @@ function readConfig(env = process.env) {
     return {
         symbols: list(env.WATCH_SYMBOLS, 'frxEURUSD'),
         timeframe: Number.isFinite(tf) && tf >= 60 ? tf : 3600,
-        strategies: list(env.WATCH_STRATEGIES, '1,2,3,4,5').map(Number).filter(n => n >= 1 && n <= 5),
+        // Smart Money is the only strategy: the old H1 strategies 1-5 run only if WATCH_STRATEGIES is set on purpose (for example '1,2,3,4,5')
+        strategies: env.WATCH_STRATEGIES ? list(env.WATCH_STRATEGIES, '').map(Number).filter(n => n >= 1 && n <= 5) : [],
         minRr: Number.isFinite(minRr) && minRr > 0 ? minRr : 2,
         // Only send setups whose break of structure happened at most this many candles ago.
         maxAgeCandles: Number.isFinite(maxAge) && maxAge >= 0 ? maxAge : 3,
