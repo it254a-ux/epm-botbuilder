@@ -1615,7 +1615,7 @@ void BuildScore()
    ObjectSetInteger(0, bg, OBJPROP_CORNER, CORNER_LEFT_UPPER);
    ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, 8);
    ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, 60);
-   ObjectSetInteger(0, bg, OBJPROP_XSIZE, 420);
+   ObjectSetInteger(0, bg, OBJPROP_XSIZE, 520);
    ObjectSetInteger(0, bg, OBJPROP_YSIZE, 16 + rows * 14);
    ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, Rgb(17, 21, 31));
    ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, Rgb(52, 60, 78));
@@ -1627,7 +1627,7 @@ void BuildScore()
    ObjectSetInteger(0, ac, OBJPROP_CORNER, CORNER_LEFT_UPPER);
    ObjectSetInteger(0, ac, OBJPROP_XDISTANCE, 8);
    ObjectSetInteger(0, ac, OBJPROP_YDISTANCE, 60);
-   ObjectSetInteger(0, ac, OBJPROP_XSIZE, 420);
+   ObjectSetInteger(0, ac, OBJPROP_XSIZE, 520);
    ObjectSetInteger(0, ac, OBJPROP_YSIZE, 2);
    ObjectSetInteger(0, ac, OBJPROP_BGCOLOR, net[1] >= 0 ? Rgb(74, 222, 128) : Rgb(248, 113, 113));
    ObjectSetInteger(0, ac, OBJPROP_BORDER_COLOR, net[1] >= 0 ? Rgb(74, 222, 128) : Rgb(248, 113, 113));
