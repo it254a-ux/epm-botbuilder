@@ -1475,8 +1475,11 @@ void UpdateCandleTimer()
    long left = barOpen + PeriodSeconds(_Period) - (long)TimeTradeServer();
    if(left < 0) left = 0;
    long h = left / 3600, m = (left % 3600) / 60, sec = left % 60;
+   string txt = h > 0 ? StringFormat("%d:%02d:%02d", (int)h, (int)m, (int)sec) : StringFormat("%d:%02d", (int)m, (int)sec);
+   if(ObjectGetString(0, nm, OBJPROP_TEXT) == txt) return;                                          // same second: nothing to draw
    ObjectSetInteger(0, nm, OBJPROP_COLOR, left <= 10 ? Rgb(251, 191, 36) : Rgb(200, 208, 222));   // amber in the last 10 seconds
-   ObjectSetString(0, nm, OBJPROP_TEXT, h > 0 ? StringFormat("%d:%02d:%02d", (int)h, (int)m, (int)sec) : StringFormat("%d:%02d", (int)m, (int)sec));
+   ObjectSetString(0, nm, OBJPROP_TEXT, txt);
+   ChartRedraw(0);                                                                                  // paint now, so the clock ticks every second
 }
 
 // thin, flat button look shared by ABR and SCORE (open = accent)
@@ -2284,7 +2287,7 @@ void OnTimer()
    static long tick = 0;
    static uint lastHeavy = 0;
    UpdateCandleTimer();                                   // the clock is light: it runs 4 times a second so it stays smooth
-   if(GetTickCount() - lastHeavy < 1000) return;          // the heavy work still runs once a second
+   if(GetTickCount() - lastHeavy < 2000) return;          // the heavy work runs every 2 seconds, so the clock is blocked less often
    lastHeavy = GetTickCount();
    tick++;
    if(tick % 20 == 0) TrackUpdate();
