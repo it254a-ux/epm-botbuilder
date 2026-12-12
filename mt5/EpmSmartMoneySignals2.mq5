@@ -1492,7 +1492,7 @@ void MakeScoreButton()
    if(ObjectFind(0, b) >= 0) return;
    if(!ObjectCreate(0, b, OBJ_BUTTON, 0, 0, 0)) return;
    ObjectSetString(0, b, OBJPROP_TEXT, "SCORE");
-   ObjectSetInteger(0, b, OBJPROP_XDISTANCE, 68);
+   ObjectSetInteger(0, b, OBJPROP_XDISTANCE, 118);
    ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 34);
    ObjectSetInteger(0, b, OBJPROP_XSIZE, 62);
    ObjectSetInteger(0, b, OBJPROP_YSIZE, 22);
