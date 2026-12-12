@@ -356,6 +356,17 @@ module.exports = async function handler(req, res) {
                                 htf = smcTouch.htfNote(ctl, r.side);
                             } catch (e) { out.htf = `unavailable: ${e.message}`; }
                             // top-down: the 1h chart gives the direction. A signal against the 1h control is not sent (SMC_HTF=off turns this filter off).
+                            // the 4h chart gives the direction first; it must not disagree either (an unreadable 4h chart does not block)
+                            let h4 = null;
+                            try {
+                                const c4 = await closedCandles(client, sql, symbol, 14400, 30, snow);
+                                h4 = smcTouch.htfNote(require('../smc-control').readControl(c4, require('../engine').atr(c4, 14)), r.side);
+                            } catch (e) { out.htf4 = `unavailable: ${e.message}`; }
+                            if (h4 && !h4.agrees && String(process.env.SMC_HTF || 'on').toLowerCase() !== 'off') {
+                                out.skipped = `Against the 4h direction: ${h4.text}`;
+                                summary.smc.htfSkipped = (summary.smc.htfSkipped || 0) + 1;
+                                continue;
+                            }
                             if (htf && !htf.agrees && String(process.env.SMC_HTF || 'on').toLowerCase() !== 'off') {
                                 out.skipped = `Against the 1h direction: ${htf.text}`;
                                 summary.smc.htfSkipped = (summary.smc.htfSkipped || 0) + 1;

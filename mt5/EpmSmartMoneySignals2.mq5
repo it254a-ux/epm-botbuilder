@@ -32,7 +32,7 @@ input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // profit st
 input long   MagicNumber    = 2540002;                              // keep different from EpmTradingBot (2540001)
 input bool   WatchAllMarkets = false;                                // true = one chart watches every market in MarketMap. false = only the chart it is on
 input double LateTolerance  = 0;                                    // the age of a signal counts from its candle close. 0 = always trade it. Above 0 = skip it if price is already further than this fraction of the stop distance from the entry
-input bool   UseTopDown     = true;                                 // top-down: send a signal only when it agrees with who is in control on the 1h chart (buyers or sellers). false = send all
+input bool   UseTopDown     = true;                                 // top-down: send a signal only when it agrees with who is in control on the 4h and 1h charts (buyers or sellers). false = send all
 input bool   UseNewsPause   = true;                                 // hold signals around high-impact news (MT5 economic calendar)
 input int    NewsBeforeMin  = 120;                                  // minutes before the news
 input int    NewsAfterMin   = 30;                                   // minutes after the news
@@ -1794,13 +1794,13 @@ void ManageLadder()
 }
 
 //--- the signal history file: MQL5\\Files in the common folder, EpmSignals.csv (opens in Excel) ---
-//--- top-down: who is in control on the 1h chart. +1 = buyers, -1 = sellers, 0 = not clear.
+//--- top-down: who is in control on a higher chart (4h and 1h). +1 = buyers, -1 = sellers, 0 = not clear.
 //    Buyers take control when a candle CLOSES above the last confirmed swing high, sellers when one CLOSES below the last swing low.
-int HtfControl(string sym)
+int HtfControl(string sym, ENUM_TIMEFRAMES htf)
 {
    MqlRates h[];
    ArraySetAsSeries(h, false);
-   int n = CopyRates(sym, PERIOD_H1, 1, 200, h);           // closed candles only, oldest first
+   int n = CopyRates(sym, htf, 1, 200, h);           // closed candles only, oldest first
    if(n < 40) return 0;
    const int SIDE = 3;
    int who = 0;
@@ -2013,16 +2013,20 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
       return;
    }
    touchTime = eff;
-   // top-down: against the 1h direction = not sent (marked as seen so it is announced only once)
+   // top-down: against the 4h or the 1h direction = not sent (marked as seen so it is announced only once)
    if(UseTopDown)
    {
-      int ctl = HtfControl(g_sym);
-      if((ctl > 0 && !r.isBuy) || (ctl < 0 && r.isBuy))
+      int ctl4 = HtfControl(g_sym, PERIOD_H4);
+      int ctl1 = HtfControl(g_sym, PERIOD_H1);
+      int ctl = 0;
+      bool against = (ctl4 > 0 && !r.isBuy) || (ctl4 < 0 && r.isBuy) || (ctl1 > 0 && !r.isBuy) || (ctl1 < 0 && r.isBuy);
+      if(against)
       {
+         ctl = ((ctl4 > 0 && !r.isBuy) || (ctl4 < 0 && r.isBuy)) ? ctl4 : ctl1;
          GlobalVariableSet(SeenKey(id), 1);
-         string why1 = (r.isBuy ? "BUY " : "SELL ") + g_name + " " + TfName(tf) + " skipped: against the 1h direction (" + (ctl > 0 ? "buyers" : "sellers") + " in control)";
+         string why1 = (r.isBuy ? "BUY " : "SELL ") + g_name + " " + TfName(tf) + " skipped: against the 4h/1h direction (" + (ctl > 0 ? "buyers" : "sellers") + " in control)";
          Print(why1);
-         LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "skipped, against the 1h direction");
+         LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "skipped, against the 4h/1h direction");
          return;
       }
    }
