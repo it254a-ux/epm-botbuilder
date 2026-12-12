@@ -1445,10 +1445,25 @@ void UpdateCandleTimer()
    string nm = "EPM_TIMER";
    if(ObjectFind(0, nm) < 0)
    {
+      // the card behind the clock: same look as the ABR and SCORE buttons
+      string cd = "EPM_TIMERCARD";
+      if(ObjectFind(0, cd) < 0 && ObjectCreate(0, cd, OBJ_RECTANGLE_LABEL, 0, 0, 0))
+      {
+         ObjectSetInteger(0, cd, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+         ObjectSetInteger(0, cd, OBJPROP_XDISTANCE, 58);
+         ObjectSetInteger(0, cd, OBJPROP_YDISTANCE, 35);
+         ObjectSetInteger(0, cd, OBJPROP_XSIZE, 52);
+         ObjectSetInteger(0, cd, OBJPROP_YSIZE, 20);
+         ObjectSetInteger(0, cd, OBJPROP_BGCOLOR, Rgb(17, 21, 31));
+         ObjectSetInteger(0, cd, OBJPROP_BORDER_COLOR, Rgb(52, 60, 78));
+         ObjectSetInteger(0, cd, OBJPROP_SELECTABLE, false);
+         ObjectSetInteger(0, cd, OBJPROP_HIDDEN, true);
+      }
       if(!ObjectCreate(0, nm, OBJ_LABEL, 0, 0, 0)) return;
       ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-      ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, 64);
-      ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 37);
+      ObjectSetInteger(0, nm, OBJPROP_ANCHOR, ANCHOR_CENTER);
+      ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, 84);
+      ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 45);
       ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 9);
       ObjectSetString(0, nm, OBJPROP_FONT, "Segoe UI Semilight");
       ObjectSetInteger(0, nm, OBJPROP_COLOR, Rgb(200, 208, 222));
