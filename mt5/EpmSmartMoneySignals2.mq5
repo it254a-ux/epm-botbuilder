@@ -35,6 +35,8 @@ input double LateTolerance  = 1.0;                                    // the age
 input bool   UseTopDown     = true;                                 // top-down: send a signal only when it agrees with who is in control on the 4h and 1h charts (buyers or sellers). false = send all
 input double MaxSpreadShare  = 0.3;                                 // skip a signal when the broker's spread (buy price minus sell price) is more than this share of the distance from entry to target. 0 = off
 input bool   UseWickCheck    = true;                                // skip a BUY right after a rejection wick from a high (or a SELL right after one from a low) on the same chart
+input bool   UsePremDisc     = true;                                // BUY only in the lower half (discount) and SELL only in the upper half (premium) of the last 60 candles' range
+input bool   UseDisplacement = true;                                // the setup needs a strong candle in its direction (big body, little wick) in the last 15 candles
 input bool   UseNewsPause   = true;                                 // hold signals around high-impact news (MT5 economic calendar)
 input int    NewsBeforeMin  = 120;                                  // minutes before the news
 input int    NewsAfterMin   = 30;                                   // minutes after the news
@@ -1906,6 +1908,38 @@ int WickRejection(string sym, ENUM_TIMEFRAMES tf)
    return res;
 }
 
+//--- premium / discount: is the entry in the right half of the last 60 closed candles' range? (BUY: lower half, SELL: upper half)
+bool PremDiscOk(string sym, ENUM_TIMEFRAMES tf, double entry, bool isBuy)
+{
+   MqlRates h[];
+   ArraySetAsSeries(h, false);
+   int n = CopyRates(sym, tf, 1, 60, h);
+   if(n < 30) return true;                                   // not enough candles: do not block
+   double hi = h[0].high, lo = h[0].low;
+   for(int k = 1; k < n; k++) { if(h[k].high > hi) hi = h[k].high; if(h[k].low < lo) lo = h[k].low; }
+   double mid = (hi + lo) / 2.0;
+   return isBuy ? (entry <= mid) : (entry >= mid);
+}
+
+//--- displacement: one of the last 15 closed candles is a strong candle in the signal's direction (body 1.5x the usual body, body 60% of the candle)
+bool DisplacementOk(string sym, ENUM_TIMEFRAMES tf, bool isBuy)
+{
+   MqlRates h[];
+   ArraySetAsSeries(h, false);
+   int n = CopyRates(sym, tf, 1, 40, h);
+   if(n < 30) return true;
+   for(int k = n - 15; k < n; k++)
+   {
+      double avg = 0;
+      for(int q = k - 14; q < k; q++) avg += MathAbs(h[q].close - h[q].open);
+      avg /= 14.0;
+      double body = h[k].close - h[k].open, range = h[k].high - h[k].low;
+      if(range <= 0 || avg <= 0) continue;
+      if((isBuy ? body : -body) >= 1.5 * avg && MathAbs(body) >= 0.6 * range) return true;
+   }
+   return false;
+}
+
 //--- the signal result tracker: follows every signal on 1-minute candles and writes its outcome to EpmSignalResults.csv ---
 struct Trk
 {
@@ -2127,6 +2161,10 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
          if(wk < 0 && r.isBuy)  skip = "a rejection wick from a high just formed";
          if(wk > 0 && !r.isBuy) skip = "a rejection wick from a low just formed";
       }
+      if(skip == "" && UsePremDisc && !PremDiscOk(g_sym, tf, r.entry, r.isBuy))
+         skip = r.isBuy ? "a BUY in premium (upper half of the recent range)" : "a SELL in discount (lower half of the recent range)";
+      if(skip == "" && UseDisplacement && !DisplacementOk(g_sym, tf, r.isBuy))
+         skip = "no strong displacement candle in the setup's direction";
       if(skip == "" && MaxSpreadShare > 0)
       {
          double spr = SymbolInfoDouble(g_sym, SYMBOL_ASK) - SymbolInfoDouble(g_sym, SYMBOL_BID);
