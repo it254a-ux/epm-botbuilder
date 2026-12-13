@@ -2291,10 +2291,13 @@ void LogSignal(string tfName, bool isBuy, double entry, double stop, double targ
 }
 
 //--- hand a signal to the EpmTradingBot (it reads these shared values and opens the trade) ---
-void PublishSignal(string id, bool isBuy)
+void PublishSignal(string id, bool isBuy, double ideaFails, int tfSecs)
 {
    ulong h = 5381;
    for(int i = 0; i < StringLen(id); i++) h = h * 33 + (ulong)StringGetCharacter(id, i);
+   // the "idea fails" level and the chart's candle length: the trading bot closes the trade when a candle closes beyond it
+   GlobalVariableSet("EPMIF|" + g_sym + "|" + (string)h, ideaFails);
+   GlobalVariableSet("EPMIT|" + g_sym + "|" + (string)h, (double)tfSecs);
    GlobalVariableSet("EPMSM|" + g_sym + "|" + (string)h, (double)((long)TimeCurrent() * 2 + (isBuy ? 1 : 0)));
 }
 
@@ -2429,7 +2432,7 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    if(PopupAlert) Alert(msg);
    if(!TradeEnabled)
    {
-      if(SendToTradingBot && SessionOk(touchTime)) { PublishSignal(id, r.isBuy); Print("Signal handed to EpmTradingBot."); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "handed to EpmTradingBot"); }
+      if(SendToTradingBot && SessionOk(touchTime)) { PublishSignal(id, r.isBuy, r.stopLoss, secs); Print("Signal handed to EpmTradingBot."); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "handed to EpmTradingBot"); }
       else { Print("Stage 1: TradeEnabled is false, no trade opened."); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "alert only, not traded"); }
       return;
    }

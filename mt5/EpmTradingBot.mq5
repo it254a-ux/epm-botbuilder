@@ -20,12 +20,15 @@ input int    MaxOpen        = 1;                                    // most trad
 input int    PollSeconds    = 5;                                    // how often to ask the site
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // used if the site does not send them
 input long   MagicNumber    = 2540001;
+input bool   CloseWhenIdeaFails = true;                             // close the trade when a candle CLOSES beyond the signal's "idea fails" level (a wick does not count). false = only the stops
 
 CTrade   trade;
 double   g_levels[];
 string   g_names[];
 string   g_symbols[];
 double   g_lots[];
+double   g_pendLevel = 0;   // the "idea fails" level of the signal being opened (0 = unknown)
+int      g_pendTf    = 300; // candle length (seconds) of the chart that found the signal
 
 //--- helpers ---------------------------------------------------------
 string Trim(string s) { StringTrimLeft(s); StringTrimRight(s); return s; }
@@ -153,6 +156,8 @@ void OpenSignal(string id, string name, string side)
 
 void OpenSymbol(string id, string sym, double lots, string side)
 {
+   double ideaLevel = g_pendLevel; int ideaTf = g_pendTf;
+   g_pendLevel = 0;
    if(!SymbolSelect(sym, true)) { Print("Symbol not found on this account: ", sym); GlobalVariableSet(SeenKey(id), 1); return; }
    if(OurPositions() >= MaxOpen) return;
    // netting account: only one position per market, a second signal would merge into it or close it, so skip it
@@ -177,7 +182,24 @@ void OpenSymbol(string id, string sym, double lots, string side)
       double sl = NormalizeDouble(px * (1.0 + StopPercent / 100.0), digits);
       ok = trade.Sell(vol, sym, 0, sl, 0, "EPM");
    }
-   if(ok) { GlobalVariableSet(SeenKey(id), 1); Print("Opened ", side, " ", sym, " for signal ", id); }
+   if(ok)
+   {
+      GlobalVariableSet(SeenKey(id), 1);
+      Print("Opened ", side, " ", sym, " for signal ", id);
+      if(ideaLevel > 0)
+      {
+         // remember the level for this position (the position id is the key)
+         long pid = 0;
+         ulong dl = trade.ResultDeal();
+         if(dl > 0 && HistoryDealSelect(dl)) pid = HistoryDealGetInteger(dl, DEAL_POSITION_ID);
+         if(pid == 0) pid = (long)trade.ResultOrder();
+         if(pid > 0)
+         {
+            GlobalVariableSet("EPMIF|" + (string)pid, ideaLevel);
+            GlobalVariableSet("EPMIT|" + (string)pid, (double)ideaTf);
+         }
+      }
+   }
    else   Print("Could not open ", side, " ", sym, ": ", trade.ResultRetcodeDescription());
 }
 
@@ -280,7 +302,41 @@ void ReadSmartMoney()
       bool listed = false;
       for(int k = 0; k < ArraySize(g_symbols); k++) if(g_symbols[k] == sym) { lots = g_lots[k]; listed = true; }
       if(!listed) { GlobalVariableSet(SeenKey(nm), 1); continue; }   // only the markets in MarketMap are traded
+      string ifKey = "EPMIF|" + p[1] + "|" + p[2], itKey = "EPMIT|" + p[1] + "|" + p[2];
+      g_pendLevel = GlobalVariableCheck(ifKey) ? GlobalVariableGet(ifKey) : 0;
+      g_pendTf    = GlobalVariableCheck(itKey) ? (int)GlobalVariableGet(itKey) : 300;
       OpenSymbol(nm, sym, lots, buy ? "BUY" : "SELL");
+      g_pendLevel = 0;
+   }
+}
+
+//--- the idea fails: a candle closed beyond the signal's stop level (the video's break and hold). Close the trade now ---
+void ManageIdea()
+{
+   if(!CloseWhenIdeaFails) return;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0 || PositionGetInteger(POSITION_MAGIC) != MagicNumber) continue;
+      long pid = PositionGetInteger(POSITION_IDENTIFIER);
+      string ifKey = "EPMIF|" + (string)pid;
+      if(!GlobalVariableCheck(ifKey)) continue;                 // no level known for this trade: only the stops apply
+      double level = GlobalVariableGet(ifKey);
+      int tfs = GlobalVariableCheck("EPMIT|" + (string)pid) ? (int)GlobalVariableGet("EPMIT|" + (string)pid) : 300;
+      ENUM_TIMEFRAMES tf = tfs >= 900 ? PERIOD_M15 : PERIOD_M5;
+      string sym = PositionGetString(POSITION_SYMBOL);
+      bool buy = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY;
+      long openT = PositionGetInteger(POSITION_TIME);
+      MqlRates rt[];
+      ArraySetAsSeries(rt, false);
+      if(CopyRates(sym, tf, 1, 1, rt) < 1) continue;            // the last CLOSED candle
+      if((long)rt[0].time + PeriodSeconds(tf) <= openT) continue;   // it closed before the trade opened: not about this trade
+      bool failed = buy ? (rt[0].close < level) : (rt[0].close > level);
+      if(!failed) continue;
+      GlobalVariableSet("EPMIFC|" + (string)pid, 1);
+      Print("Idea failed: a ", EnumToString(tf), " candle closed ", DoubleToString(rt[0].close, (int)SymbolInfoInteger(sym, SYMBOL_DIGITS)),
+            " beyond ", DoubleToString(level, (int)SymbolInfoInteger(sym, SYMBOL_DIGITS)), ". Closing ", sym);
+      if(!trade.PositionClose(t)) Print("Could not close: ", trade.ResultRetcodeDescription());
    }
 }
 
@@ -304,6 +360,7 @@ void OnTimer()
 {
    static datetime last = 0;
    ManageLadder();
+   ManageIdea();
    if(Source != "smartmoney" && TimeLocal() - last >= PollSeconds) { last = TimeLocal(); ReadSignals(); }
    if(Source != "site") ReadSmartMoney();
 }
@@ -335,7 +392,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans, const MqlTradeRequest 
          if(HistoryDealGetInteger(d, DEAL_ENTRY) == DEAL_ENTRY_IN) { openT = HistoryDealGetInteger(d, DEAL_TIME); openP = HistoryDealGetDouble(d, DEAL_PRICE); break; }
       }
    long off = (long)MathRound(((double)TimeGMT() - (double)TimeCurrent()) / 900.0) * 900;   // server time to GMT
-   string how = reason == DEAL_REASON_SL ? "stop (ladder or first stop)" : (reason == DEAL_REASON_TP ? "target" : "closed by hand or other");
+   string how = GlobalVariableCheck("EPMIFC|" + (string)posId) ? "idea failed (candle closed beyond the stop level)" : reason == DEAL_REASON_SL ? "stop (ladder or first stop)" : (reason == DEAL_REASON_TP ? "target" : "closed by hand or other");
    int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
 
    int h = FileOpen("EpmTrades.csv", FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, ',');
