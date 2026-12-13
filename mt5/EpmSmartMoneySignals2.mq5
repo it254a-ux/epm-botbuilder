@@ -37,6 +37,9 @@ input double MaxSpreadShare  = 0.3;                                 // skip a si
 input bool   UseWickCheck    = true;                                // skip a BUY right after a rejection wick from a high (or a SELL right after one from a low) on the same chart
 input bool   UsePremDisc     = true;                                // BUY only in the lower half (discount) and SELL only in the upper half (premium) of the last 60 candles' range
 input bool   UseDisplacement = true;                                // the setup needs a strong candle in its direction (big body, little wick) in the last 15 candles
+input bool   UseBreakHold    = true;                                // the break of structure must hold: none of the 3 candles after it may close back over the broken level
+input bool   UseZoneReject   = true;                                // the zone must reject price: skip if price closed through the zone, or the touching candle shows no rejection
+input bool   UseRoomCheck    = true;                                // skip if the target is now closer than the stop, or price already ran half the way to the target
 input bool   UseNewsPause   = true;                                 // hold signals around high-impact news (MT5 economic calendar)
 input int    NewsBeforeMin  = 120;                                  // minutes before the news
 input int    NewsAfterMin   = 30;                                   // minutes after the news
@@ -1940,6 +1943,67 @@ bool DisplacementOk(string sym, ENUM_TIMEFRAMES tf, bool isBuy)
    return false;
 }
 
+//--- break and hold: after the candle that broke the structure, the next 3 closed candles must not close back over the broken level
+bool BreakHoldOk(string sym, ENUM_TIMEFRAMES tf, bool isBuy, double level, long breakTime)
+{
+   if(breakTime <= 0 || level <= 0) return true;
+   MqlRates h[];
+   ArraySetAsSeries(h, false);
+   int n = CopyRates(sym, tf, 1, 300, h);
+   if(n < 10) return true;
+   int idx = -1;
+   for(int k = 0; k < n; k++) if((long)h[k].time == breakTime) { idx = k; break; }
+   if(idx < 0) return true;                                   // the break is too old to check: do not block
+   for(int k = idx + 1; k <= idx + 3 && k < n; k++)
+   {
+      if(isBuy && h[k].close < level) return false;           // closed back under the broken high: the break failed
+      if(!isBuy && h[k].close > level) return false;          // closed back over the broken low: the break failed
+   }
+   return true;
+}
+
+//--- zone rejection: price must not close through the zone, and the candle that touched the entry must turn away (colour or a wick)
+bool ZoneRejectOk(string sym, ENUM_TIMEFRAMES tf, bool isBuy, double entry, double zoneTop, double zoneBottom)
+{
+   MqlRates h[];
+   ArraySetAsSeries(h, false);
+   int n = CopyRates(sym, tf, 1, 3, h);
+   if(n < 3) return true;
+   for(int k = 0; k < n; k++)
+   {
+      if(isBuy && zoneBottom > 0 && h[k].close < zoneBottom) return false;     // closed under the demand zone: the zone is dead
+      if(!isBuy && zoneTop > 0 && h[k].close > zoneTop) return false;          // closed over the supply zone: the zone is dead
+   }
+   for(int k = n - 1; k >= 0; k--)
+   {
+      bool touched = isBuy ? (h[k].low <= entry) : (h[k].high >= entry);
+      if(!touched) continue;
+      double range = h[k].high - h[k].low;
+      if(range <= 0) return true;
+      double lower = MathMin(h[k].open, h[k].close) - h[k].low;
+      double upper = h[k].high - MathMax(h[k].open, h[k].close);
+      if(isBuy) return (h[k].close > h[k].open || lower >= 0.4 * range);
+      return (h[k].close < h[k].open || upper >= 0.4 * range);
+   }
+   return true;                                                // the touch is in the candle still forming: do not block
+}
+
+//--- room to the target: from the price now, the target must be at least as far as the stop, and price must not have run half the way already
+bool RoomOk(string sym, bool isBuy, double entry, double stop, double target)
+{
+   double px = isBuy ? SymbolInfoDouble(sym, SYMBOL_ASK) : SymbolInfoDouble(sym, SYMBOL_BID);
+   if(px <= 0) return true;
+   double remaining = isBuy ? (target - px) : (px - target);
+   double risk      = isBuy ? (px - stop)   : (stop - px);
+   double whole     = MathAbs(target - entry);
+   if(whole <= 0) return true;
+   double ran = isBuy ? (px - entry) : (entry - px);
+   if(remaining <= 0 || risk <= 0) return false;
+   if(remaining < risk) return false;
+   if(ran > 0.5 * whole) return false;
+   return true;
+}
+
 //--- the signal result tracker: follows every signal on 1-minute candles and writes its outcome to EpmSignalResults.csv ---
 struct Trk
 {
@@ -2165,6 +2229,12 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
          skip = r.isBuy ? "a BUY in premium (upper half of the recent range)" : "a SELL in discount (lower half of the recent range)";
       if(skip == "" && UseDisplacement && !DisplacementOk(g_sym, tf, r.isBuy))
          skip = "no strong displacement candle in the setup's direction";
+      if(skip == "" && UseBreakHold && !BreakHoldOk(g_sym, tf, r.isBuy, r.bosLevel, r.bosTo))
+         skip = "the break of structure did not hold (price closed back over the broken level)";
+      if(skip == "" && UseZoneReject && !ZoneRejectOk(g_sym, tf, r.isBuy, r.entry, r.zoneTop, r.zoneBottom))
+         skip = "the zone did not reject price (closed through it, or no rejection candle)";
+      if(skip == "" && UseRoomCheck && !RoomOk(g_sym, r.isBuy, r.entry, r.stopLoss, r.takeProfit))
+         skip = "no room left: the target is closer than the stop, or price already ran half the way";
       if(skip == "" && MaxSpreadShare > 0)
       {
          double spr = SymbolInfoDouble(g_sym, SYMBOL_ASK) - SymbolInfoDouble(g_sym, SYMBOL_BID);
