@@ -9,6 +9,8 @@ import './news.scss';
  * The AI outlook is a guide, never a promise: nobody knows the number before it is released.
  */
 interface AiNote {
+    why?: string;
+    pairs?: string[];
     lean: string;
     above: string;
     below: string;
@@ -111,6 +113,112 @@ const groupReleases = (events: NewsEvent[]): Release[] => {
     return Array.from(map.values()).sort((a, b) => a.time - b.time);
 };
 
+/** The pop-up card for one release: every number, what it measures, and how the market usually reacts. */
+const ReleaseModal = ({ release, now, onClose }: { release: Release; now: number; onClose: () => void }) => {
+    const [closing, setClosing] = useState(false);
+    const close = useCallback(() => {
+        setClosing(true);
+        setTimeout(onClose, 180);
+    }, [onClose]);
+
+    useEffect(() => {
+        const onKey = (ev: KeyboardEvent) => ev.key === 'Escape' && close();
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [close]);
+
+    const delta = release.time - now;
+    const live = delta <= 0 && delta > -LIVE_WINDOW;
+    const when = live ? 'Just released' : delta > 0 ? `Releases ${short(delta)}` : 'Already released';
+    return (
+        <div className={`news__overlay${closing ? ' is-closing' : ''}`} onClick={close} role='presentation'>
+            <div
+                className='news__modal'
+                role='dialog'
+                aria-modal='true'
+                aria-label={`${release.currency} ${release.events[0].title}`}
+                onClick={ev => ev.stopPropagation()}
+            >
+                <button type='button' className='news__close' onClick={close} aria-label='Close'>
+                    &times;
+                </button>
+                <div className='news__modal-head'>
+                    <span className='news__ccy'>{release.currency}</span>
+                    <Bars impact={release.impact} />
+                    <span className='news__modal-impact'>{release.impact} impact</span>
+                </div>
+                <h3 className='news__modal-title'>
+                    {release.events.length === 1 ? release.events[0].title : `${release.events.length} releases at once`}
+                </h3>
+                <div className='news__modal-when'>
+                    {dayLabel(release.time)} at {timeLabel(release.time)} ({gmtLabel(release.time)}) &middot;{' '}
+                    <span className={live ? 'news__down' : ''}>{when}</span>
+                </div>
+
+                <div className='news__modal-body'>
+                    {release.events.map(e => {
+                        const x = expectation(e);
+                        return (
+                            <section key={e.id} className='news__block'>
+                                {release.events.length > 1 && <h4 className='news__block-title'>{e.title}</h4>}
+                                <div className='news__block-nums'>
+                                    <span>
+                                        <small>Previous</small>
+                                        <b>{e.previous || '-'}</b>
+                                    </span>
+                                    <span className={`news__arrow news__arrow--${x.dir}`}>{ARROW[x.dir]}</span>
+                                    <span>
+                                        <small>Forecast</small>
+                                        <b>{e.forecast || '-'}</b>
+                                    </span>
+                                    <span className={`news__expect-text news__expect-text--${x.dir}`}>{x.text}</span>
+                                </div>
+                                {e.ai ? (
+                                    <>
+                                        {e.ai.why && (
+                                            <p className='news__why'>
+                                                <strong>What it is.</strong> {e.ai.why}
+                                            </p>
+                                        )}
+                                        <p className='news__lean'>{e.ai.lean}</p>
+                                        <div className='news__cases'>
+                                            <div className='news__case news__case--up'>
+                                                <span className='news__case-tag'>{ARROW.up} Above forecast</span>
+                                                <p>{e.ai.above}</p>
+                                            </div>
+                                            <div className='news__case news__case--down'>
+                                                <span className='news__case-tag'>{ARROW.down} Below forecast</span>
+                                                <p>{e.ai.below}</p>
+                                            </div>
+                                        </div>
+                                        {e.ai.pairs && e.ai.pairs.length > 0 && (
+                                            <div className='news__pairs'>
+                                                <small>Markets to watch</small>
+                                                {e.ai.pairs.map(pr => (
+                                                    <span key={pr} className='news__pair'>
+                                                        {pr}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                        <p className='news__tip'>{e.ai.tip}</p>
+                                    </>
+                                ) : (
+                                    <p className='news__muted'>The outlook for this number appears here once it is ready.</p>
+                                )}
+                            </section>
+                        );
+                    })}
+                </div>
+                <p className='news__modal-foot'>
+                    Smart Money alerts on {release.currency} markets are held around this release. The outlook is a guide
+                    and can be wrong.
+                </p>
+            </div>
+        </div>
+    );
+};
+
 const News = () => {
     const [data, setData] = useState<NewsReply | null>(null);
     const [error, setError] = useState('');
@@ -174,6 +282,11 @@ const News = () => {
         });
         return groups;
     }, [data, impact, currency]);
+
+    const openRelease = useMemo(() => {
+        if (!open) return null;
+        return groupReleases(data?.events || []).find(r => r.key === open) || null;
+    }, [data, open]);
 
     const heroDelta = hero ? hero.time - now : 0;
     const heroLive = !!hero && heroDelta <= 0;
@@ -340,71 +453,52 @@ const News = () => {
                 <div className='news__muted news__empty'>No releases match this filter.</div>
             )}
 
-            {days.map(day => (
-                <section key={day.label} className='news__day'>
-                    <h4 className='news__day-title'>{day.label}</h4>
-                    <div className='news__list'>
-                        {day.releases.map(r => {
-                            const delta = r.time - now;
-                            const isOpen = open === r.key;
-                            const first = r.events[0];
-                            return (
-                                <div key={r.key} className={`news__item${delta < -LIVE_WINDOW ? ' is-past' : ''}`}>
+            <div className='news__week'>
+                {days.map(day => (
+                    <section key={day.label} className='news__day'>
+                        <h4 className='news__day-title'>{day.label}</h4>
+                        <div className='news__stack'>
+                            {day.releases.map(r => {
+                                const delta = r.time - now;
+                                const first = r.events[0];
+                                const live = delta <= 0 && delta > -LIVE_WINDOW;
+                                const x = expectation(first);
+                                return (
                                     <button
+                                        key={r.key}
                                         type='button'
-                                        className='news__row'
-                                        aria-expanded={isOpen}
-                                        onClick={() => setOpen(isOpen ? null : r.key)}
+                                        className={`news__tile${delta < -LIVE_WINDOW ? ' is-past' : ''}${live ? ' is-live' : ''}`}
+                                        onClick={() => setOpen(r.key)}
                                     >
-                                        <span className='news__row-time'>{timeLabel(r.time)}</span>
-                                        <Bars impact={r.impact} />
-                                        <span className='news__row-ccy'>{r.currency}</span>
-                                        <span className='news__row-name'>
-                                            {first.title}
+                                        <span className='news__tile-top'>
+                                            <span className='news__tile-time'>{timeLabel(r.time)}</span>
+                                            <Bars impact={r.impact} />
+                                            <span className='news__tile-when'>
+                                                {live ? 'Just released' : delta > 0 && delta < 172800 ? short(delta) : ''}
+                                            </span>
+                                        </span>
+                                        <span className='news__tile-name'>
+                                            <b>{r.currency}</b> {first.title}
                                             {r.events.length > 1 && <em> +{r.events.length - 1} more</em>}
                                         </span>
-                                        <span className='news__row-nums'>
-                                            {r.events.length === 1 ? `${first.previous || '-'} ${ARROW[expectation(first).dir]} ${first.forecast || '-'}` : ''}
-                                        </span>
-                                        <span className={`news__row-when${delta <= 0 && delta > -LIVE_WINDOW ? ' is-live' : ''}`}>
-                                            {delta <= 0 && delta > -LIVE_WINDOW ? 'Just released' : delta > 0 && delta < 172800 ? short(delta) : ''}
+                                        <span className='news__tile-nums'>
+                                            {r.events.length === 1 && (first.forecast || first.previous) ? (
+                                                <>
+                                                    {first.previous || '-'} <i className={`news__arrow news__arrow--${x.dir}`}>{ARROW[x.dir]}</i> {first.forecast || '-'}
+                                                </>
+                                            ) : (
+                                                <span className='news__tile-hint'>Tap for details</span>
+                                            )}
                                         </span>
                                     </button>
-                                    {isOpen && (
-                                        <div className='news__more'>
-                                            {r.events.map(e => {
-                                                const x = expectation(e);
-                                                return (
-                                                    <div key={e.id} className='news__more-event'>
-                                                        <div className='news__more-head'>
-                                                            <strong>{e.title}</strong>
-                                                            <span>
-                                                                Previous <b>{e.previous || '-'}</b>
-                                                                <span className={`news__arrow news__arrow--${x.dir}`}> {ARROW[x.dir]} </span>
-                                                                Forecast <b>{e.forecast || '-'}</b>
-                                                            </span>
-                                                        </div>
-                                                        {e.ai ? (
-                                                            <div className='news__more-ai'>
-                                                                <p>{e.ai.lean}</p>
-                                                                <p><span className='news__up'>{ARROW.up} Above:</span> {e.ai.above}</p>
-                                                                <p><span className='news__down'>{ARROW.down} Below:</span> {e.ai.below}</p>
-                                                                <p className='news__tip'>{e.ai.tip}</p>
-                                                            </div>
-                                                        ) : (
-                                                            <p className='news__muted'>{x.text}.</p>
-                                                        )}
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
-            ))}
+                                );
+                            })}
+                        </div>
+                    </section>
+                ))}
+            </div>
+
+            {openRelease && <ReleaseModal release={openRelease} now={now} onClose={() => setOpen(null)} />}
 
             <p className='news__foot'>
                 The outlook is a guide and can be wrong. Nobody knows the number before it is released, and prices jump

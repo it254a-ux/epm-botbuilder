@@ -12,7 +12,7 @@ const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
 const FEED_TTL_MS = 15 * 60 * 1000;
 const AI_TTL_MS = 6 * 60 * 60 * 1000;
-const MAX_AI_EVENTS = 12;
+const MAX_AI_EVENTS = 30;
 
 let feedCache = { at: 0, events: null };
 let aiCache = { at: 0, key: '', notes: null };
@@ -66,8 +66,10 @@ For EACH row write:
 - "above": at most 18 words, what usually happens to that currency (and to the pair against USD) if the real number comes out ABOVE the forecast.
 - "below": the same if it comes out BELOW the forecast.
 - "tip": at most 14 words of practical advice (for example "Wait for the first 5-minute candle to close").
+- "why": at most 22 words, what this number measures and why traders care about it.
+- "pairs": up to 4 markets that usually react, such as ["USD/CAD","CAD/JPY","Gold"].
 Rules: do not invent numbers; a higher inflation, growth or jobs number usually makes the currency stronger (traders expect higher interest rates), except unemployment and jobless claims, where higher is weaker. Plain English.
-Answer ONLY with a JSON array: [{"id": string, "lean": string, "above": string, "below": string, "tip": string}]`;
+Answer ONLY with a JSON array: [{"id": string, "lean": string, "above": string, "below": string, "tip": string, "why": string, "pairs": string[]}]`;
 
 async function askGemini(events, apiKey) {
     const rows = events.map(e => ({ id: e.id, currency: e.currency, title: e.title, forecast: e.forecast, previous: e.previous }));
@@ -81,7 +83,7 @@ async function askGemini(events, apiKey) {
             body: JSON.stringify({
                 systemInstruction: { parts: [{ text: SYSTEM }] },
                 contents: [{ role: 'user', parts: [{ text: JSON.stringify(rows) }] }],
-                generationConfig: { temperature: 0.2, responseMimeType: 'application/json', maxOutputTokens: 4096 },
+                generationConfig: { temperature: 0.2, responseMimeType: 'application/json', maxOutputTokens: 8192 },
             }),
         });
     try {
@@ -98,7 +100,10 @@ async function askGemini(events, apiKey) {
         const notes = {};
         const cut = (v, n) => String(v || '').slice(0, n);
         for (const p of parsed) {
-            if (p && typeof p.id === 'string') notes[p.id] = { lean: cut(p.lean, 120), above: cut(p.above, 160), below: cut(p.below, 160), tip: cut(p.tip, 120) };
+            if (p && typeof p.id === 'string') notes[p.id] = {
+                lean: cut(p.lean, 120), above: cut(p.above, 160), below: cut(p.below, 160), tip: cut(p.tip, 120), why: cut(p.why, 180),
+                pairs: (Array.isArray(p.pairs) ? p.pairs : []).slice(0, 4).map(x => cut(x, 14)).filter(Boolean),
+            };
         }
         return notes;
     } catch (err) {
