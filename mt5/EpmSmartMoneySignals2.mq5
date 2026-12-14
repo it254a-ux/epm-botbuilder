@@ -35,9 +35,9 @@ input double LateTolerance  = 1.0;                                    // the age
 input bool   UseTopDown     = true;                                 // top-down: send a signal only when it agrees with who is in control on the 4h and 1h charts (buyers or sellers). false = send all
 input double MaxSpreadShare  = 0.3;                                 // skip a signal when the broker's spread (buy price minus sell price) is more than this share of the distance from entry to target. 0 = off
 input bool   UseWickCheck    = true;                                // skip a BUY right after a rejection wick from a high (or a SELL right after one from a low) on the same chart
-input bool   UsePremDisc     = true;                                // BUY only in the lower half (discount) and SELL only in the upper half (premium) of the last 60 candles' range
+input bool   UsePremDisc     = false;                                // BUY only in the lower half (discount) and SELL only in the upper half (premium) of the last 60 candles' range
 input bool   UseDisplacement = true;                                // the setup needs a strong candle in its direction (big body, little wick) in the last 15 candles
-input bool   UseBreakHold    = true;                                // the break of structure must hold: none of the 3 candles after it may close back over the broken level
+input bool   UseBreakHold    = false;                                // the break of structure must hold: none of the 3 candles after it may close back over the broken level
 input bool   UseZoneReject   = true;                                // the zone must reject price: skip if price closed through the zone, or the touching candle shows no rejection
 input bool   UseRoomCheck    = true;                                // skip if the target is now closer than the stop, or price already ran half the way to the target
 input bool   UseNewsPause   = true;                                 // hold signals around high-impact news (MT5 economic calendar)
