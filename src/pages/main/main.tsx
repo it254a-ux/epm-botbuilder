@@ -56,6 +56,7 @@ const DtraderPage = lazy(() => import('../dtrader'));
 const TradingViewPage = lazy(() => import('../trading-view'));
 const ForexLivePage = lazy(() => import('../forex-live'));
 const MarketForecastPage = lazy(() => import('../market-forecast'));
+const NewsPage = lazy(() => import('../news'));
 
 const AppWrapper = observer(() => {
     const { connectionStatus } = useApiBase();
@@ -101,6 +102,7 @@ const AppWrapper = observer(() => {
         'forex_trader',
         'forex_live',
         'market_forecast',
+        'news',
     ];
     const { isDesktop } = useDevice();
     const location = useLocation();
@@ -788,6 +790,19 @@ const AppWrapper = observer(() => {
                                     fallback={<ChunkLoader message={localize('Please wait, loading Market Forecast...')} />}
                                 >
                                     <MarketForecastPage />
+                                </Suspense>
+                            </div>
+                            <div
+                                label={
+                                    <>
+                                        <span style={{ fontSize: '15px', lineHeight: 1 }}>📰</span>
+                                        <Localize i18n_default_text='News' />
+                                    </>
+                                }
+                                id='id-news'
+                            >
+                                <Suspense fallback={<ChunkLoader message={localize('Please wait, loading News...')} />}>
+                                    <NewsPage />
                                 </Suspense>
                             </div>
                         </Tabs>

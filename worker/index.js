@@ -12,6 +12,7 @@ const HANDLERS = {
     'forex-analyse': () => import('../api/forex-analyse.js'),
     'kronos-forecast': () => import('../api/kronos-forecast.js'),
     'my-site': () => import('../api/my-site.js'),
+    news: () => import('../api/news.js'),
     'return-host': () => import('../api/return-host.js'),
     'signal-watch': () => import('../api/signal-watch.js'),
     'site-settings': () => import('../api/site-settings.js'),

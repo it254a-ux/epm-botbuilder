@@ -24,6 +24,7 @@ const PREFETCHABLE_TABS = {
     [DBOT_TABS.FOREX_TRADER]: () => import('@/pages/forex-live'),
     [DBOT_TABS.FOREX_LIVE]: () => import('@/pages/forex-live'),
     [DBOT_TABS.MARKET_FORECAST]: () => import('@/pages/market-forecast'),
+    [DBOT_TABS.NEWS]: () => import('@/pages/news'),
 } as const;
 
 const already_prefetched = new Set<number>();
