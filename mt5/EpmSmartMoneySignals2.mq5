@@ -41,6 +41,7 @@ input bool   UseBreakHold    = false;                                // the brea
 input bool   UseZoneReject   = true;                                // the zone must reject price: skip if price closed through the zone, or the touching candle shows no rejection
 input bool   UseRoomCheck    = true;                                // skip if the target is now closer than the stop, or price already ran half the way to the target
 input bool   UseNewsPause   = true;                                 // hold signals around high-impact news (MT5 economic calendar)
+input bool   ShadowTrack    = true;                                 // skipped signals are NOT sent, but followed quietly and written to EpmShadowResults.csv (with the reason), so you can see later which checks were right
 input int    NewsBeforeMin  = 120;                                  // minutes before the news
 input int    NewsAfterMin   = 30;                                   // minutes after the news
 
@@ -2188,6 +2189,7 @@ struct Trk
    double lockPct;      // profit locked by the ladder, % (0 = none yet)
    bool   fixedDone;  string fixedRes;  long fixedAt;
    bool   ladDone;    double ladRes;    long ladAt;
+   string shadow;       // "" = a sent signal; otherwise the reason it was skipped (followed quietly)
 };
 Trk g_trk[];
 
@@ -2204,7 +2206,7 @@ double LadderLevelFor(double fav)
    return lv;
 }
 
-void TrackAdd(string tfName, bool buy, double entry, double stop, double target, long start)
+void TrackAdd(string tfName, bool buy, double entry, double stop, double target, long start, string shadow = "")
 {
    int k = ArraySize(g_trk);
    ArrayResize(g_trk, k + 1);
@@ -2214,13 +2216,19 @@ void TrackAdd(string tfName, bool buy, double entry, double stop, double target,
    g_trk[k].maxFav = 0; g_trk[k].lockPct = 0;
    g_trk[k].fixedDone = false; g_trk[k].fixedRes = ""; g_trk[k].fixedAt = 0;
    g_trk[k].ladDone = false; g_trk[k].ladRes = 0; g_trk[k].ladAt = 0;
+   g_trk[k].shadow = shadow;
 }
 
 void TrackWrite(int i, bool unsettled)
 {
-   int h = FileOpen("EpmSignalResults.csv", FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, ',');
+   bool sh = g_trk[i].shadow != "";
+   int h = FileOpen(sh ? "EpmShadowResults.csv" : "EpmSignalResults.csv", FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, ',');
    if(h == INVALID_HANDLE) return;
-   if(FileSize(h) == 0) FileWrite(h, "signal_time_gmt", "market", "symbol", "timeframe", "side", "entry", "stop", "target", "result_vs_signal_levels", "minutes_to_result", "ladder_result_pct", "ladder_minutes", "best_move_pct");
+   if(FileSize(h) == 0)
+   {
+      if(sh) FileWrite(h, "signal_time_gmt", "market", "symbol", "timeframe", "side", "entry", "stop", "target", "result_vs_signal_levels", "minutes_to_result", "ladder_result_pct", "ladder_minutes", "best_move_pct", "would_be_skipped_because");
+      else   FileWrite(h, "signal_time_gmt", "market", "symbol", "timeframe", "side", "entry", "stop", "target", "result_vs_signal_levels", "minutes_to_result", "ladder_result_pct", "ladder_minutes", "best_move_pct");
+   }
    FileSeek(h, 0, SEEK_END);
    long off = (long)MathRound(((double)TimeGMT() - (double)TimeCurrent()) / 900.0) * 900;
    string fr = g_trk[i].fixedDone ? g_trk[i].fixedRes : (unsettled ? "unsettled after 2 days" : "running");
@@ -2229,7 +2237,7 @@ void TrackWrite(int i, bool unsettled)
              fr, g_trk[i].fixedDone ? IntegerToString((int)((g_trk[i].fixedAt - g_trk[i].start) / 60)) : "",
              g_trk[i].ladDone ? DoubleToString(g_trk[i].ladRes, 2) : DoubleToString(g_trk[i].lockPct, 2) + " (so far)",
              g_trk[i].ladDone ? IntegerToString((int)((g_trk[i].ladAt - g_trk[i].start) / 60)) : "",
-             DoubleToString(g_trk[i].maxFav, 2));
+             DoubleToString(g_trk[i].maxFav, 2), g_trk[i].shadow);
    FileClose(h);
 }
 
@@ -2382,6 +2390,7 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
          string why1 = (r.isBuy ? "BUY " : "SELL ") + g_name + " " + TfName(tf) + " skipped: against the 4h/1h direction (" + (ctl > 0 ? "buyers" : "sellers") + " in control)";
          Print(why1);
          LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "skipped, against the 4h/1h direction");
+         if(ShadowTrack) TrackAdd(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, rawTouch, "against the 4h/1h direction");
          return;
       }
    }
@@ -2420,6 +2429,7 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
          GlobalVariableSet(SeenKey(id), 1);
          Print((r.isBuy ? "BUY " : "SELL ") + g_name + " " + TfName(tf) + " skipped: " + skip);
          LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "skipped: " + skip);
+         if(ShadowTrack) TrackAdd(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, rawTouch, skip);
          return;
       }
    }
