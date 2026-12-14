@@ -11,6 +11,9 @@ import './news.scss';
 interface AiNote {
     why?: string;
     pairs?: string[];
+    rules?: boolean;
+    aboveLabel?: string;
+    belowLabel?: string;
     lean: string;
     above: string;
     below: string;
@@ -183,11 +186,11 @@ const ReleaseModal = ({ release, now, onClose }: { release: Release; now: number
                                         <p className='news__lean'>{e.ai.lean}</p>
                                         <div className='news__cases'>
                                             <div className='news__case news__case--up'>
-                                                <span className='news__case-tag'>{ARROW.up} Above forecast</span>
+                                                <span className='news__case-tag'>{ARROW.up} {e.ai.aboveLabel || 'Above forecast'}</span>
                                                 <p>{e.ai.above}</p>
                                             </div>
                                             <div className='news__case news__case--down'>
-                                                <span className='news__case-tag'>{ARROW.down} Below forecast</span>
+                                                <span className='news__case-tag'>{ARROW.down} {e.ai.belowLabel || 'Below forecast'}</span>
                                                 <p>{e.ai.below}</p>
                                             </div>
                                         </div>
@@ -288,6 +291,14 @@ const News = () => {
         return groupReleases(data?.events || []).find(r => r.key === open) || null;
     }, [data, open]);
 
+    const upNext = useMemo(
+        () =>
+            groupReleases((data?.events || []).filter(e => e.impact === 'high' && e.time > now))
+                .filter(r => !hero || r.key !== hero.key)
+                .slice(0, 3),
+        [data, now, hero]
+    );
+
     const heroDelta = hero ? hero.time - now : 0;
     const heroLive = !!hero && heroDelta <= 0;
     const heroNote = hero ? hero.events.find(e => e.ai)?.ai : undefined;
@@ -341,6 +352,23 @@ const News = () => {
                         <div className='news__rail' aria-hidden='true'>
                             <span style={{ width: `${progress * 100}%` }} />
                         </div>
+                        {upNext.length > 0 && (
+                            <ul className='news__upnext'>
+                                {upNext.map(r => (
+                                    <li key={r.key}>
+                                        <button type='button' onClick={() => setOpen(r.key)}>
+                                            <span className='news__upnext-time'>{timeLabel(r.time)}</span>
+                                            <b>{r.currency}</b>
+                                            <span className='news__upnext-name'>
+                                                {r.events[0].title}
+                                                {r.events.length > 1 ? ` +${r.events.length - 1}` : ''}
+                                            </span>
+                                            <span className='news__upnext-in'>{short(r.time - now)}</span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
                         {heroLive ? (
                             <p className='news__hint'>
                                 The numbers are out. Prices move fast and spreads are wide right now.
@@ -382,22 +410,31 @@ const News = () => {
                         <h3 className='news__card-title'>Outlook</h3>
                         {heroNote ? (
                             <div className='news__outlook'>
+                                {heroNote.why && <p className='news__why'>{heroNote.why}</p>}
                                 <p className='news__lean'>{heroNote.lean}</p>
                                 <div className='news__case news__case--up'>
-                                    <span className='news__case-tag'>{ARROW.up} Above forecast</span>
+                                    <span className='news__case-tag'>{ARROW.up} {heroNote.aboveLabel || 'Above forecast'}</span>
                                     <p>{heroNote.above}</p>
                                 </div>
                                 <div className='news__case news__case--down'>
-                                    <span className='news__case-tag'>{ARROW.down} Below forecast</span>
+                                    <span className='news__case-tag'>{ARROW.down} {heroNote.belowLabel || 'Below forecast'}</span>
                                     <p>{heroNote.below}</p>
                                 </div>
+                                {heroNote.pairs && heroNote.pairs.length > 0 && (
+                                    <div className='news__pairs'>
+                                        <small>Markets to watch</small>
+                                        {heroNote.pairs.map(pr => (
+                                            <span key={pr} className='news__pair'>
+                                                {pr}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
                                 <p className='news__tip'>{heroNote.tip}</p>
                             </div>
                         ) : (
                             <p className='news__muted'>
-                                {data && data.ai.startsWith('off')
-                                    ? 'The outlook is switched off.'
-                                    : 'The outlook appears here as soon as the forecast is published.'}
+                                The outlook appears here as soon as the forecast is published.
                             </p>
                         )}
                     </article>
@@ -487,7 +524,7 @@ const News = () => {
                                                     {first.previous || '-'} <i className={`news__arrow news__arrow--${x.dir}`}>{ARROW[x.dir]}</i> {first.forecast || '-'}
                                                 </>
                                             ) : (
-                                                <span className='news__tile-hint'>Tap for details</span>
+                                                <span className='news__tile-hint'>Details</span>
                                             )}
                                         </span>
                                     </button>
@@ -503,6 +540,7 @@ const News = () => {
             <p className='news__foot'>
                 The outlook is a guide and can be wrong. Nobody knows the number before it is released, and prices jump
                 and spreads widen in the first minutes. Calendar data: ForexFactory.
+                {data && data.ai.startsWith('off') ? ' Outlooks follow standard rules (higher inflation, growth or jobs than forecast usually lifts a currency).' : ''}
             </p>
         </div>
     );

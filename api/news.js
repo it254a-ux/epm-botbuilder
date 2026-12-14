@@ -7,6 +7,8 @@
 //
 // Plain CommonJS, same as the other api/ files.
 
+const { ruleNote } = require('./_lib/news-rules');
+
 const DEFAULT_FEED = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
@@ -136,7 +138,11 @@ module.exports = async function handler(req, res) {
         const nowMs = Date.now();
         const feed = await loadFeed(nowMs);
         const ai = await loadNotes(feed.events, Math.floor(nowMs / 1000));
-        const events = feed.events.map(e => (ai.notes && ai.notes[e.id] ? { ...e, ai: ai.notes[e.id] } : e));
+        // the AI note when there is one, otherwise the plain-rules outlook, so every high / medium release has content
+        const events = feed.events.map(e => {
+            if (ai.notes && ai.notes[e.id]) return { ...e, ai: ai.notes[e.id] };
+            return e.impact === 'low' ? e : { ...e, ai: ruleNote(e) };
+        });
         res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
         res.status(200).json({ events, feed: feed.status, ai: ai.status, now: Math.floor(nowMs / 1000) });
     } catch (err) {
