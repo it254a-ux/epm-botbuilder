@@ -279,7 +279,7 @@ module.exports = async function handler(req, res) {
                     const dayStart = Math.floor(nnow / 86400) * 86400;
                     const today = wanted.filter(e => e.time >= dayStart && e.time < dayStart + 86400);
                     if (today.length) {
-                        const rowsTxt = today.map(e => `• ${gmtHm(e.time)} GMT · ${e.currency} · ${escapeHtmlSafe(e.title)}`).join('\n');
+                        const rowsTxt = today.map(e => `• ${gmtHm(e.time)} GMT · ${e.currency} · ${escapeHtmlSafe(e.title)}${news.expected(e)}`).join('\n');
                         posts.push({ key: `news-digest|${dayStart}`, text: `🗓 <b>High-impact news today</b>\n${rowsTxt}\n\nSmart Money alerts are held around these times.` });
                     }
                 }

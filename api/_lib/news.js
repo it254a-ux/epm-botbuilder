@@ -34,7 +34,7 @@ function readNewsConfig(env = process.env) {
     };
 }
 
-/** Raw feed rows -> [{ title, currency, time (epoch seconds), impact (lowercase) }], bad rows dropped. */
+/** Raw feed rows -> [{ title, currency, time (epoch seconds), impact (lowercase), forecast?, previous? }], bad rows dropped. */
 function normalizeEvents(raw) {
     if (!Array.isArray(raw)) return [];
     const out = [];
@@ -43,7 +43,10 @@ function normalizeEvents(raw) {
         const ms = Date.parse(e.date);
         const currency = String(e.country || e.currency || '').toUpperCase();
         if (!Number.isFinite(ms) || !/^[A-Z]{3}$/.test(currency)) continue;
-        out.push({ title: String(e.title || 'Event').slice(0, 120), currency, time: Math.floor(ms / 1000), impact: String(e.impact || '').toLowerCase() });
+        const row = { title: String(e.title || 'Event').slice(0, 120), currency, time: Math.floor(ms / 1000), impact: String(e.impact || '').toLowerCase() };
+        if (e.forecast) row.forecast = String(e.forecast).slice(0, 30);   // kept only when the feed has them (the Telegram news posts show them)
+        if (e.previous) row.previous = String(e.previous).slice(0, 30);
+        out.push(row);
     }
     return out;
 }
@@ -75,7 +78,15 @@ function relative(deltaSec) {
 
 /** Plain description of an event, safe to put in a Telegram HTML message. */
 function describe(event, nowSec) {
-    return `${event.currency} ${escapeHtml(event.title)} at ${gmtStamp(event.time)} (${relative(event.time - nowSec)})`;
+    return `${event.currency} ${escapeHtml(event.title)} at ${gmtStamp(event.time)} (${relative(event.time - nowSec)})${expected(event)}`;
+}
+
+/** " - forecast 0.3%, previous 0.1%" (or "" when the feed has neither). */
+function expected(event) {
+    const bits = [];
+    if (event.forecast) bits.push(`forecast ${escapeHtml(event.forecast)}`);
+    if (event.previous) bits.push(`previous ${escapeHtml(event.previous)}`);
+    return bits.length ? ` - ${bits.join(', ')}` : '';
 }
 
 const newsNote = (event, nowSec) => `📰 High-impact news ahead: ${describe(event, nowSec)}`;
@@ -112,4 +123,4 @@ async function loadEvents(store, sql, cfg, { save = true, nowMs = Date.now() } =
     }
 }
 
-module.exports = { readNewsConfig, normalizeEvents, currenciesFor, check, describe, newsNote, fetchFeed, loadEvents, DEFAULT_FEED };
+module.exports = { expected, readNewsConfig, normalizeEvents, currenciesFor, check, describe, newsNote, fetchFeed, loadEvents, DEFAULT_FEED };
