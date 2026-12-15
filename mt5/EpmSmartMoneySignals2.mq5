@@ -34,6 +34,7 @@ input bool   WatchAllMarkets = false;                                // true = o
 input double LateTolerance  = 1.0;                                    // the age of a signal counts from its candle close. 0 = always trade it. Above 0 = skip it if price is already further than this fraction of the stop distance from the entry
 input bool   UseTopDown     = true;                                 // top-down: send a signal only when it agrees with who is in control on the 4h and 1h charts (buyers or sellers). false = send all
 input double MaxSpreadShare  = 0.3;                                 // skip a signal when the broker's spread (buy price minus sell price) is more than this share of the distance from entry to target. 0 = off
+input bool   Use15mCheck     = true;                                 // skip a signal that goes against who is in control on the 15m chart (the site does not have this check, false = same as the site)
 input bool   UseWickCheck    = true;                                // skip a BUY right after a rejection wick from a high (or a SELL right after one from a low) on the same chart
 input bool   UsePremDisc     = false;                                // BUY only in the lower half (discount) and SELL only in the upper half (premium) of the last 60 candles' range
 input bool   UseDisplacement = true;                                // the setup needs a strong candle in its direction (big body, little wick) in the last 15 candles
@@ -2397,7 +2398,7 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    // lower charts and the broker's price: skipped signals are announced once
    {
       string skip = "";
-      if(UseTopDown)
+      if(UseTopDown && Use15mCheck)
       {
          int c15 = HtfControl(g_sym, PERIOD_M15);
          if((c15 > 0 && !r.isBuy) || (c15 < 0 && r.isBuy)) skip = "against the 15m direction (" + (c15 > 0 ? "buyers" : "sellers") + " in control)";
