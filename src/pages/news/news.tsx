@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './news.scss';
 
 /**
@@ -49,6 +49,8 @@ const LIVE_WINDOW = 1800; // a release counts as "just released" for 30 minutes
 
 const dayLabel = (sec: number) =>
     new Date(sec * 1000).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+const shortDay = (sec: number) =>
+    `${new Date(sec * 1000).toLocaleDateString(undefined, { weekday: 'short' })} ${new Date(sec * 1000).getDate()}`;
 const gmtLabel = (sec: number) => `${new Date(sec * 1000).toISOString().slice(11, 16)} GMT`;
 const timeLabel = (sec: number) => new Date(sec * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -101,6 +103,23 @@ const Bars = ({ impact }: { impact: NewsEvent['impact'] }) => (
         <i />
     </span>
 );
+
+/** How many tile columns fit, nudged down a little so the last row is as full as possible (no big empty gap). */
+const pickColumns = (width: number, count: number): number => {
+    const min = width <= 700 ? 150 : 230;
+    const max = Math.max(1, Math.floor((width + 8) / (min + 8)));
+    if (count <= max) return Math.max(1, count);
+    let best = max;
+    let bestEmpty = (max - (count % max)) % max;
+    for (let c = max - 1; c >= Math.max(2, Math.ceil(max * 0.6)); c--) {
+        const empty = (c - (count % c)) % c;
+        if (empty < bestEmpty) {
+            best = c;
+            bestEmpty = empty;
+        }
+    }
+    return best;
+};
 
 /** Releases that share a time and a currency (for example the three Canadian CPI numbers) become one card. */
 const groupReleases = (events: NewsEvent[]): Release[] => {
@@ -231,6 +250,8 @@ const News = () => {
     const [currency, setCurrency] = useState('ALL');
     const [open, setOpen] = useState<string | null>(null);
     const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+    const weekRef = useRef<HTMLDivElement>(null);
+    const [boxWidth, setBoxWidth] = useState(0);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -257,6 +278,20 @@ const News = () => {
             clearInterval(tick);
         };
     }, [load]);
+
+    useEffect(() => {
+        const el = weekRef.current;
+        if (!el) return undefined;
+        const read = () => setBoxWidth(el.clientWidth);
+        read();
+        if (typeof ResizeObserver === 'undefined') {
+            window.addEventListener('resize', read);
+            return () => window.removeEventListener('resize', read);
+        }
+        const ro = new ResizeObserver(read);
+        ro.observe(el);
+        return () => ro.disconnect();
+    });
 
     const currencies = useMemo(() => {
         const set = new Set<string>();
@@ -404,13 +439,17 @@ const News = () => {
                                 );
                             })}
                         </ul>
+                        {heroNote && heroNote.why && (
+                            <p className='news__why'>
+                                <strong>What it is.</strong> {heroNote.why}
+                            </p>
+                        )}
                     </article>
 
                     <article className='news__card'>
                         <h3 className='news__card-title'>Outlook</h3>
                         {heroNote ? (
                             <div className='news__outlook'>
-                                {heroNote.why && <p className='news__why'>{heroNote.why}</p>}
                                 <p className='news__lean'>{heroNote.lean}</p>
                                 <div className='news__case news__case--up'>
                                     <span className='news__case-tag'>{ARROW.up} {heroNote.aboveLabel || 'Above forecast'}</span>
@@ -490,49 +529,50 @@ const News = () => {
                 <div className='news__muted news__empty'>No releases match this filter.</div>
             )}
 
-            <div className='news__week'>
-                {days.map(day => (
-                    <section key={day.label} className='news__day'>
-                        <h4 className='news__day-title'>{day.label}</h4>
-                        <div className='news__stack'>
-                            {day.releases.map(r => {
-                                const delta = r.time - now;
-                                const first = r.events[0];
-                                const live = delta <= 0 && delta > -LIVE_WINDOW;
-                                const x = expectation(first);
-                                return (
-                                    <button
-                                        key={r.key}
-                                        type='button'
-                                        className={`news__tile${delta < -LIVE_WINDOW ? ' is-past' : ''}${live ? ' is-live' : ''}`}
-                                        onClick={() => setOpen(r.key)}
-                                    >
-                                        <span className='news__tile-top'>
-                                            <span className='news__tile-time'>{timeLabel(r.time)}</span>
-                                            <Bars impact={r.impact} />
-                                            <span className='news__tile-when'>
-                                                {live ? 'Just released' : delta > 0 && delta < 172800 ? short(delta) : ''}
-                                            </span>
-                                        </span>
-                                        <span className='news__tile-name'>
-                                            <b>{r.currency}</b> {first.title}
-                                            {r.events.length > 1 && <em> +{r.events.length - 1} more</em>}
-                                        </span>
-                                        <span className='news__tile-nums'>
-                                            {r.events.length === 1 && (first.forecast || first.previous) ? (
-                                                <>
-                                                    {first.previous || '-'} <i className={`news__arrow news__arrow--${x.dir}`}>{ARROW[x.dir]}</i> {first.forecast || '-'}
-                                                </>
-                                            ) : (
-                                                <span className='news__tile-hint'>Details</span>
-                                            )}
-                                        </span>
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </section>
-                ))}
+            <div
+                className='news__week'
+                ref={weekRef}
+                style={boxWidth ? { gridTemplateColumns: `repeat(${pickColumns(boxWidth, days.reduce((n, d) => n + d.releases.length, 0))}, minmax(0, 1fr))` } : undefined}
+            >
+                {days.flatMap(day => day.releases).map(r => {
+                    const delta = r.time - now;
+                    const first = r.events[0];
+                    const live = delta <= 0 && delta > -LIVE_WINDOW;
+                    const x = expectation(first);
+                    return (
+                        <button
+                            key={r.key}
+                            type='button'
+                            className={`news__tile${delta < -LIVE_WINDOW ? ' is-past' : ''}${live ? ' is-live' : ''}`}
+                            onClick={() => setOpen(r.key)}
+                        >
+                            <span className='news__tile-top'>
+                                <span className='news__tile-time'>
+                                    {shortDay(r.time)} &middot; {timeLabel(r.time)}
+                                </span>
+                                <Bars impact={r.impact} />
+                                <span className='news__tile-when'>
+                                    {live ? 'Just released' : delta > 0 && delta < 172800 ? short(delta) : ''}
+                                </span>
+                            </span>
+                            <span className='news__tile-name'>
+                                <b>{r.currency}</b> {first.title}
+                                {r.events.length > 1 && <em> +{r.events.length - 1}</em>}
+                            </span>
+                            <span className='news__tile-nums'>
+                                {r.events.length > 1 ? (
+                                    `${r.events.length} numbers`
+                                ) : first.forecast || first.previous ? (
+                                    <>
+                                        {first.previous || '-'} <i className={`news__arrow news__arrow--${x.dir}`}>{ARROW[x.dir]}</i> {first.forecast || '-'}
+                                    </>
+                                ) : (
+                                    x.text
+                                )}
+                            </span>
+                        </button>
+                    );
+                })}
             </div>
 
             {openRelease && <ReleaseModal release={openRelease} now={now} onClose={() => setOpen(null)} />}

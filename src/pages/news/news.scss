@@ -37,6 +37,9 @@
         height: var(--tab-content-height-mobile);
         -webkit-overflow-scrolling: touch;
     }
+    @media (max-width: 700px) {
+        padding: 12px 12px 24px;
+    }
     button,
     select {
         font: inherit;
@@ -118,6 +121,8 @@
         }
     }
     &__card {
+        display: flex;
+        flex-direction: column;
         min-width: 0;
         padding: 12px 14px;
         border: 1px solid var(--nw-line);
@@ -209,7 +214,8 @@
         }
     }
     &__upnext {
-        margin: 10px 0 0;
+        margin: auto 0 0;
+        padding-top: 10px;
         padding: 0;
         list-style: none;
 
@@ -329,7 +335,8 @@
 
     // outlook
     &__why {
-        margin: 0 0 6px;
+        margin: auto 0 0;
+        padding-top: 10px;
         color: var(--nw-muted);
     }
     &__lean {
@@ -437,31 +444,26 @@
     &__empty {
         padding: 18px 0;
     }
-    // days flow in balanced columns, so no column is left half empty
+    // every release is the same size tile in one even grid, in time order
     &__week {
-        column-width: 250px;
-        column-gap: 14px;
-    }
-    &__day {
-        break-inside: avoid;
-        margin: 0 0 14px;
-    }
-    &__day-title {
-        margin: 0 0 6px;
-        color: var(--nw-muted);
-        font-size: 11px;
-        font-weight: 500;
-    }
-    &__stack {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        gap: 8px;
+
+        @media (max-width: 700px) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        @media (max-width: 340px) {
+            grid-template-columns: 1fr;
+        }
     }
     &__tile {
         display: flex;
         flex-direction: column;
+        justify-content: space-between;
         gap: 3px;
         width: 100%;
+        min-width: 0;
         padding: 8px 10px;
         border: 1px solid var(--nw-line);
         border-radius: 9px;
@@ -496,6 +498,11 @@
         margin-left: auto;
         color: var(--nw-muted);
         font-size: 11px;
+        white-space: nowrap;
+
+        @media (max-width: 700px) {
+            display: none;
+        }
     }
     &__tile.is-live &__tile-when {
         color: var(--nw-down);
@@ -515,6 +522,9 @@
         }
     }
     &__tile-nums {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
         color: var(--nw-muted);
         font-variant-numeric: tabular-nums;
         font-size: 11px;
