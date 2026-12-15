@@ -19,7 +19,7 @@ input int    MaxAgeSeconds  = 180;                                  // ignore si
 input int    MaxOpen        = 1;                                    // most trades open at once
 input int    PollSeconds    = 5;                                    // how often to ask the site
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // used if the site does not send them
-input double FixedTargetPercent = 0.35;                             // the site's method: take profit at this % move and stop at StopPercent, nothing else. 0 = use the profit ladder instead
+input double FixedTargetPercent = 0;                                // the site's method: take profit at this % move and stop at StopPercent, nothing else. 0 = use the profit ladder instead
 input long   MagicNumber    = 2540001;
 input bool   CloseWhenIdeaFails = true;                             // close the trade when a candle CLOSES beyond the signal's "idea fails" level (a wick does not count). false = only the stops
 
