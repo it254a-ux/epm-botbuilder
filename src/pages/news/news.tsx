@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './news.scss';
 
 /**
@@ -47,6 +47,7 @@ interface NewsEvent {
     impact: 'high' | 'medium' | 'low';
     forecast: string;
     previous: string;
+    kind?: string;
     ai?: AiNote;
     learned?: Learned;
 }
@@ -160,6 +161,24 @@ const ago = (sec: number, now: number) => {
     return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
 };
 
+// each currency gets its own tint, so a row can be told apart at a glance
+const HUES: Record<string, number> = { USD: 152, EUR: 222, GBP: 278, JPY: 346, AUD: 42, NZD: 188, CAD: 8, CHF: 20 };
+const tint = (c: string): CSSProperties => ({ ['--h' as string]: HUES[c] ?? 40 }) as CSSProperties;
+
+// releases about the same subject, so a jobs number can sit beside the other jobs numbers
+const GROUP: Record<string, string> = { jobs: 'work', jobless: 'work', inflation: 'prices', growth: 'growth', rate: 'rates', tone: 'rates' };
+
+/** Number cells for the trend strip: the last real numbers (when the engine has them), then the expected one. */
+const trendCells = (e: NewsEvent): Array<{ label: string; value: string; expected?: boolean }> => {
+    const unit = (e.forecast || e.previous || '').replace(/[-\d.,\s]/g, '');
+    const recent = e.learned && e.learned.recent ? e.learned.recent.slice(-4) : [];
+    const cells: Array<{ label: string; value: string; expected?: boolean }> = recent.length >= 2
+        ? recent.map(r => ({ label: new Date(r[0]).toLocaleDateString(undefined, { month: 'short' }), value: `${r[1]}${unit}` }))
+        : [{ label: 'Last time', value: e.previous || '-' }];
+    cells.push({ label: 'Expected', value: e.forecast || '-', expected: true });
+    return cells;
+};
+
 const ARROW = { up: '↑', down: '↓', flat: '→', none: '–' } as const;
 
 const parts = (delta: number) => {
@@ -254,7 +273,7 @@ const ReleaseModal = ({ release, now, headlines, onClose }: { release: Release; 
                     &times;
                 </button>
                 <div className='news__modal-head'>
-                    <span className='news__ccy'>{release.currency}</span>
+                    <span className='news__ccy' style={tint(release.currency)}>{release.currency}</span>
                     <Bars impact={release.impact} />
                     <span className='news__modal-impact'>{release.impact} impact</span>
                 </div>
@@ -327,7 +346,7 @@ const ReleaseModal = ({ release, now, headlines, onClose }: { release: Release; 
                                             <div className='news__history'>
                                                 <strong>Also moves {e.currency}</strong>
                                                 {e.ai.drivers.map(d => (
-                                                    <div key={d} className='news__history-row'>
+                                                    <div key={d} className='news__history-row news__history-row--one'>
                                                         <span>{d}</span>
                                                     </div>
                                                 ))}
@@ -358,8 +377,7 @@ const ReleaseModal = ({ release, now, headlines, onClose }: { release: Release; 
                     })}
                 </div>
                 <p className='news__modal-foot'>
-                    Smart Money alerts on {release.currency} markets are held around this release. The outlook is a guide
-                    and can be wrong.
+                    Smart Money alerts on {release.currency} markets are held around this release.
                 </p>
             </div>
         </div>
@@ -459,6 +477,23 @@ const News = () => {
         [data, now, hero]
     );
 
+    // other numbers about the same subject this week (same currency), shown as small panels that open the pop-up
+    const related = useMemo(() => {
+        if (!hero || !data) return [];
+        const g = GROUP[hero.events[0].kind || ''];
+        if (!g) return [];
+        const mine = new Set(hero.events.map(e => e.id));
+        const all = groupReleases(data.events);
+        const out: Array<{ key: string; e: NewsEvent }> = [];
+        for (const e of data.events) {
+            if (e.currency !== hero.currency || mine.has(e.id) || e.impact === 'low' || GROUP[e.kind || ''] !== g) continue;
+            const r = all.find(x => x.events.some(y => y.id === e.id));
+            if (r) out.push({ key: r.key, e });
+        }
+        return out.slice(0, 4);
+    }, [data, hero]);
+
+    const heroHeads = hero ? headlineMood(data ? data.headlines : undefined, hero.currency).top : [];
     const heroDelta = hero ? hero.time - now : 0;
     const heroLive = !!hero && heroDelta <= 0;
     const heroNote = hero ? hero.events.find(e => e.ai)?.ai : undefined;
@@ -470,10 +505,7 @@ const News = () => {
             <header className='news__head'>
                 <div>
                     <h2 className='news__title'>News</h2>
-                    <p className='news__sub'>
-                        The economic releases that move currencies, with what is expected. Times are in your own time
-                        zone.
-                    </p>
+                    <p className='news__sub'>Economic releases that move currencies. Your local time.</p>
                 </div>
                 <div className='news__status'>
                     {data && data.model && data.model.releases > 0 && (
@@ -498,7 +530,7 @@ const News = () => {
                     <article className='news__card news__card--clock'>
                         <h3 className='news__card-title'>{heroLive ? 'Just released' : 'Next big release'}</h3>
                         <div className='news__name'>
-                            <span className='news__ccy'>{hero.currency}</span>
+                            <span className='news__ccy' style={tint(hero.currency)}>{hero.currency}</span>
                             {hero.events.length === 1 ? hero.events[0].title : `${hero.events.length} numbers`}
                         </div>
                         <div className='news__when'>
@@ -516,13 +548,33 @@ const News = () => {
                         <div className='news__rail' aria-hidden='true'>
                             <span style={{ width: `${progress * 100}%` }} />
                         </div>
+                        {heroHeads.length > 0 && (
+                            <div className='news__mini'>
+                                <small>{hero.currency} headlines</small>
+                                {heroHeads.map(h => {
+                                    const body = (
+                                        <>
+                                            <i className={h.mood > 0 ? 'is-up' : h.mood < 0 ? 'is-down' : ''} />
+                                            <span>{h.title}</span>
+                                        </>
+                                    );
+                                    return h.link ? (
+                                        <a key={h.title + h.time} href={h.link} target='_blank' rel='noreferrer'>
+                                            {body}
+                                        </a>
+                                    ) : (
+                                        <div key={h.title + h.time}>{body}</div>
+                                    );
+                                })}
+                            </div>
+                        )}
                         {upNext.length > 0 && (
                             <ul className='news__upnext'>
                                 {upNext.map(r => (
                                     <li key={r.key}>
                                         <button type='button' onClick={() => setOpen(r.key)}>
                                             <span className='news__upnext-time'>{timeLabel(r.time)}</span>
-                                            <b>{r.currency}</b>
+                                            <b className='news__cc' style={tint(r.currency)}>{r.currency}</b>
                                             <span className='news__upnext-name'>
                                                 {r.events[0].title}
                                                 {r.events.length > 1 ? ` +${r.events.length - 1}` : ''}
@@ -549,25 +601,45 @@ const News = () => {
                         <ul className='news__expect'>
                             {hero.events.map(e => {
                                 const x = expectation(e);
+                                const cells = trendCells(e);
                                 return (
                                     <li key={e.id}>
-                                        <div className='news__expect-name'>{e.title}</div>
-                                        <div className='news__expect-nums'>
-                                            <span>
-                                                <small>Previous</small>
-                                                <b>{e.previous || '-'}</b>
-                                            </span>
-                                            <span className={`news__arrow news__arrow--${x.dir}`}>{ARROW[x.dir]}</span>
-                                            <span>
-                                                <small>Forecast</small>
-                                                <b>{e.forecast || '-'}</b>
+                                        <div className='news__expect-top'>
+                                            <span className='news__expect-name'>{e.title}</span>
+                                            <span className={`news__expect-text news__expect-text--${x.dir}`}>
+                                                {ARROW[x.dir]} {x.text}
                                             </span>
                                         </div>
-                                        <div className={`news__expect-text news__expect-text--${x.dir}`}>{x.text}</div>
+                                        <div className='news__trend'>
+                                            {cells.map(c => (
+                                                <span key={c.label} className={c.expected ? 'is-expected' : ''}>
+                                                    <small>{c.label}</small>
+                                                    <b>{c.value}</b>
+                                                </span>
+                                            ))}
+                                        </div>
                                     </li>
                                 );
                             })}
                         </ul>
+                        {related.length > 0 && (
+                            <div className='news__related'>
+                                <small>Related numbers · {hero.currency}</small>
+                                <div className='news__related-grid'>
+                                    {related.map(({ key, e }) => (
+                                        <button key={e.id} type='button' className='news__sub-panel' onClick={() => setOpen(key)}>
+                                            <span className='news__sub-when'>
+                                                {shortDay(e.time)} · {timeLabel(e.time)}
+                                            </span>
+                                            <span className='news__sub-name'>{e.title}</span>
+                                            <span className='news__sub-nums'>
+                                                {e.previous || '-'} {ARROW[expectation(e).dir]} {e.forecast || '-'}
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                         <div className='news__pin'>
                             {heroHistory.length > 0 && (
                                 <div className='news__history'>
@@ -685,7 +757,7 @@ const News = () => {
                         <button
                             key={r.key}
                             type='button'
-                            className={`news__tile${delta < -LIVE_WINDOW ? ' is-past' : ''}${live ? ' is-live' : ''}`}
+                            className={`news__tile news__tile--${r.impact}${delta < -LIVE_WINDOW ? ' is-past' : ''}${live ? ' is-live' : ''}`}
                             onClick={() => setOpen(r.key)}
                         >
                             <span className='news__tile-top'>
@@ -698,7 +770,7 @@ const News = () => {
                                 </span>
                             </span>
                             <span className='news__tile-name'>
-                                <b>{r.currency}</b> {first.title}
+                                <b className='news__cc' style={tint(r.currency)}>{r.currency}</b> {first.title}
                                 {r.events.length > 1 && <em> +{r.events.length - 1}</em>}
                             </span>
                             <span className='news__tile-nums'>
@@ -718,41 +790,50 @@ const News = () => {
             </div>
 
             {data && data.headlines && data.headlines.length > 0 && (
-                <section className='news__heads'>
-                    <h3 className='news__heads-title'>Headlines{currency !== 'ALL' ? ` · ${currency}` : ''}</h3>
-                    <ul>
+                <section className='news__heads' aria-label='Headlines'>
+                    <h3
+                        className='news__list-title'
+                        title='The dot is a simple word-based mood: green is good news for that market, red is bad news.'
+                    >
+                        Headlines{currency !== 'ALL' ? ` · ${currency}` : ''}
+                    </h3>
+                    <div className='news__heads-grid'>
                         {data.headlines
                             .filter(h => currency === 'ALL' || h.tags.includes(currency))
                             .slice(0, 12)
-                            .map(h => (
-                                <li key={h.title + h.time}>
-                                    <i className={`news__mood news__mood--${h.mood > 0 ? 'up' : h.mood < 0 ? 'down' : 'flat'}`} />
-                                    <span className='news__heads-text'>
-                                        {h.link ? (
-                                            <a href={h.link} target='_blank' rel='noreferrer'>
-                                                {h.title}
-                                            </a>
-                                        ) : (
-                                            h.title
-                                        )}
-                                    </span>
-                                    <span className='news__heads-meta'>
-                                        {h.tags.join(' ')} · {h.src} · {ago(h.time, now)}
-                                    </span>
-                                </li>
-                            ))}
-                    </ul>
-                    <small className='news__muted'>The dot is a simple word-based mood: green good news for that market, red bad news. A rough guide only.</small>
+                            .map(h => {
+                                const mood = h.mood > 0 ? 'up' : h.mood < 0 ? 'down' : 'flat';
+                                const inner = (
+                                    <>
+                                        <span className='news__heads-text'>{h.title}</span>
+                                        <span className='news__heads-meta'>
+                                            {h.tags.slice(0, 2).map(t => (
+                                                <b key={t} className='news__cc' style={tint(t)}>
+                                                    {t}
+                                                </b>
+                                            ))}
+                                            <span>
+                                                {h.src} · {ago(h.time, now)}
+                                            </span>
+                                        </span>
+                                    </>
+                                );
+                                return h.link ? (
+                                    <a key={h.title + h.time} className={`news__head-card news__head-card--${mood}`} href={h.link} target='_blank' rel='noreferrer'>
+                                        {inner}
+                                    </a>
+                                ) : (
+                                    <div key={h.title + h.time} className={`news__head-card news__head-card--${mood}`}>
+                                        {inner}
+                                    </div>
+                                );
+                            })}
+                    </div>
                 </section>
             )}
 
             {openRelease && <ReleaseModal release={openRelease} now={now} headlines={data ? data.headlines : undefined} onClose={() => setOpen(null)} />}
 
-            <p className='news__foot'>
-                The outlook is a guide and can be wrong. Nobody knows the number before it is released, and prices jump
-                and spreads widen in the first minutes. Calendar data: ForexFactory.
-                {data && data.ai.startsWith('off') ? ' Outlooks follow standard rules (higher inflation, growth or jobs than forecast usually lifts a currency).' : ''}
-            </p>
         </div>
     );
 };

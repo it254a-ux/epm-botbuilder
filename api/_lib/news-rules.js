@@ -27,7 +27,7 @@ const KINDS = [
     { re: /cpi|ppi|inflation|price index|pce|deflator/i, kind: 'inflation', up: true,
       why: 'Measures how fast prices are rising. Central banks use it to decide interest rates.',
       tip: 'Wait for the first 5-minute candle to close; spreads are wide at the release.' },
-    { re: /employment change|non-farm|nonfarm|payroll|adp|jobs|employment|average hourly earnings|wage/i, kind: 'jobs', up: true,
+    { re: /employment change|non-farm|nonfarm|payroll|adp|jobs|employment|average hourly earnings|average earnings|earnings index|wage|labou?r/i, kind: 'jobs', up: true,
       why: 'Shows how many jobs were added and how fast wages grow. A strong job market supports higher rates.',
       tip: 'Wait for the first 5-minute candle to close; the first move is often reversed.' },
     { re: /gdp|retail sales|pmi|industrial production|manufacturing|services|consumer confidence|sentiment|ism|trade balance|durable goods|housing|building permits|factory/i, kind: 'growth', up: true,

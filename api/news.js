@@ -7,7 +7,7 @@
 //
 // Plain CommonJS, same as the other api/ files.
 
-const { ruleNote } = require('./_lib/news-rules');
+const { ruleNote, kindOf } = require('./_lib/news-rules');
 const { learnedFor } = require('./_lib/news-model-core');
 const { loadHeadlines } = require('./_lib/headlines');
 const model = require('./_lib/news-model.json');
@@ -146,7 +146,8 @@ module.exports = async function handler(req, res) {
         ]);
         // the AI note when there is one, otherwise the plain-rules outlook, so every high / medium release has content
         // plus what the site's own engine learned from history (scripts/train-news-engine.js), when it has enough releases
-        const events = feed.events.map(e => {
+        const events = feed.events.map(base => {
+            const e = { ...base, kind: kindOf(base.title) };
             if (e.impact === 'low') return e;
             const row = { ...e, ai: ai.notes && ai.notes[e.id] ? ai.notes[e.id] : ruleNote(e) };
             const learned = model.releases ? learnedFor(model, e) : null;
