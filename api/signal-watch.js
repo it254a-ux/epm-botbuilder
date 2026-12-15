@@ -471,13 +471,14 @@ async function handleH1(req, res) {
 // deployment and every file directly inside api/ is one, so the other signal endpoints live in api/_lib/routes/ and are
 // reached through this file. vercel.json rewrites keep the old addresses working:
 //   /api/signals -> ?route=feed   /api/signal-admin -> ?route=admin   /api/signal-backtest -> ?route=backtest
-//   /api/signal-watch-mtf -> ?route=watch-mtf   (and /api/signal-watch itself is the hourly watcher, no route)
+//   /api/signal-watch-mtf -> ?route=watch-mtf   /api/signal-waiting -> ?route=waiting   (and /api/signal-watch itself is the hourly watcher, no route)
 // DO NOT add new files directly inside api/ for signal features: add a route here instead (api/__tests__/function-count.spec.js guards this).
 const ROUTES = {
     feed: () => require('./_lib/routes/signals'),
     admin: () => require('./_lib/routes/signal-admin'),
     backtest: () => require('./_lib/routes/signal-backtest'),
     'watch-mtf': () => require('./_lib/routes/signal-watch-mtf'),
+    waiting: () => require('./_lib/routes/signal-waiting'),
     'migrate-neon': () => require('./_lib/routes/migrate-neon'),
     'volume-check': () => require('./_lib/routes/volume-check'),
     'volume-backtest': () => require('./_lib/routes/volume-backtest'),

@@ -25,6 +25,7 @@ const REWRITES = {
     '/api/signal-backtest': ['signal-watch', 'backtest'],
     '/api/migrate-neon': ['signal-watch', 'migrate-neon'],
     '/api/signal-watch-mtf': ['signal-watch', 'watch-mtf'],
+    '/api/signal-waiting': ['signal-watch', 'waiting'],
 };
 
 function applyEnv(env) {

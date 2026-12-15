@@ -42,6 +42,10 @@
             "destination": "/api/signal-watch?route=watch-mtf"
         },
         {
+            "source": "/api/signal-waiting",
+            "destination": "/api/signal-watch?route=waiting"
+        },
+        {
             "source": "/api/(.*)",
             "destination": "/api/$1"
         },

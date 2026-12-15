@@ -329,6 +329,16 @@ module.exports = async function handler(req, res) {
                         out.stage = r.stage;
                         out.note = r.note;
                         if (r.stage === 'waiting') summary.smc.waiting++;
+                        // keep the setup for the MT5 robot (it matches its own signals against this list); markets the site does not signal are left out
+                        try {
+                            const uName = String(info.underlying_symbol_name || '');
+                            const sendsThis = String(process.env.SMC_MARKETS || 'priority').toLowerCase() === 'all' || smcTouch.isPriority(uName) || String(info.market || '').toLowerCase() === 'cryptocurrency' || (/^(gold|gbp\/usd)\b/i.test(uName) && r.side === 'SELL');
+                            if (sql && sendsThis && (r.stage === 'waiting' || r.stage === 'touched') && r.zone) {
+                                await store.saveSmcWaiting(sql, { name: uName, tf, side: r.side, entry: r.entry, stopLoss: r.stopLoss, takeProfit: r.takeProfit, zoneTop: r.zone.top, zoneBottom: r.zone.bottom, stage: r.stage, now: snow });
+                            } else if (sql && sendsThis) {
+                                await store.dropSmcWaiting(sql, uName, tf);
+                            }
+                        } catch (e) { out.waitingList = `not saved: ${e.message}`; }
                         if (r.stage === 'touched') {
                             const sc = news.currenciesFor(symbol, info.market);
                             const sn = sc.length && newsData.events.length ? news.check(sc, newsData.events, snow, newsCfg) : {};

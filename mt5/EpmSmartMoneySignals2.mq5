@@ -41,6 +41,11 @@ input bool   UseDisplacement = true;                                // the setup
 input bool   UseBreakHold    = false;                                // the break of structure must hold: none of the 3 candles after it may close back over the broken level
 input bool   UseZoneReject   = true;                                // the zone must reject price: skip if price closed through the zone, or the touching candle shows no rejection
 input bool   UseRoomCheck    = true;                                // skip if the target is now closer than the stop, or price already ran half the way to the target
+input bool   UseSiteMatch   = false;                                // send a signal only when the SITE has the same setup (the robot downloads the site's list of setups every few seconds). Needs SiteUrl and SignalsKey
+input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end). Add it in Tools > Options > Expert Advisors > Allow WebRequest
+input string SignalsKey     = "";                                   // the same key your cron jobs use. Type it here yourself
+input double SiteTolerancePct = 0.3;                                // the entry of the robot and of the site may differ by this % of price (broker prices differ a little from the site's)
+input int    SiteSeconds    = 3;                                    // how often the site's list is downloaded
 input bool   UseNewsPause   = true;                                 // hold signals around high-impact news (MT5 economic calendar)
 input bool   ShadowTrack    = true;                                 // skipped signals are NOT sent, but followed quietly and written to EpmShadowResults.csv (with the reason), so you can see later which checks were right
 input int    NewsBeforeMin  = 120;                                  // minutes before the news
@@ -2287,6 +2292,84 @@ void TrackUpdate()
    }
 }
 
+//--- the site's setups: downloaded every few seconds; with UseSiteMatch a signal is sent only if the site has the same setup ---
+string g_siteBody = "";      // the last list from the site
+uint   g_siteAt   = 0;       // when it was downloaded (tick count); 0 = never
+uint   g_siteTry  = 0;
+string g_siteWhy  = "";      // why the last download failed
+
+string JsStr(string obj, string key)
+{
+   string k = "\"" + key + "\":\"";
+   int a = StringFind(obj, k);
+   if(a < 0) return "";
+   a += StringLen(k);
+   int b = StringFind(obj, "\"", a);
+   return b < 0 ? "" : StringSubstr(obj, a, b - a);
+}
+
+double JsNum(string obj, string key)
+{
+   string k = "\"" + key + "\":";
+   int a = StringFind(obj, k);
+   if(a < 0) return 0;
+   a += StringLen(k);
+   int b = a;
+   while(b < StringLen(obj))
+   {
+      ushort ch = StringGetCharacter(obj, b);
+      if(ch == ',' || ch == '}') break;
+      b++;
+   }
+   return StringToDouble(StringSubstr(obj, a, b - a));
+}
+
+void SiteRefresh()
+{
+   if(!UseSiteMatch || SignalsKey == "") return;
+   if(g_siteTry != 0 && GetTickCount() - g_siteTry < (uint)(MathMax(1, SiteSeconds) * 1000)) return;
+   g_siteTry = GetTickCount();
+   char post[], res[];
+   string rh;
+   ResetLastError();
+   int code = WebRequest("GET", SiteUrl + "/api/signal-waiting", "Authorization: Bearer " + SignalsKey + "\r\n", 4000, post, res, rh);
+   if(code != 200)
+   {
+      string why = "the site answered " + IntegerToString(code) + " (MT5 error " + IntegerToString(GetLastError()) + ")";
+      if(why != g_siteWhy) Print("Site list not downloaded: ", why, ". Check SiteUrl, SignalsKey and Allow WebRequest. Signals are not blocked meanwhile.");
+      g_siteWhy = why;
+      return;
+   }
+   g_siteBody = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
+   g_siteAt = GetTickCount();
+   if(g_siteWhy != "") Print("Site list downloaded again.");
+   g_siteWhy = "";
+}
+
+// true = the site has the same setup (same market, chart and side, entry within SiteTolerancePct). If the list cannot be read, nothing is blocked.
+bool SiteMatches(string name, int tfSecs, bool isBuy, double entry)
+{
+   if(!UseSiteMatch || SignalsKey == "") return true;
+   if(g_siteAt == 0 || GetTickCount() - g_siteAt > 180000) return true;
+   int p = 0;
+   while(true)
+   {
+      int a = StringFind(g_siteBody, "{\"name\"", p);
+      if(a < 0) break;
+      int b = StringFind(g_siteBody, "}", a);
+      if(b < 0) break;
+      string o = StringSubstr(g_siteBody, a, b - a + 1);
+      p = b + 1;
+      if(JsStr(o, "name") != name) continue;
+      if((int)JsNum(o, "tf") != tfSecs) continue;
+      if((JsStr(o, "side") == "BUY") != isBuy) continue;
+      double se = JsNum(o, "entry");
+      if(se <= 0 || entry <= 0) continue;
+      if(MathAbs(se - entry) / entry * 100.0 <= SiteTolerancePct) return true;
+   }
+   return false;
+}
+
 void LogSignal(string tfName, bool isBuy, double entry, double stop, double target, string status)
 {
    string file = "EpmSignals.csv";
@@ -2425,6 +2508,12 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
          double dist = MathAbs(r.takeProfit - r.entry);
          if(dist > 0 && spr > MaxSpreadShare * dist) skip = "the spread (" + DoubleToString(spr, g_digits) + ") is too big for the target distance (" + DoubleToString(dist, g_digits) + ")";
       }
+      if(skip == "" && UseSiteMatch && !SiteMatches(g_name, secs, r.isBuy, r.entry))
+      {
+         // the site's list may not have this setup yet (it is refreshed every minute): wait for it while the touch is still fresh
+         if(now - touchTime <= FreshSeconds) return;
+         skip = "the site has no matching setup";
+      }
       if(skip != "")
       {
          GlobalVariableSet(SeenKey(id), 1);
@@ -2527,6 +2616,7 @@ void OnTimer()
    if(tick % 20 == 0) TrackUpdate();
    if(g_scoreOpen && tick % 30 == 0) BuildScore();
    ManageLadder();
+   SiteRefresh();
    // each market is looked at every 3 seconds (spreads the work)
    for(int m = 0; m < g_nMarkets; m++)
    {

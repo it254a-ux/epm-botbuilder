@@ -60,6 +60,22 @@ async function ensureTables(sql) {
             fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )
     `;
+    // Smart Money setups the site is watching right now (waiting for the entry, or just touched). The signal robot on MT5 reads this list.
+    await sql`
+        CREATE TABLE IF NOT EXISTS smc_waiting (
+            symbol_name TEXT NOT NULL,
+            timeframe   INTEGER NOT NULL,
+            side        TEXT NOT NULL,
+            entry       DOUBLE PRECISION NOT NULL,
+            stop_loss   DOUBLE PRECISION NOT NULL,
+            take_profit DOUBLE PRECISION NOT NULL,
+            zone_top    DOUBLE PRECISION,
+            zone_bottom DOUBLE PRECISION,
+            stage       TEXT NOT NULL,
+            updated_at  BIGINT NOT NULL,
+            PRIMARY KEY (symbol_name, timeframe)
+        )
+    `;
     // Setups that are ready but whose entry price has not been touched yet: nothing is sent until it is.
     await sql`
         CREATE TABLE IF NOT EXISTS signal_pending (
@@ -398,4 +414,25 @@ async function listSignals(sql, limit) {
     }));
 }
 
-module.exports = { getCandleCache, setCandleCache, hasRecentAlert, claimAlert, releaseAlert, getUnsentMtf, hasRecentSignal, insertPending, getWaiting, resolvePending, getNewsCache, setNewsCache, getWatchlist, setWatchlist, getStates, ensureTables, insertSignal, markTelegramSent, getUnsent, getOpenSignals, closeSignal, markResultSent, getUnsentResults, getLastCandle, setLastCandle, listSignals };
+
+/** Keeps the Smart Money setup the site is watching for one market and chart (one row per market and timeframe). */
+async function saveSmcWaiting(sql, row) {
+    await sql`
+        INSERT INTO smc_waiting (symbol_name, timeframe, side, entry, stop_loss, take_profit, zone_top, zone_bottom, stage, updated_at)
+        VALUES (${row.name}, ${row.tf}, ${row.side}, ${row.entry}, ${row.stopLoss}, ${row.takeProfit}, ${row.zoneTop}, ${row.zoneBottom}, ${row.stage}, ${row.now})
+        ON CONFLICT (symbol_name, timeframe) DO UPDATE SET side = excluded.side, entry = excluded.entry, stop_loss = excluded.stop_loss,
+            take_profit = excluded.take_profit, zone_top = excluded.zone_top, zone_bottom = excluded.zone_bottom, stage = excluded.stage, updated_at = excluded.updated_at
+    `;
+}
+
+/** The setup is gone (invalid, or no setup): remove it so the robot does not match it. */
+async function dropSmcWaiting(sql, name, tf) {
+    await sql`DELETE FROM smc_waiting WHERE symbol_name = ${name} AND timeframe = ${tf}`;
+}
+
+/** Setups the site confirmed in the last `maxAgeSec` seconds. */
+async function listSmcWaiting(sql, now, maxAgeSec) {
+    return sql`SELECT symbol_name, timeframe, side, entry, stop_loss, take_profit, zone_top, zone_bottom, stage, updated_at FROM smc_waiting WHERE updated_at >= ${now - maxAgeSec} ORDER BY symbol_name, timeframe`;
+}
+
+module.exports = { saveSmcWaiting, dropSmcWaiting, listSmcWaiting, getCandleCache, setCandleCache, hasRecentAlert, claimAlert, releaseAlert, getUnsentMtf, hasRecentSignal, insertPending, getWaiting, resolvePending, getNewsCache, setNewsCache, getWatchlist, setWatchlist, getStates, ensureTables, insertSignal, markTelegramSent, getUnsent, getOpenSignals, closeSignal, markResultSent, getUnsentResults, getLastCandle, setLastCandle, listSignals };
