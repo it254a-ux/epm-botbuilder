@@ -333,6 +333,35 @@ function readSlugFromPath(): string | null {
   return m ? m[1].toLowerCase() : null;
 }
 
+/**
+ * Deriv's trader writes its own settings into the page address (?chart_type=..&interval=..&symbol=..&lang=..) and, when it does,
+ * drops the #page name. On this site it runs in the background on every page, so any page could end up with a long address that
+ * no longer says which page it is (and a refresh then opens the Dashboard). Those writes are ignored. The site's own writes
+ * always keep the #page name, and signal links (?symbol=...&side=...#forex_live) are only ever read, never written by the trader.
+ */
+const TRADER_ADDRESS_KEYS = ['chart_type', 'interval', 'trade_type'];
+export function isTraderAddress(url: string | URL | null | undefined, here: Location = window.location): boolean {
+  if (!url) return false;
+  let u: URL;
+  try {
+    u = new URL(String(url), here.href);
+  } catch {
+    return false;
+  }
+  if (u.origin !== here.origin) return false;
+  if (TRADER_ADDRESS_KEYS.some(k => u.searchParams.has(k))) return true;
+  // the trader also writes just ?symbol=... or ?lang=..., always without the #page name
+  return !String(url).includes('#') && !!here.hash && (u.searchParams.has('symbol') || u.searchParams.has('lang'));
+}
+
+/** An address that already carries the trader's leftovers (old bookmark, shared link): keep the page, drop the leftovers. */
+export function withoutTraderLeftovers(href: string): string {
+  const u = new URL(href);
+  if (!TRADER_ADDRESS_KEYS.some(k => u.searchParams.has(k))) return href;
+  ['chart_type', 'interval', 'trade_type', 'symbol', 'lang'].forEach(k => u.searchParams.delete(k));
+  return `${u.pathname}${u.search}${u.hash}`;
+}
+
 export function startUrlSync(): void {
   if (urlSyncing) return;
   urlSyncing = true;
@@ -342,14 +371,18 @@ export function startUrlSync(): void {
   const originalPush = history.pushState.bind(history);
   history.pushState = (data: unknown, unused: string, url?: string | URL | null) => {
     noteDtraderUrl(url);
+    if (isTraderAddress(url)) return; // never show DTrader's long address (also while it runs hidden in the background)
     originalPush(data, unused, url);
   };
   const original = history.replaceState.bind(history);
   history.replaceState = (data: unknown, unused: string, url?: string | URL | null) => {
     noteDtraderUrl(url);
-    if (url && /trade_type=/.test(String(url))) return; // never show DTrader's long address (also while it runs hidden in the background)
+    if (isTraderAddress(url)) return; // same: the trader's address never reaches the address bar, and the #page name is never lost
     original(data, unused, url);
   };
+  // arriving on an address that already has the trader's leftovers: keep the page, drop the leftovers
+  const cleaned = withoutTraderLeftovers(window.location.href);
+  if (cleaned !== `${window.location.pathname}${window.location.search}${window.location.hash}`) original(window.history.state, '', cleaned);
 
   window.setInterval(() => {
     if (!document.body.classList.contains('epm-dtrader-active')) return;
