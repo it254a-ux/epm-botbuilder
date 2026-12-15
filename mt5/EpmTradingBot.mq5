@@ -19,6 +19,7 @@ input int    MaxAgeSeconds  = 180;                                  // ignore si
 input int    MaxOpen        = 1;                                    // most trades open at once
 input int    PollSeconds    = 5;                                    // how often to ask the site
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // used if the site does not send them
+input double FixedTargetPercent = 0.35;                             // the site's method: take profit at this % move and stop at StopPercent, nothing else. 0 = use the profit ladder instead
 input long   MagicNumber    = 2540001;
 input bool   CloseWhenIdeaFails = true;                             // close the trade when a candle CLOSES beyond the signal's "idea fails" level (a wick does not count). false = only the stops
 
@@ -174,13 +175,15 @@ void OpenSymbol(string id, string sym, double lots, string side)
    {
       double px = SymbolInfoDouble(sym, SYMBOL_ASK);
       double sl = NormalizeDouble(px * (1.0 - StopPercent / 100.0), digits);
-      ok = trade.Buy(vol, sym, 0, sl, 0, "EPM");
+      double tpB = FixedTargetPercent > 0 ? NormalizeDouble(px * (1.0 + FixedTargetPercent / 100.0), digits) : 0;
+      ok = trade.Buy(vol, sym, 0, sl, tpB, "EPM");
    }
    else
    {
       double px = SymbolInfoDouble(sym, SYMBOL_BID);
       double sl = NormalizeDouble(px * (1.0 + StopPercent / 100.0), digits);
-      ok = trade.Sell(vol, sym, 0, sl, 0, "EPM");
+      double tpS = FixedTargetPercent > 0 ? NormalizeDouble(px * (1.0 - FixedTargetPercent / 100.0), digits) : 0;
+      ok = trade.Sell(vol, sym, 0, sl, tpS, "EPM");
    }
    if(ok)
    {
@@ -239,6 +242,7 @@ void ReadSignals()
 //--- the ladder: lock exactly at the level reached ------------------
 void ManageLadder()
 {
+   if(FixedTargetPercent > 0) return;      // the site's method: fixed target and stop, the ladder is not used
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
       ulong t = PositionGetTicket(i);
