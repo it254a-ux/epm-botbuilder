@@ -334,10 +334,39 @@
     }
 
     // outlook
-    &__why {
-        margin: auto 0 0;
+    &__pin {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: auto;
         padding-top: 10px;
+    }
+    &__why {
+        margin: 0;
         color: var(--nw-muted);
+    }
+    &__history {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--nw-gold-soft);
+    }
+    &__history-row {
+        display: grid;
+        grid-template-columns: 92px minmax(0, 1fr);
+        gap: 8px;
+
+        > span:first-child {
+            color: var(--nw-muted);
+        }
+    }
+    &__history-up {
+        color: var(--nw-up);
+    }
+    &__history-down {
+        color: var(--nw-down);
     }
     &__lean {
         margin: 0 0 8px;
@@ -367,6 +396,9 @@
     }
     &__case--down &__case-tag {
         color: var(--nw-down);
+    }
+    &__block .news__history {
+        margin-top: 8px;
     }
     &__pairs {
         display: flex;

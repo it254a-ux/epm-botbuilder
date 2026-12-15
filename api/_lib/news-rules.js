@@ -92,4 +92,9 @@ function ruleNote(e) {
     };
 }
 
-module.exports = { ruleNote };
+/** The kind of release (tone, jobless, rate, inflation, jobs, growth, other) from its name. */
+function kindOf(title) {
+    return (KINDS.find(x => x.re.test(String(title || ''))) || GENERIC).kind;
+}
+
+module.exports = { ruleNote, kindOf };

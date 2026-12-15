@@ -19,6 +19,21 @@ interface AiNote {
     below: string;
     tip: string;
 }
+interface Bucket {
+    n: number;
+    up: number;
+    avg5: number;
+    avg15: number;
+    avg60: number;
+    typical15: number;
+}
+interface Learned {
+    level: 'event' | 'kind';
+    label: string;
+    all: Bucket;
+    above: Bucket | null;
+    below: Bucket | null;
+}
 interface NewsEvent {
     id: string;
     title: string;
@@ -28,12 +43,14 @@ interface NewsEvent {
     forecast: string;
     previous: string;
     ai?: AiNote;
+    learned?: Learned;
 }
 interface NewsReply {
     events: NewsEvent[];
     feed: string;
     ai: string;
     now: number;
+    model?: { releases: number; from: string; to: string };
 }
 interface Release {
     key: string;
@@ -69,6 +86,34 @@ const expectation = (e: NewsEvent): { dir: 'up' | 'down' | 'flat' | 'none'; text
     if (f > p) return { dir: 'up', text: 'Higher than last time' };
     if (f < p) return { dir: 'down', text: 'Lower than last time' };
     return { dir: 'flat', text: 'Same as last time' };
+};
+
+const pct = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)}%`;
+
+/** What the site's own engine learned from past releases, as short lines. */
+const historyLines = (e: NewsEvent): Array<{ tag: string; text: string; tone: 'up' | 'down' | 'flat' }> => {
+    const l = e.learned;
+    if (!l) return [];
+    const c = e.currency;
+    const line = (tag: string, b: Bucket | null) =>
+        b && b.n >= 3
+            ? {
+                  tag,
+                  text: `${c} got stronger in ${b.up} of ${b.n} (avg ${pct(b.avg15)} in 15 min)`,
+                  tone: (b.up / b.n >= 0.65 ? 'up' : b.up / b.n <= 0.35 ? 'down' : 'flat') as 'up' | 'down' | 'flat',
+              }
+            : null;
+    const rows = [line('Above forecast', l.above), line('Below forecast', l.below)].filter(Boolean) as Array<{
+        tag: string;
+        text: string;
+        tone: 'up' | 'down' | 'flat';
+    }>;
+    rows.push({
+        tag: 'Typical move',
+        text: `${l.all.typical15.toFixed(2)}% within 15 min (${l.all.n} releases${l.level === 'kind' ? ', similar releases' : ''})`,
+        tone: 'flat',
+    });
+    return rows;
 };
 
 const ARROW = { up: '↑', down: '↓', flat: '→', none: '–' } as const;
@@ -213,6 +258,17 @@ const ReleaseModal = ({ release, now, onClose }: { release: Release; now: number
                                                 <p>{e.ai.below}</p>
                                             </div>
                                         </div>
+                                        {historyLines(e).length > 0 && (
+                                            <div className='news__history'>
+                                                <strong>What history says</strong>
+                                                {historyLines(e).map(h => (
+                                                    <div key={h.tag} className='news__history-row'>
+                                                        <span>{h.tag}</span>
+                                                        <span className={`news__history-${h.tone}`}>{h.text}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
                                         {e.ai.pairs && e.ai.pairs.length > 0 && (
                                             <div className='news__pairs'>
                                                 <small>Markets to watch</small>
@@ -337,6 +393,7 @@ const News = () => {
     const heroDelta = hero ? hero.time - now : 0;
     const heroLive = !!hero && heroDelta <= 0;
     const heroNote = hero ? hero.events.find(e => e.ai)?.ai : undefined;
+    const heroHistory = hero ? historyLines(hero.events.find(e => e.learned) || hero.events[0]) : [];
     const progress = hero && heroDelta > 0 ? Math.max(0, Math.min(1, 1 - heroDelta / 86400)) : 1;
 
     return (
@@ -350,6 +407,9 @@ const News = () => {
                     </p>
                 </div>
                 <div className='news__status'>
+                    {data && data.model && data.model.releases > 0 && (
+                        <span>Learned from {data.model.releases} past releases</span>
+                    )}
                     {loadedAt > 0 && <span>Updated {timeLabel(loadedAt)}</span>}
                     <button type='button' className='news__link' onClick={load} disabled={loading}>
                         {loading ? 'Updating...' : 'Refresh'}
@@ -439,11 +499,24 @@ const News = () => {
                                 );
                             })}
                         </ul>
-                        {heroNote && heroNote.why && (
-                            <p className='news__why'>
-                                <strong>What it is.</strong> {heroNote.why}
-                            </p>
-                        )}
+                        <div className='news__pin'>
+                            {heroHistory.length > 0 && (
+                                <div className='news__history'>
+                                    <strong>What history says</strong>
+                                    {heroHistory.map(h => (
+                                        <div key={h.tag} className='news__history-row'>
+                                            <span>{h.tag}</span>
+                                            <span className={`news__history-${h.tone}`}>{h.text}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                            {heroNote && heroNote.why && (
+                                <p className='news__why'>
+                                    <strong>What it is.</strong> {heroNote.why}
+                                </p>
+                            )}
+                        </div>
                     </article>
 
                     <article className='news__card'>

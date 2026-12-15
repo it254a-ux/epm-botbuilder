@@ -8,6 +8,8 @@
 // Plain CommonJS, same as the other api/ files.
 
 const { ruleNote } = require('./_lib/news-rules');
+const { learnedFor } = require('./_lib/news-model-core');
+const model = require('./_lib/news-model.json');
 
 const DEFAULT_FEED = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
@@ -139,12 +141,16 @@ module.exports = async function handler(req, res) {
         const feed = await loadFeed(nowMs);
         const ai = await loadNotes(feed.events, Math.floor(nowMs / 1000));
         // the AI note when there is one, otherwise the plain-rules outlook, so every high / medium release has content
+        // plus what the site's own engine learned from history (scripts/train-news-engine.js), when it has enough releases
         const events = feed.events.map(e => {
-            if (ai.notes && ai.notes[e.id]) return { ...e, ai: ai.notes[e.id] };
-            return e.impact === 'low' ? e : { ...e, ai: ruleNote(e) };
+            if (e.impact === 'low') return e;
+            const row = { ...e, ai: ai.notes && ai.notes[e.id] ? ai.notes[e.id] : ruleNote(e) };
+            const learned = model.releases ? learnedFor(model, e) : null;
+            if (learned) row.learned = learned;
+            return row;
         });
         res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
-        res.status(200).json({ events, feed: feed.status, ai: ai.status, now: Math.floor(nowMs / 1000) });
+        res.status(200).json({ events, feed: feed.status, ai: ai.status, now: Math.floor(nowMs / 1000), model: { releases: model.releases || 0, from: model.from || '', to: model.to || '' } });
     } catch (err) {
         console.error('news error:', err);
         res.status(500).json({ error: 'The news could not be loaded. Please try again.' });
