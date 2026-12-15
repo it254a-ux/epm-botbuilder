@@ -50,7 +50,16 @@ interface NewsEvent {
     ai?: AiNote;
     learned?: Learned;
 }
+interface Headline {
+    title: string;
+    link: string;
+    src: string;
+    time: number;
+    tags: string[];
+    mood: number;
+}
 interface NewsReply {
+    headlines?: Headline[];
     events: NewsEvent[];
     feed: string;
     ai: string;
@@ -141,6 +150,16 @@ const historyLines = (e: NewsEvent): Array<{ tag: string; text: string; tone: 'u
     return rows;
 };
 
+/** Headlines about a currency: how many were good / bad news for it, plus the newest few. */
+const headlineMood = (list: Headline[] | undefined, currency: string) => {
+    const mine = (list || []).filter(h => h.tags.includes(currency));
+    return { good: mine.filter(h => h.mood > 0).length, bad: mine.filter(h => h.mood < 0).length, n: mine.length, top: mine.slice(0, 3) };
+};
+const ago = (sec: number, now: number) => {
+    const m = Math.max(0, Math.floor((now - sec) / 60));
+    return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
+};
+
 const ARROW = { up: '↑', down: '↓', flat: '→', none: '–' } as const;
 
 const parts = (delta: number) => {
@@ -206,7 +225,7 @@ const groupReleases = (events: NewsEvent[]): Release[] => {
 };
 
 /** The pop-up card for one release: every number, what it measures, and how the market usually reacts. */
-const ReleaseModal = ({ release, now, onClose }: { release: Release; now: number; onClose: () => void }) => {
+const ReleaseModal = ({ release, now, headlines, onClose }: { release: Release; now: number; headlines?: Headline[]; onClose: () => void }) => {
     const [closing, setClosing] = useState(false);
     const close = useCallback(() => {
         setClosing(true);
@@ -314,6 +333,21 @@ const ReleaseModal = ({ release, now, onClose }: { release: Release; now: number
                                                 ))}
                                             </div>
                                         )}
+                                        {(() => {
+                                            const hm = headlineMood(headlines, e.currency);
+                                            return hm.n > 0 ? (
+                                                <div className='news__history'>
+                                                    <strong>
+                                                        Headlines this week: {hm.good} good, {hm.bad} bad for {e.currency}
+                                                    </strong>
+                                                    {hm.top.map(h => (
+                                                        <div key={h.title} className='news__history-row news__history-row--one'>
+                                                            <span>{h.link ? <a href={h.link} target='_blank' rel='noreferrer'>{h.title}</a> : h.title}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : null;
+                                        })()}
                                         <p className='news__tip'>{e.ai.tip}</p>
                                     </>
                                 ) : (
@@ -683,7 +717,36 @@ const News = () => {
                 })}
             </div>
 
-            {openRelease && <ReleaseModal release={openRelease} now={now} onClose={() => setOpen(null)} />}
+            {data && data.headlines && data.headlines.length > 0 && (
+                <section className='news__heads'>
+                    <h3 className='news__heads-title'>Headlines{currency !== 'ALL' ? ` · ${currency}` : ''}</h3>
+                    <ul>
+                        {data.headlines
+                            .filter(h => currency === 'ALL' || h.tags.includes(currency))
+                            .slice(0, 12)
+                            .map(h => (
+                                <li key={h.title + h.time}>
+                                    <i className={`news__mood news__mood--${h.mood > 0 ? 'up' : h.mood < 0 ? 'down' : 'flat'}`} />
+                                    <span className='news__heads-text'>
+                                        {h.link ? (
+                                            <a href={h.link} target='_blank' rel='noreferrer'>
+                                                {h.title}
+                                            </a>
+                                        ) : (
+                                            h.title
+                                        )}
+                                    </span>
+                                    <span className='news__heads-meta'>
+                                        {h.tags.join(' ')} · {h.src} · {ago(h.time, now)}
+                                    </span>
+                                </li>
+                            ))}
+                    </ul>
+                    <small className='news__muted'>The dot is a simple word-based mood: green good news for that market, red bad news. A rough guide only.</small>
+                </section>
+            )}
+
+            {openRelease && <ReleaseModal release={openRelease} now={now} headlines={data ? data.headlines : undefined} onClose={() => setOpen(null)} />}
 
             <p className='news__foot'>
                 The outlook is a guide and can be wrong. Nobody knows the number before it is released, and prices jump

@@ -9,6 +9,7 @@
 
 const { ruleNote } = require('./_lib/news-rules');
 const { learnedFor } = require('./_lib/news-model-core');
+const { loadHeadlines } = require('./_lib/headlines');
 const model = require('./_lib/news-model.json');
 
 const DEFAULT_FEED = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
@@ -139,7 +140,10 @@ module.exports = async function handler(req, res) {
     try {
         const nowMs = Date.now();
         const feed = await loadFeed(nowMs);
-        const ai = await loadNotes(feed.events, Math.floor(nowMs / 1000));
+        const [ai, heads] = await Promise.all([
+            loadNotes(feed.events, Math.floor(nowMs / 1000)),
+            loadHeadlines(nowMs).catch(() => ({ items: [], feeds: 0 })),
+        ]);
         // the AI note when there is one, otherwise the plain-rules outlook, so every high / medium release has content
         // plus what the site's own engine learned from history (scripts/train-news-engine.js), when it has enough releases
         const events = feed.events.map(e => {
@@ -150,7 +154,7 @@ module.exports = async function handler(req, res) {
             return row;
         });
         res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
-        res.status(200).json({ events, feed: feed.status, ai: ai.status, now: Math.floor(nowMs / 1000), model: { releases: model.releases || 0, from: model.from || '', to: model.to || '' } });
+        res.status(200).json({ events, feed: feed.status, ai: ai.status, now: Math.floor(nowMs / 1000), headlines: heads.items || [], model: { releases: model.releases || 0, from: model.from || '', to: model.to || '' } });
     } catch (err) {
         console.error('news error:', err);
         res.status(500).json({ error: 'The news could not be loaded. Please try again.' });
