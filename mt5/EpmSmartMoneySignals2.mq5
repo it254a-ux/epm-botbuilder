@@ -33,15 +33,15 @@ input long   MagicNumber    = 2540002;                              // keep diff
 input bool   WatchAllMarkets = false;                                // true = one chart watches every market in MarketMap. false = only the chart it is on
 input double LateTolerance  = 1.0;                                    // the age of a signal counts from its candle close. 0 = always trade it. Above 0 = skip it if price is already further than this fraction of the stop distance from the entry
 input bool   UseTopDown     = true;                                 // top-down: send a signal only when it agrees with who is in control on the 4h and 1h charts (buyers or sellers). false = send all
-input double MaxSpreadShare  = 0.3;                                 // skip a signal when the broker's spread (buy price minus sell price) is more than this share of the distance from entry to target. 0 = off
-input bool   Use15mCheck     = true;                                 // skip a signal that goes against who is in control on the 15m chart (the site does not have this check, false = same as the site)
-input bool   UseWickCheck    = true;                                // skip a BUY right after a rejection wick from a high (or a SELL right after one from a low) on the same chart
+input double MaxSpreadShare  = 0;                                   // skip a signal when the broker's spread (buy price minus sell price) is more than this share of the distance from entry to target. 0 = off
+input bool   Use15mCheck     = false;                                 // skip a signal that goes against who is in control on the 15m chart (the site does not have this check, false = same as the site)
+input bool   UseWickCheck    = false;                                // skip a BUY right after a rejection wick from a high (or a SELL right after one from a low) on the same chart
 input bool   UsePremDisc     = false;                                // BUY only in the lower half (discount) and SELL only in the upper half (premium) of the last 60 candles' range
-input bool   UseDisplacement = true;                                // the setup needs a strong candle in its direction (big body, little wick) in the last 15 candles
+input bool   UseDisplacement = false;                                // the setup needs a strong candle in its direction (big body, little wick) in the last 15 candles
 input bool   UseBreakHold    = false;                                // the break of structure must hold: none of the 3 candles after it may close back over the broken level
-input bool   UseZoneReject   = true;                                // the zone must reject price: skip if price closed through the zone, or the touching candle shows no rejection
-input bool   UseRoomCheck    = true;                                // skip if the target is now closer than the stop, or price already ran half the way to the target
-input bool   UseSiteMatch   = false;                                // send a signal only when the SITE has the same setup (the robot downloads the site's list of setups every few seconds). Needs SiteUrl and SignalsKey
+input bool   UseZoneReject   = false;                                // the zone must reject price: skip if price closed through the zone, or the touching candle shows no rejection
+input bool   UseRoomCheck    = false;                                // skip if the target is now closer than the stop, or price already ran half the way to the target
+input bool   UseSiteMatch   = true;                                 // send a signal only when the SITE has the same setup (the robot downloads the site's list of setups every few seconds). Needs SiteUrl and SignalsKey
 input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end). Add it in Tools > Options > Expert Advisors > Allow WebRequest
 input string SignalsKey     = "";                                   // the same key your cron jobs use. Type it here yourself
 input double SiteTolerancePct = 0.3;                                // the entry of the robot and of the site may differ by this % of price (broker prices differ a little from the site's)
