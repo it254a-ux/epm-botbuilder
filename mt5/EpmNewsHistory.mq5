@@ -13,7 +13,7 @@
 input int    YearsBack = 2;                                                        // how many years of news to collect
 input string Currencies = "USD,EUR,GBP,JPY,AUD,NZD,CAD,CHF";                       // currencies to collect
 input string Symbols = "EURUSD,GBPUSD,USDJPY,USDCHF,USDCAD,AUDUSD,NZDUSD,XAUUSD"; // your MT5 symbol names (check them in Market Watch)
-input bool   HighImpactOnly = true;                                                // false = also medium impact
+input bool   HighImpactOnly = false;                                               // false = also medium impact (needed for early hints such as jobless claims)
 
 //--- price at (or just before) a time, from M1 candles
 bool PriceAt(string sym, datetime t, double &price)

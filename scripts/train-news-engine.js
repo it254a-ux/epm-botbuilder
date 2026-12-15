@@ -28,7 +28,11 @@ function parse(text) {
         const key = `${time}|${currency}|${event}`;
         let rel = byRelease.get(key);
         if (!rel) {
-            rel = { time, currency, event, surprise: Number(f[col('surprise')]) || 0, moves: { 5: [], 15: [], 60: [] } };
+            const num = n => {
+                const raw = col(n) < 0 ? '' : (f[col(n)] || '').trim();
+                return raw === '' || !Number.isFinite(Number(raw)) ? null : Number(raw);
+            };
+            rel = { time, currency, event, surprise: Number(f[col('surprise')]) || 0, previous: num('previous'), forecast: num('forecast'), actual: num('actual'), moves: { 5: [], 15: [], 60: [] } };
             byRelease.set(key, rel);
         }
         const sym = f[col('symbol')];

@@ -5,7 +5,7 @@
 // "Currency strength move" = the percent move of a pair, signed so that + means the currency got stronger.
 // Nothing here is AI: it is counting, and the counts are shown with their sample size.
 
-const { kindOf } = require('./news-rules');
+const { kindOf, leadPattern, liftsOnAbove } = require('./news-rules');
 
 const HORIZONS = ['5', '15', '60'];
 const MIN_SAMPLES = 3;      // fewer releases than this are not shown
@@ -31,6 +31,16 @@ function strengthMove(symbol, currency, pct) {
 }
 
 const mean = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+
+/** "2025.12.04 13:30" (MT5) or "2025-12-04 13:30" -> milliseconds, or 0. */
+function tsOf(t) {
+    const m = /(\d{4})\D(\d{2})\D(\d{2})\D+(\d{2}):(\d{2})/.exec(String(t || ''));
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : 0;
+}
+
+const LEAD_WINDOW = 10 * 86400000; // a lead counts when it came out in the 10 days before
+const MIN_LEAD = 5;                // a lead needs this many pairs of releases before it is shown
+const RECENT = 6;                  // how many past numbers are kept to show the trend
 
 /** One release: { currency, event, surprise (-1|0|1), moves: { '5': [strength per pair], '15': [...], '60': [...] } } -> { '5': avg, ... } */
 function releaseMoves(rel) {
@@ -64,12 +74,54 @@ function train(releases) {
     const bump = (map, key, label, rel, mv) => {
         let e = map.get(key);
         if (!e) {
-            e = { label, all: emptyBucket(), above: emptyBucket(), below: emptyBucket(), flat: emptyBucket() };
+            e = { label, all: emptyBucket(), above: emptyBucket(), below: emptyBucket(), flat: emptyBucket(), expUp: emptyBucket(), expDown: emptyBucket() };
             map.set(key, e);
         }
         addTo(e.all, mv);
+        // trend: did the forecast expect a higher or a lower number than last time?
+        if (Number.isFinite(rel.forecast) && Number.isFinite(rel.previous) && rel.forecast !== rel.previous) {
+            addTo(rel.forecast > rel.previous ? e.expUp : e.expDown, mv);
+        }
         addTo(rel.surprise > 0 ? e.above : rel.surprise < 0 ? e.below : e.flat, mv);
     };
+    for (const rel of releases) rel.ts = rel.ts || tsOf(rel.time);
+    const recent = new Map();   // event key -> last numbers [date, actual, forecast]
+    const leadStats = new Map(); // target event key -> Map(lead key -> { label, n, agree })
+    const sorted = releases.slice().sort((a, b) => a.ts - b.ts);
+    const byCur = new Map();
+    for (const rel of sorted) {
+        if (!byCur.has(rel.currency)) byCur.set(rel.currency, []);
+        byCur.get(rel.currency).push(rel);
+    }
+    for (const list of byCur.values()) {
+        for (let i = 0; i < list.length; i++) {
+            const r = list[i];
+            const key = `${r.currency}|${normTitle(r.event)}`;
+            if (Number.isFinite(r.actual)) {
+                if (!recent.has(key)) recent.set(key, []);
+                recent.get(key).push([new Date(r.ts).toISOString().slice(0, 10), r.actual, Number.isFinite(r.forecast) ? r.forecast : null]);
+            }
+            const re = leadPattern(r.event);
+            if (!re || !r.surprise) continue;
+            const mine = Math.sign(r.surprise) * (liftsOnAbove(r.event) ? 1 : -1);
+            const latest = new Map(); // newest release of each lead inside the window
+            for (let j = i - 1; j >= 0 && r.ts - list[j].ts <= LEAD_WINDOW; j--) {
+                const l = list[j];
+                const lk = normTitle(l.event);
+                if (lk === normTitle(r.event) || latest.has(lk) || !l.surprise || !re.test(l.event) || l.ts >= r.ts) continue;
+                latest.set(lk, l);
+            }
+            for (const [lk, l] of latest) {
+                const theirs = Math.sign(l.surprise) * (liftsOnAbove(l.event) ? 1 : -1);
+                if (!leadStats.has(key)) leadStats.set(key, new Map());
+                const m = leadStats.get(key);
+                const s = m.get(lk) || { label: l.event, n: 0, agree: 0 };
+                s.n++;
+                if (theirs === mine) s.agree++;
+                m.set(lk, s);
+            }
+        }
+    }
     for (const rel of releases) {
         const mv = releaseMoves(rel);
         bump(events, `${rel.currency}|${normTitle(rel.event)}`, rel.event, rel, mv);
@@ -80,7 +132,16 @@ function train(releases) {
         for (const [k, e] of map) {
             const all = finish(e.all);
             if (!all || all.n < MIN_SAMPLES) continue;
-            out[k] = { label: e.label, all, above: finish(e.above), below: finish(e.below), flat: finish(e.flat) };
+            out[k] = { label: e.label, all, above: finish(e.above), below: finish(e.below), flat: finish(e.flat), expUp: finish(e.expUp), expDown: finish(e.expDown) };
+            if (recent.has(k)) out[k].recent = recent.get(k).slice(-RECENT);
+            const ls = leadStats.get(k);
+            if (ls) {
+                const top = Array.from(ls.values())
+                    .filter(x => x.n >= MIN_LEAD)
+                    .sort((a, b) => Math.abs(b.agree / b.n - 0.5) - Math.abs(a.agree / a.n - 0.5))
+                    .slice(0, 3);
+                if (top.length) out[k].leads = top;
+            }
         }
         return out;
     };
@@ -118,7 +179,9 @@ function learnedFor(model, event) {
         hit = model.kinds && model.kinds[`${c}|${kindOf(event.title)}`];
         level = 'kind';
     }
-    return hit ? { level, label: hit.label, all: hit.all, above: hit.above, below: hit.below } : null;
+    return hit
+        ? { level, label: hit.label, all: hit.all, above: hit.above, below: hit.below, expUp: hit.expUp || null, expDown: hit.expDown || null, recent: hit.recent || null, leads: hit.leads || null }
+        : null;
 }
 
-module.exports = { normTitle, strengthMove, releaseMoves, train, learnedFor, HORIZONS, MIN_SAMPLES };
+module.exports = { tsOf, normTitle, strengthMove, releaseMoves, train, learnedFor, HORIZONS, MIN_SAMPLES };

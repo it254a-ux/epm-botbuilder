@@ -11,6 +11,7 @@ import './news.scss';
 interface AiNote {
     why?: string;
     pairs?: string[];
+    drivers?: string[];
     rules?: boolean;
     aboveLabel?: string;
     belowLabel?: string;
@@ -33,6 +34,10 @@ interface Learned {
     all: Bucket;
     above: Bucket | null;
     below: Bucket | null;
+    expUp?: Bucket | null;
+    expDown?: Bucket | null;
+    recent?: Array<[string, number, number | null]> | null;
+    leads?: Array<{ label: string; n: number; agree: number }> | null;
 }
 interface NewsEvent {
     id: string;
@@ -108,6 +113,26 @@ const historyLines = (e: NewsEvent): Array<{ tag: string; text: string; tone: 'u
         text: string;
         tone: 'up' | 'down' | 'flat';
     }>;
+    const trend = (tag: string, b: Bucket | null | undefined) => {
+        const r = line(tag, b || null);
+        if (r) rows.push(r);
+    };
+    trend('Forecast higher than last time', l.expUp);
+    trend('Forecast lower than last time', l.expDown);
+    if (l.recent && l.recent.length >= 3) {
+        const nums = l.recent.map(r => r[1]);
+        const change = nums[nums.length - 1] - nums[0];
+        const word = change > 0 ? 'rising' : change < 0 ? 'falling' : 'flat';
+        rows.push({ tag: 'Last numbers', text: `${nums.join(' → ')} (${word})`, tone: 'flat' });
+    }
+    (l.leads || []).forEach(d => {
+        const same = d.agree / d.n;
+        rows.push({
+            tag: 'Early hint',
+            text: same >= 0.5 ? `Went the same way as ${d.label} in ${d.agree} of ${d.n} times` : `Went the opposite way to ${d.label} in ${d.n - d.agree} of ${d.n} times`,
+            tone: same >= 0.65 || same <= 0.35 ? 'up' : 'flat',
+        });
+    });
     rows.push({
         tag: 'Typical move',
         text: `${l.all.typical15.toFixed(2)}% within 15 min (${l.all.n} releases${l.level === 'kind' ? ', similar releases' : ''})`,
@@ -276,6 +301,16 @@ const ReleaseModal = ({ release, now, onClose }: { release: Release; now: number
                                                     <span key={pr} className='news__pair'>
                                                         {pr}
                                                     </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {e.ai.drivers && e.ai.drivers.length > 0 && (
+                                            <div className='news__history'>
+                                                <strong>Also moves {e.currency}</strong>
+                                                {e.ai.drivers.map(d => (
+                                                    <div key={d} className='news__history-row'>
+                                                        <span>{d}</span>
+                                                    </div>
                                                 ))}
                                             </div>
                                         )}

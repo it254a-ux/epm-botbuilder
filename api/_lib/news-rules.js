@@ -88,8 +88,41 @@ function ruleNote(e) {
         below: clean(`${c} usually ${strongAbove ? 'weakens' : 'strengthens'}. ${moves(c, !strongAbove)}.`),
         tip: k.tip,
         pairs: (PAIRS[c] || []).slice(0, 3),
+        drivers: DRIVERS[c] || [],
         rules: true,
     };
+}
+
+// What else moves a currency besides its own news (shown as plain hints; no live prices are read).
+const DRIVERS = {
+    USD: ['Gold moves the other way: a stronger dollar usually pushes gold down.', 'US bond yields: higher yields support the dollar.'],
+    CAD: ['Oil: when oil rises the Canadian dollar usually strengthens, because Canada sells oil.'],
+    AUD: ['Copper, iron ore and gold: higher prices usually support the Australian dollar.', 'China data matters, China buys most of Australia\'s metals.'],
+    NZD: ['Dairy prices and China data support the New Zealand dollar.'],
+    CHF: ['Gold and fear in the markets: when investors are scared they buy the Swiss franc.'],
+    JPY: ['Fear in the markets lifts the yen; rising US yields weaken it.'],
+    EUR: ['Energy prices and German data: the euro follows the euro area\'s biggest economy.'],
+    GBP: ['UK inflation and wages decide how many rate cuts the Bank of England makes.'],
+};
+
+// Releases that usually hint at a bigger release before it comes out (same currency, in the days before).
+const LEADS = [
+    { target: 'jobs', re: /adp|jobless claims|unemployment claims|jolts|job openings|employment index|employment component|challenger/i },
+    { target: 'inflation', re: /ppi|producer price|import price|prices paid|prices index|input price|output price/i },
+    { target: 'growth', re: /pmi|ism|retail sales|industrial production|consumer confidence|durable goods|trade balance|manufacturing|services/i },
+];
+
+/** A pattern for the releases that lead this one, or null. */
+function leadPattern(title) {
+    const k = kindOf(title);
+    const l = LEADS.find(x => x.target === k);
+    return l ? l.re : null;
+}
+
+/** true when a number above the forecast strengthens the currency (false for unemployment-type releases). */
+function liftsOnAbove(title) {
+    const k = KINDS.find(x => x.re.test(String(title || '')));
+    return k ? k.up !== false : true;
 }
 
 /** The kind of release (tone, jobless, rate, inflation, jobs, growth, other) from its name. */
@@ -97,4 +130,4 @@ function kindOf(title) {
     return (KINDS.find(x => x.re.test(String(title || ''))) || GENERIC).kind;
 }
 
-module.exports = { ruleNote, kindOf };
+module.exports = { ruleNote, kindOf, leadPattern, liftsOnAbove };
