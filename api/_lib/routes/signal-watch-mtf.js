@@ -372,7 +372,7 @@ module.exports = async function handler(req, res) {
                                 const c4 = await closedCandles(client, sql, symbol, 14400, 30, snow);
                                 h4 = smcTouch.htfNote(require('../smc-control').readControl(c4, require('../engine').atr(c4, 14)), r.side);
                             } catch (e) { out.htf4 = `unavailable: ${e.message}`; }
-                            if (h4 && !h4.agrees && String(process.env.SMC_HTF || 'on').toLowerCase() !== 'off') {
+                            if (h4 && !h4.agrees && String(process.env.SMC_HTF || 'on').toLowerCase() !== 'off' && String(process.env.SMC_HTF_4H || 'off').toLowerCase() === 'on') { // the 4h chart is only used when SMC_HTF_4H=on; by default the 1h chart decides
                                 out.skipped = `Against the 4h direction: ${h4.text}`;
                                 summary.smc.htfSkipped = (summary.smc.htfSkipped || 0) + 1;
                                 continue;

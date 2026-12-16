@@ -32,6 +32,7 @@ input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // profit st
 input long   MagicNumber    = 2540002;                              // keep different from EpmTradingBot (2540001)
 input bool   WatchAllMarkets = false;                                // true = one chart watches every market in MarketMap. false = only the chart it is on
 input double LateTolerance  = 1.0;                                    // the age of a signal counts from its candle close. 0 = always trade it. Above 0 = skip it if price is already further than this fraction of the stop distance from the entry
+input bool   Use4hFilter    = false;                                // true = the 4h chart must agree too (stricter, fewer signals). false = only the 1h chart decides, like the site
 input bool   UseTopDown     = true;                                 // top-down: send a signal only when it agrees with who is in control on the 4h and 1h charts (buyers or sellers). false = send all
 input double MaxSpreadShare  = 0;                                   // skip a signal when the broker's spread (buy price minus sell price) is more than this share of the distance from entry to target. 0 = off
 input bool   Use15mCheck     = false;                                 // skip a signal that goes against who is in control on the 15m chart (the site does not have this check, false = same as the site)
@@ -2463,7 +2464,7 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    // top-down: against the 4h or the 1h direction = not sent (marked as seen so it is announced only once)
    if(UseTopDown)
    {
-      int ctl4 = HtfControl(g_sym, PERIOD_H4);
+      int ctl4 = Use4hFilter ? HtfControl(g_sym, PERIOD_H4) : 0;
       int ctl1 = HtfControl(g_sym, PERIOD_H1);
       int ctl = 0;
       bool against = (ctl4 > 0 && !r.isBuy) || (ctl4 < 0 && r.isBuy) || (ctl1 > 0 && !r.isBuy) || (ctl1 < 0 && r.isBuy);
