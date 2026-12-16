@@ -780,6 +780,15 @@ const TrackRecord = () => {
     const [error, setError] = useState('');
     const [tab, setTab] = useState<TrackTab>('kind');
     const [openGroup, setOpenGroup] = useState<string | null>(null);
+    const box = useRef<HTMLElement | null>(null);
+
+    // the panel opens below the three cards, so bring it into view
+    useEffect(() => {
+        const t = window.setTimeout(() => {
+            if (box.current && box.current.scrollIntoView) box.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
+        return () => window.clearTimeout(t);
+    }, []);
 
     useEffect(() => {
         let alive = true;
@@ -819,7 +828,7 @@ const TrackRecord = () => {
     }, [rows, tab]);
 
     return (
-        <section className='news__track' aria-label='Track record of the predictions'>
+        <section className='news__track' ref={box} aria-label='Track record of the predictions'>
             <div className='news__track-head'>
                 <h3 className='news__card-title'>Track record</h3>
                 {rows && scored.length > 0 && (
@@ -1140,7 +1149,7 @@ const News = () => {
                         <div className='news__card-head'>
                             <h3 className='news__card-title'>Outlook</h3>
                             <button type='button' className={`news__hist-btn${showHistory ? ' is-on' : ''}`} aria-expanded={showHistory} onClick={() => setShowHistory(v => !v)}>
-                                History
+                                {showHistory ? 'Hide history' : 'History'}
                                 <span className='news__chev' aria-hidden='true' />
                             </button>
                         </div>
