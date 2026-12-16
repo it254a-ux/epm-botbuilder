@@ -21,7 +21,6 @@
     --nw-orb-c: rgba(160, 90, 220, 0.09);
     --nw-grid: rgba(19, 26, 43, 0.045);
     --nw-sweep: rgba(255, 255, 255, 0.5);
-    --nw-chart-bg: rgba(255, 255, 255, 0.55);
     --nw-cc-l: 34%;
 
     box-sizing: border-box;
@@ -144,9 +143,9 @@
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 10px 24px;
-        margin-bottom: 14px;
-        padding: 14px 18px;
+        gap: 6px 20px;
+        margin-bottom: 12px;
+        padding: 6px 14px;
         overflow: hidden;
         border: 1px solid var(--nw-line);
         border-radius: 14px;
@@ -169,36 +168,88 @@
             z-index: -1;
             background: radial-gradient(360px 140px at 0% 0%, var(--nw-gold-soft), transparent 70%);
         }
+        @media (max-width: 1100px) {
+            .news__sessions {
+                order: 3;
+                flex-basis: 100%;
+            }
+            .news__head-text {
+                flex: 1 1 0;
+            }
+        }
     }
     &__head-text {
-        flex: 1 1 260px;
+        display: flex;
+        flex: 0 1 auto;
+        align-items: baseline;
+        gap: 12px;
         min-width: 0;
     }
     &__title {
         margin: 0;
-        font-size: 22px;
+        font-size: 17px;
         font-weight: 200;
         letter-spacing: -0.015em;
     }
     &__sub {
-        margin: 2px 0 0;
+        margin: 0;
         overflow: hidden;
         color: var(--nw-muted);
         text-overflow: ellipsis;
         white-space: nowrap;
     }
+    // the four trading centres: lit while they are open
+    &__sessions {
+        display: flex;
+        flex: 1 1 auto;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+
+        li {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 1px 9px;
+            border: 1px solid var(--nw-line);
+            border-radius: 999px;
+            background: var(--nw-inset);
+            color: var(--nw-muted);
+            font-size: 11px;
+            white-space: nowrap;
+        }
+        i {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--nw-line);
+        }
+        .is-open {
+            border-color: color-mix(in srgb, var(--nw-up) 40%, transparent);
+            background: linear-gradient(180deg, var(--nw-up-soft), transparent);
+            color: var(--nw-ink);
+
+            i {
+                background: var(--nw-up);
+                box-shadow: 0 0 8px var(--nw-up);
+            }
+        }
+    }
     &__now {
         display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 1px;
+        flex: none;
+        align-items: baseline;
+        gap: 12px;
         font-variant-numeric: tabular-nums;
 
         @media (max-width: 560px) {
-            align-items: flex-start;
-            width: 100%;
-            padding-top: 10px;
-            border-top: 1px solid var(--nw-line);
+            flex-direction: column;
+            gap: 0;
+            align-items: flex-end;
         }
     }
     &__now-time {
@@ -208,17 +259,15 @@
         color: transparent;
         -webkit-text-fill-color: transparent;
         filter: drop-shadow(0 0 12px var(--nw-gold-soft));
-        font-size: 28px;
+        font-size: 18px;
         font-weight: 200;
         letter-spacing: -0.01em;
-        line-height: 1.1;
+        line-height: 1.2;
     }
-    &__now-date {
-        font-size: 12px;
-    }
-    &__now-zone {
+    &__now-meta {
         color: var(--nw-muted);
-        font-size: 10.5px;
+        font-size: 11px;
+        white-space: nowrap;
     }
     &__notice {
         margin: 0 0 10px;
@@ -761,61 +810,31 @@
         font-style: italic;
     }
 
-    // ---- the live chart: fills the spare space of the Outlook card
-    &__chart {
-        position: relative;
-        flex: 1 1 0;
-        min-height: 0;
+    // ---- the prediction: what the release is expected to do, market by market
+    &__predict {
         margin-top: 12px;
-        overflow: hidden;
-        border: 1px solid var(--nw-line);
+        padding: 10px 12px;
+        border: 1px solid color-mix(in srgb, var(--nw-gold) 22%, transparent);
         border-radius: 12px;
-        background: linear-gradient(180deg, var(--nw-inset), transparent), var(--nw-chart-bg);
+        background: linear-gradient(135deg, var(--nw-gold-soft), transparent 75%), var(--nw-inset);
         box-shadow: var(--nw-hi);
-
-        @media (max-width: 700px) {
-            flex: none;
-            height: 230px;
-        }
-        &.is-off {
-            margin-top: 0;
-            border-color: transparent;
-            background: none;
-            box-shadow: none;
-        }
-        svg {
-            position: absolute;
-            inset: 0;
-            display: block;
-        }
     }
-    &__chart-top {
-        position: absolute;
-        inset: 8px 10px auto;
-        z-index: 1;
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 1px 8px;
-        pointer-events: none;
-    }
-    &__chart-pair {
+    &__predict-head {
         display: flex;
-        align-items: center;
-        gap: 6px;
-        color: var(--nw-muted);
-        font-size: 10.5px;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 2px 10px;
     }
-    &__live-dot {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: var(--nw-up);
-        animation: news-live-dot 1.8s ease-out infinite;
-    }
-    &__chart-dir {
-        font-size: 12px;
+    &__predict-title {
+        color: var(--nw-gold);
+        font-size: 11px;
         font-weight: 500;
-        text-align: right;
+        letter-spacing: 0.03em;
+    }
+    &__predict-call {
+        font-size: 13px;
+        font-weight: 500;
 
         &--up {
             color: var(--nw-up);
@@ -827,101 +846,60 @@
             color: var(--nw-muted);
         }
     }
-    &__chart-basis {
-        grid-column: 1 / -1;
-        overflow: hidden;
+    &__predict-basis {
+        margin: 2px 0 8px;
         color: var(--nw-muted);
-        font-size: 10.5px;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        font-size: 11px;
     }
-    &__chart-msg {
-        position: absolute;
-        inset: 0;
+    &__predict-grid {
         display: grid;
-        place-items: center;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
         margin: 0;
-        color: var(--nw-muted);
-    }
-    &__chart-grid {
-        stroke: var(--nw-line);
-        stroke-dasharray: 2 4;
-    }
-    &__chart-axis {
-        fill: var(--nw-muted);
-        font-size: 9px;
-    }
-    &__chart-release {
-        stroke: var(--nw-gold);
-        stroke-dasharray: 3 3;
-        opacity: 0.8;
-    }
-    &__candle {
-        line {
-            stroke-width: 1;
-        }
-        &--up {
-            line {
-                stroke: var(--nw-up);
-            }
-            rect {
-                fill: var(--nw-up);
+        padding: 0;
+        list-style: none;
+
+        li {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            min-width: 0;
+            padding: 5px 9px;
+            border: 1px solid var(--nw-line);
+            border-radius: 8px;
+            background: var(--nw-inset);
+
+            span {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
         }
-        &--down {
-            line {
-                stroke: var(--nw-down);
-            }
-            rect {
-                fill: var(--nw-down);
-            }
+        @media (max-width: 360px) {
+            grid-template-columns: 1fr;
         }
     }
-    &__chart-last {
-        stroke: var(--nw-gold);
-        stroke-dasharray: 3 3;
-        opacity: 0.6;
-    }
-    &__chart-arrow {
-        line {
-            stroke-width: 1.6;
-            stroke-dasharray: 5 4;
-            animation: news-march 1s linear infinite;
-        }
-        &--up {
-            line {
-                stroke: var(--nw-up);
-            }
-            polygon {
-                fill: var(--nw-up);
-            }
-        }
-        &--down {
-            line {
-                stroke: var(--nw-down);
-            }
-            polygon {
-                fill: var(--nw-down);
-            }
-        }
-    }
-    &__chart-dot {
-        fill: var(--nw-gold);
-    }
-    &__chart-ping {
-        fill: none;
-        stroke: var(--nw-gold);
-        transform-box: fill-box;
-        transform-origin: center;
-        animation: news-ping 2s ease-out infinite;
-    }
-    &__chart-tag {
-        fill: var(--nw-gold);
-    }
-    &__chart-tagtext {
-        fill: #1a1405;
-        font-size: 9.5px;
+    &__side {
+        flex: none;
+        padding: 1px 8px;
+        border-radius: 999px;
+        font-size: 10.5px;
         font-weight: 600;
+        letter-spacing: 0.04em;
+
+        &--buy {
+            background: linear-gradient(180deg, var(--nw-up), color-mix(in srgb, var(--nw-up) 65%, #000));
+            color: #04150e;
+        }
+        &--sell {
+            background: linear-gradient(180deg, var(--nw-down), color-mix(in srgb, var(--nw-down) 65%, #000));
+            color: #1c0508;
+        }
+        &--wait {
+            background: var(--nw-line);
+            color: var(--nw-muted);
+        }
     }
 
     // ---- the week
@@ -1347,7 +1325,6 @@
     --nw-orb-c: rgba(150, 90, 230, 0.12);
     --nw-grid: rgba(255, 255, 255, 0.045);
     --nw-sweep: rgba(255, 255, 255, 0.045);
-    --nw-chart-bg: rgba(4, 8, 18, 0.5);
     --nw-cc-l: 72%;
 }
 
@@ -1383,29 +1360,6 @@
     100% {
         opacity: 0;
         transform: translateX(330%) skewX(-18deg);
-    }
-}
-@keyframes news-live-dot {
-    0% {
-        box-shadow: 0 0 0 0 var(--nw-up);
-    }
-    100% {
-        box-shadow: 0 0 0 7px transparent;
-    }
-}
-@keyframes news-ping {
-    from {
-        opacity: 0.9;
-        transform: scale(1);
-    }
-    to {
-        opacity: 0;
-        transform: scale(3.4);
-    }
-}
-@keyframes news-march {
-    to {
-        stroke-dashoffset: -18;
     }
 }
 @keyframes news-live {
@@ -1445,10 +1399,7 @@
     .news__tile.is-live,
     .news__bg i,
     .news__bg u,
-    .news__bg::after,
-    .news__live-dot,
-    .news__chart-ping,
-    .news__chart-arrow line {
+    .news__bg::after {
         animation: none;
     }
 }

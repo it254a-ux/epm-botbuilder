@@ -457,152 +457,52 @@ const directionFor = (e: NewsEvent | undefined): Direction => {
     };
 };
 
-interface ChartReply {
-    currency: string;
-    label: string;
-    sign: number;
-    candles: number[][];
+interface Call {
+    name: string;
+    side: 'BUY' | 'SELL' | 'WAIT';
 }
 
-/** The live chart: 5-minute candles of the currency's main pair, with an arrow for the expected direction. */
-const LiveChart = ({ currency, direction, releaseTime, stacked }: { currency: string; direction: Direction; releaseTime: number; stacked: boolean }) => {
-    const [ref, box] = useBox<HTMLDivElement>();
-    const [chart, setChart] = useState<ChartReply | null>(null);
-    const [failed, setFailed] = useState(false);
-    const show = stacked || box.h >= 130;
+/** The markets a release moves, each with BUY / SELL / WAIT: the currency, its pairs, and for the dollar also gold and the US indices. */
+const marketCalls = (cur: string, dir: number, kind: string | undefined, pairs: string[] | undefined): Call[] => {
+    const side = (d: number): Call['side'] => (d > 0 ? 'BUY' : d < 0 ? 'SELL' : 'WAIT');
+    const out: Call[] = [{ name: cur, side: side(dir) }];
+    (pairs || []).forEach(p => {
+        const [base, quote] = p.split('/');
+        if (base && quote) out.push({ name: p, side: side(base === cur ? dir : quote === cur ? -dir : 0) });
+    });
+    if (cur === 'USD') {
+        out.push({ name: 'Gold', side: side(-dir) });
+        if (kind && kind !== 'other') {
+            // hot prices and a tougher central bank hurt shares; good growth and jobs numbers help them
+            const idx = kind === 'inflation' || kind === 'rate' || kind === 'tone' ? -dir : dir;
+            ['Wall Street 30', 'US 500', 'US Tech 100'].forEach(n => out.push({ name: n, side: side(idx) }));
+        }
+    }
+    return out.slice(0, 8);
+};
 
-    useEffect(() => {
-        if (!show) return undefined;
-        let alive = true;
-        const get = async () => {
-            try {
-                const res = await fetch(`/api/news?chart=${encodeURIComponent(currency)}`);
-                const body = await res.json().catch(() => null);
-                if (!res.ok || !body || !body.candles || body.candles.length < 5) throw new Error('no chart');
-                if (alive) {
-                    setChart(body as ChartReply);
-                    setFailed(false);
-                }
-            } catch (e) {
-                if (alive) setFailed(true);
-            }
-        };
-        get();
-        const timer = setInterval(get, 30000);
-        return () => {
-            alive = false;
-            clearInterval(timer);
-        };
-    }, [currency, show]);
-
-    const drawing = useMemo(() => {
-        if (!show || !chart || box.w < 120 || box.h < 100) return null;
-        const W = box.w;
-        const H = box.h;
-        const padL = 8;
-        const padR = 48;
-        const padT = 46;
-        const padB = 16;
-        const zone = Math.max(40, Math.round(W * 0.14));
-        const plotR = W - padR - zone;
-        const cs = chart.candles;
-        const n = cs.length;
-        const last = cs[n - 1][4];
-        const side = direction.dir * chart.sign; // +1 means the pair should go up
-        const move = Math.max(direction.move || 0, 0.06) / 100;
-        const target = side === 0 ? last : last * (1 + side * move);
-        let hi = Math.max(...cs.map(c => c[2]), target);
-        let lo = Math.min(...cs.map(c => c[3]), target);
-        const room = (hi - lo) * 0.08 || last * 0.0005;
-        hi += room;
-        lo -= room;
-        const y = (v: number) => padT + ((hi - v) / (hi - lo)) * (H - padT - padB);
-        const step = (plotR - padL) / n;
-        const x = (i: number) => padL + (i + 0.5) * step;
-        const dp = last >= 10 ? 3 : 5;
-        const bodyW = Math.max(1.6, step * 0.62);
-        const grid = [1, 2, 3].map(k => lo + ((hi - lo) * k) / 4);
-        const idx = cs.findIndex(c => c[0] >= releaseTime);
-        const marker = idx > 0 && releaseTime <= cs[n - 1][0] + 300 ? x(idx) : null;
-        const ax = x(n - 1);
-        return { W, H, padL, padR, plotR, zone, cs, n, last, side, target, y, x, dp, bodyW, grid, marker, ax, tag: { x: W - padR + 3, y: y(last) } };
-    }, [show, chart, box.w, box.h, direction.dir, direction.move, releaseTime]);
-
+/** The prediction: what the release is expected to do, market by market. */
+const Prediction = ({ currency, direction, kind, pairs }: { currency: string; direction: Direction; kind: string | undefined; pairs: string[] | undefined }) => {
+    const calls = marketCalls(currency, direction.dir, kind, pairs);
     const tone = direction.dir > 0 ? 'up' : direction.dir < 0 ? 'down' : 'flat';
     return (
-        <div ref={ref} className={`news__chart${show ? '' : ' is-off'}`}>
-            {show && (
-                <>
-                    <div className='news__chart-top'>
-                        <span className='news__chart-pair'>
-                            <i className='news__live-dot' />
-                            {chart ? chart.label : currency} · 5 min · live
-                        </span>
-                        <span className={`news__chart-dir news__chart-dir--${tone}`}>
-                            {direction.dir > 0 ? ARROW.up : direction.dir < 0 ? ARROW.down : ARROW.flat} {direction.head}
-                        </span>
-                        <span className='news__chart-basis'>{direction.basis}</span>
-                    </div>
-                    {drawing ? (
-                        <svg width={drawing.W} height={drawing.H} viewBox={`0 0 ${drawing.W} ${drawing.H}`} role='img' aria-label={`${chart ? chart.label : currency} live chart`}>
-                            <defs>
-                                <linearGradient id='news-zone' x1='0' x2='1' y1='0' y2='0'>
-                                    <stop offset='0' stopColor={tone === 'down' ? 'var(--nw-down)' : 'var(--nw-up)'} stopOpacity={direction.dir ? 0.16 : 0} />
-                                    <stop offset='1' stopColor={tone === 'down' ? 'var(--nw-down)' : 'var(--nw-up)'} stopOpacity='0' />
-                                </linearGradient>
-                            </defs>
-                            {drawing.grid.map(g => (
-                                <g key={g}>
-                                    <line x1={drawing.padL} x2={drawing.W - drawing.padR} y1={drawing.y(g)} y2={drawing.y(g)} className='news__chart-grid' />
-                                    <text x={drawing.W - drawing.padR + 4} y={drawing.y(g) + 3} className='news__chart-axis'>
-                                        {g.toFixed(drawing.dp)}
-                                    </text>
-                                </g>
-                            ))}
-                            {drawing.marker !== null && (
-                                <g>
-                                    <line x1={drawing.marker} x2={drawing.marker} y1={40} y2={drawing.H - 16} className='news__chart-release' />
-                                    <text x={drawing.marker + 3} y={drawing.H - 20} className='news__chart-axis'>release</text>
-                                </g>
-                            )}
-                            {drawing.side !== 0 && (
-                                <rect x={drawing.plotR} y={40} width={drawing.zone + 4} height={drawing.H - 56} fill='url(#news-zone)' />
-                            )}
-                            {drawing.cs.map((c, i) => {
-                                const up = c[4] >= c[1];
-                                const top = drawing.y(Math.max(c[1], c[4]));
-                                const bottom = drawing.y(Math.min(c[1], c[4]));
-                                return (
-                                    <g key={c[0]} className={up ? 'news__candle news__candle--up' : 'news__candle news__candle--down'}>
-                                        <line x1={drawing.x(i)} x2={drawing.x(i)} y1={drawing.y(c[2])} y2={drawing.y(c[3])} />
-                                        <rect x={drawing.x(i) - drawing.bodyW / 2} y={top} width={drawing.bodyW} height={Math.max(1, bottom - top)} rx='0.6' />
-                                    </g>
-                                );
-                            })}
-                            <line x1={drawing.ax} x2={drawing.W - drawing.padR} y1={drawing.y(drawing.last)} y2={drawing.y(drawing.last)} className='news__chart-last' />
-                            {drawing.side !== 0 && (
-                                <g className={`news__chart-arrow news__chart-arrow--${tone}`}>
-                                    <line x1={drawing.ax} y1={drawing.y(drawing.last)} x2={drawing.plotR + drawing.zone - 8} y2={drawing.y(drawing.target)} />
-                                    <polygon
-                                        points={`0,-4 8,0 0,4`}
-                                        transform={`translate(${drawing.plotR + drawing.zone - 8} ${drawing.y(drawing.target)}) rotate(${(Math.atan2(drawing.y(drawing.target) - drawing.y(drawing.last), drawing.plotR + drawing.zone - 8 - drawing.ax) * 180) / Math.PI})`}
-                                    />
-                                </g>
-                            )}
-                            <circle cx={drawing.ax} cy={drawing.y(drawing.last)} r='2.6' className='news__chart-dot' />
-                            <circle cx={drawing.ax} cy={drawing.y(drawing.last)} r='2.6' className='news__chart-ping' />
-                            <g transform={`translate(${drawing.tag.x} ${drawing.tag.y - 8})`}>
-                                <rect width='44' height='16' rx='4' className='news__chart-tag' />
-                                <text x='22' y='11.5' textAnchor='middle' className='news__chart-tagtext'>
-                                    {drawing.last.toFixed(drawing.dp)}
-                                </text>
-                            </g>
-                        </svg>
-                    ) : (
-                        <p className='news__chart-msg'>{failed ? 'The chart is not available right now.' : 'Loading the chart...'}</p>
-                    )}
-                </>
-            )}
+        <div className='news__predict'>
+            <div className='news__predict-head'>
+                <span className='news__predict-title'>Prediction</span>
+                <span className={`news__predict-call news__predict-call--${tone}`}>
+                    {direction.dir > 0 ? ARROW.up : direction.dir < 0 ? ARROW.down : ARROW.flat}{' '}
+                    {direction.dir > 0 ? `${currency} to be bought` : direction.dir < 0 ? `${currency} to be sold` : `No clear lean for ${currency}`}
+                </span>
+            </div>
+            <p className='news__predict-basis'>{direction.dir === 0 ? `${direction.basis}. Wait for the number and trade the reaction.` : direction.basis}</p>
+            <ul className='news__predict-grid'>
+                {calls.map(c => (
+                    <li key={c.name}>
+                        <span>{c.name}</span>
+                        <b className={`news__side news__side--${c.side.toLowerCase()}`}>{c.side}</b>
+                    </li>
+                ))}
+            </ul>
         </div>
     );
 };
@@ -692,6 +592,32 @@ const HeroFill = ({
     );
 };
 
+const SESSIONS = [
+    { name: 'Sydney', tz: 'Australia/Sydney' },
+    { name: 'Tokyo', tz: 'Asia/Tokyo' },
+    { name: 'London', tz: 'Europe/London' },
+    { name: 'New York', tz: 'America/New_York' },
+];
+const sessionFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** true while a financial centre is in its trading day (8:00 to 17:00 local time, Monday to Friday), summer time included. */
+const sessionOpen = (tz: string, sec: number): boolean => {
+    try {
+        let fmt = sessionFormats.get(tz);
+        if (!fmt) {
+            fmt = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+            sessionFormats.set(tz, fmt);
+        }
+        const parts = fmt.formatToParts(new Date(sec * 1000));
+        const get = (t: string) => (parts.find(x => x.type === t) || { value: '' }).value;
+        const day = get('weekday');
+        const hour = (Number(get('hour')) % 24) + Number(get('minute')) / 60;
+        return day !== 'Sat' && day !== 'Sun' && hour >= 8 && hour < 17;
+    } catch (e) {
+        return false;
+    }
+};
+
 /** The current time, the date and the time zone, for the header. */
 const clockOf = (sec: number) => {
     const d = new Date(sec * 1000);
@@ -706,7 +632,7 @@ const clockOf = (sec: number) => {
     })();
     return {
         time: d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        date: d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+        date: d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
         zone: `${zoneName ? `${zoneName} · ` : ''}GMT${off >= 0 ? '+' : '-'}${Math.floor(abs / 60)}${abs % 60 ? `:${String(abs % 60).padStart(2, '0')}` : ''}`,
         gmt: d.toISOString().slice(11, 19),
     };
@@ -837,13 +763,23 @@ const News = () => {
             <header className='news__head'>
                 <div className='news__head-text'>
                     <h2 className='news__title'>News</h2>
-                    <p className='news__sub'>Economic releases that move currencies. Your local time.</p>
+                    <p className='news__sub'>Economic releases that move currencies.</p>
                 </div>
+                <ul className='news__sessions' aria-label='Market sessions'>
+                    {SESSIONS.map(x => {
+                        const on = sessionOpen(x.tz, now);
+                        return (
+                            <li key={x.name} className={on ? 'is-open' : ''} title={`${x.name}: ${on ? 'open' : 'closed'} (8:00 to 17:00 local time)`}>
+                                <i />
+                                {x.name}
+                            </li>
+                        );
+                    })}
+                </ul>
                 <div className='news__now' role='timer' aria-label='Current time'>
                     <b className='news__now-time'>{clock.time}</b>
-                    <span className='news__now-date'>{clock.date}</span>
-                    <span className='news__now-zone'>
-                        {clock.zone} · GMT time {clock.gmt}
+                    <span className='news__now-meta'>
+                        {clock.date} · {clock.zone} · GMT {clock.gmt}
                     </span>
                 </div>
             </header>
@@ -984,7 +920,7 @@ const News = () => {
                                 The outlook appears here as soon as the forecast is published.
                             </p>
                         )}
-                        <LiveChart currency={hero.currency} direction={direction} releaseTime={hero.time} stacked={stacked} />
+                        <Prediction currency={hero.currency} direction={direction} kind={heroEvent ? heroEvent.kind : undefined} pairs={heroNote ? heroNote.pairs : undefined} />
                     </article>
                 </section>
             ) : (
