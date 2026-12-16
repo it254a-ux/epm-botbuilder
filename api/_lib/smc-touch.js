@@ -125,7 +125,7 @@ function tradeLink(siteUrl, symbol, side) {
     if (!siteUrl || !symbol) return siteUrl;
     try {
         const u = new URL(siteUrl);
-        return `${u.origin}/?symbol=${encodeURIComponent(symbol)}&side=${side === 'SELL' ? 'SELL' : 'BUY'}&strategy=34&mode=mtf#forex_live`;
+        return `${u.origin}/forex-live?symbol=${encodeURIComponent(symbol)}&side=${side === 'SELL' ? 'SELL' : 'BUY'}&strategy=34&mode=mtf`;
     } catch (e) { return siteUrl; }
 }
 

@@ -3,6 +3,7 @@
 // Controls language settings and theme toggle via brand.config.json
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { isMainAppPath } from '@/utils/page-address';
 import brandConfig from '@/../brand.config.json';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import useModalManager from '@/hooks/useModalManager';
@@ -69,7 +70,7 @@ const MobileMenu = ({ onLogout }: TMobileMenuProps) => {
     const navigateToTutorials = dashboard
         ? () => {
               closeDrawer();
-              if (pathname !== '/' && pathname !== '/preview') navigate('/');
+              if (!isMainAppPath(pathname)) navigate('/');
               dashboard.setActiveTab(DBOT_TABS.TUTORIAL);
           }
         : undefined;

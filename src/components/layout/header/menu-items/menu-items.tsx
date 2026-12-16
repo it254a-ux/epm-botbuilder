@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type WheelEvent } from 'react';
 import clsx from 'clsx';
 import { observer } from 'mobx-react-lite';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { isMainAppPath } from '@/utils/page-address';
 import { useApiBase } from '@/hooks/useApiBase';
 import { useStore } from '@/hooks/useStore';
 import { DBOT_TABS } from '@/constants/bot-contents';
@@ -175,7 +176,7 @@ export const MenuItems = observer(() => {
     // navigating back to '/' by some other means (the logo) finally mounted
     // AppRoot, which then just showed whatever tab had already been set.
     const goToTab = (tab: number) => {
-        if (pathname !== '/' && pathname !== '/preview') navigate('/');
+        if (!isMainAppPath(pathname)) navigate('/');
         setActiveTab(tab);
     };
 

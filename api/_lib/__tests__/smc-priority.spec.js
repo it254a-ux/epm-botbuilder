@@ -38,7 +38,7 @@ describe('tradeLink', () => {
     const touch = require('../smc-touch');
     it('lands on the Forex page with the market, side and strategy picked', () => {
         expect(touch.tradeLink('https://executiveprimemarkets.site/signals.html', 'frxXAUUSD', 'SELL')).toBe(
-            'https://executiveprimemarkets.site/?symbol=frxXAUUSD&side=SELL&strategy=34&mode=mtf#forex_live'
+            'https://executiveprimemarkets.site/forex-live?symbol=frxXAUUSD&side=SELL&strategy=34&mode=mtf'
         );
         expect(touch.tradeLink('https://x.y/signals.html', null, 'BUY')).toBe('https://x.y/signals.html');
     });
@@ -50,6 +50,6 @@ describe('priority message link', () => {
         const r = { side: 'SELL', entry: 50980.75, touchTime: 1796293740, tf: 900 };
         const text = touch.formatSmcEntry(r, 'Wall Street 30', { tpMultiple: 0.35, multiplier: 100 }, { siteUrl: 'https://executiveprimemarkets.site/signals.html', symbol: 'WLDAUD' });
         expect(text).toContain('PRIORITY SIGNAL');
-        expect(text).toContain('https://executiveprimemarkets.site/?symbol=WLDAUD&amp;side=SELL&amp;strategy=34&amp;mode=mtf#forex_live');
+        expect(text).toContain('https://executiveprimemarkets.site/forex-live?symbol=WLDAUD&amp;side=SELL&amp;strategy=34&amp;mode=mtf');
     });
 });

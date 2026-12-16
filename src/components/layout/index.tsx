@@ -11,11 +11,11 @@ import { useDevice } from '@deriv-com/ui';
 import { crypto_currencies_display_order, fiat_currencies_display_order } from '../shared';
 import AppHeader from './header';
 import Body from './main-body';
+import { isMainAppPath } from '@/utils/page-address';
 import './layout.scss';
 
 // The main app (all tabs, charts, bot builder). Same chunk App.tsx already loads.
 const AppRoot = lazy(() => import('../../app/app-root'));
-const MAIN_APP_PATHS = ['/', '/preview'];
 // Opening these must not close the main app (it used to be torn down and rebuilt,
 // which looked like a full refresh when coming back).
 const INFO_PATHS = ['/about', '/contact', '/legal/risk-disclosure', '/legal/terms', '/legal/privacy-policy'];
@@ -26,7 +26,7 @@ const Layout = observer(() => {
     const is_quick_strategy_active = store?.quick_strategy?.is_open;
     const isCallbackPage = window.location.pathname === '/callback';
     const { pathname } = useLocation();
-    const is_main_app_route = MAIN_APP_PATHS.includes(pathname);
+    const is_main_app_route = isMainAppPath(pathname);
     const is_info_route = INFO_PATHS.includes(pathname);
     // Becomes true the first time the main app is shown; from then on it stays
     // running (hidden) while an info page is open.

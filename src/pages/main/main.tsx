@@ -3,6 +3,7 @@ import React, { lazy, Suspense, useEffect, useState } from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { pageFromHash, pageFromPath, pageIndex, pathFromPage, simpleAddressFor } from '@/utils/page-address';
 import ChunkLoader from '@/components/loader/chunk-loader';
 import { generateOAuthURL } from '@/components/shared';
 import DesktopWrapper from '@/components/shared_ui/desktop-wrapper';
@@ -170,6 +171,11 @@ const AppWrapper = observer(() => {
     const is_preview_mode = window.location.pathname.includes('/preview');
     let tab_value: number | string = active_tab;
     const GetHashedValue = (tab: number) => {
+        const from_path = is_preview_mode ? undefined : pageFromPath(location.pathname); // '/news', '/dtrader/accumulators'
+        if (from_path) {
+            tab_value = from_path;
+            return Number(hash.indexOf(from_path));
+        }
         tab_value = location.hash?.split('#')[1]?.split('/')[0]; // '#dtrader/accumulators' still means the dtrader tab
         if (!tab_value) return is_preview_mode ? BOT_BUILDER : tab;
         return Number(hash.indexOf(String(tab_value)));
@@ -442,10 +448,24 @@ const AppWrapper = observer(() => {
             setActiveTab(Number(active_hash_tab));
             if (!isDesktop) handleTabChange(Number(active_hash_tab));
             init_render.current = false;
-        } else {
+            if (!is_preview_mode) {
+                // an old-style address (/#news, /?symbol=...#forex_live) or the bare home address: show the simple address instead
+                const { pathname, search, hash: old_hash } = window.location;
+                const simple =
+                    simpleAddressFor(pathname, search, old_hash) ??
+                    (pathname === '/' && !pageFromHash(old_hash)
+                        ? `${pathFromPage(hash[Number(active_hash_tab)] || hash[0])}${search}`
+                        : undefined);
+                if (simple) navigate(simple, { replace: true });
+            }
+        } else if (is_preview_mode) {
             // Preserve URL parameters when navigating
             const currentSearch = window.location.search;
             navigate(`${currentSearch}#${hash[active_tab] || hash[0]}`);
+        } else {
+            const page = hash[active_tab] || hash[0];
+            // the address already names this page (also /dtrader/<type>): nothing to write
+            if (pageFromPath(window.location.pathname) !== page) navigate(`${pathFromPage(page)}${window.location.search}`);
         }
         if (active_tour !== '') {
             setActiveTour('');
@@ -466,6 +486,26 @@ const AppWrapper = observer(() => {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [active_tab]);
+
+    // The page follows the address: Back / Forward, an old-style link, or coming back from About / Contact to '/'
+    React.useEffect(() => {
+        if (init_render.current || is_preview_mode) return;
+        const simple = simpleAddressFor(location.pathname, location.search, location.hash);
+        if (simple) {
+            navigate(simple, { replace: true });
+            return;
+        }
+        if (location.pathname === '/') {
+            navigate(`${pathFromPage(hash[active_tab] || hash[0])}${location.search}`, { replace: true });
+            return;
+        }
+        const wanted = pageIndex(pageFromPath(location.pathname));
+        if (wanted > -1 && wanted !== active_tab) {
+            setActiveTab(wanted);
+            if (!isDesktop) handleTabChange(wanted);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.pathname, location.hash]);
 
     React.useEffect(() => {
         const trashcan_init_id = setTimeout(() => {

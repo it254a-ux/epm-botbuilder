@@ -334,13 +334,14 @@ function readSlugFromPath(): string | null {
 }
 
 /**
- * Deriv's trader writes its own settings into the page address (?chart_type=..&interval=..&symbol=..&lang=..) and, when it does,
- * drops the #page name. On this site it runs in the background on every page, so any page could end up with a long address that
- * no longer says which page it is (and a refresh then opens the Dashboard). Those writes are ignored. The site's own writes
- * always keep the #page name, and signal links (?symbol=...&side=...#forex_live) are only ever read, never written by the trader.
+ * Deriv's trader writes its own settings into the page address (?chart_type=..&interval=..&symbol=..&lang=..). On this site it runs
+ * in the background on every page, so any page could end up with a long address. Those writes are ignored.
+ * The trader is recognised by what it writes (chart_type / interval / trade_type) or, for a write that only adds ?symbol= or ?lang=,
+ * by how it calls: it always passes document.title as the second argument, the site's own writes pass ''. A signal link
+ * (?symbol=frxEURUSD&side=SELL...) is only ever read, and the site's own writes of it are never blocked.
  */
 const TRADER_ADDRESS_KEYS = ['chart_type', 'interval', 'trade_type'];
-export function isTraderAddress(url: string | URL | null | undefined, here: Location = window.location): boolean {
+export function isTraderAddress(url: string | URL | null | undefined, here: Location = window.location, title: unknown = ''): boolean {
   if (!url) return false;
   let u: URL;
   try {
@@ -350,8 +351,20 @@ export function isTraderAddress(url: string | URL | null | undefined, here: Loca
   }
   if (u.origin !== here.origin) return false;
   if (TRADER_ADDRESS_KEYS.some(k => u.searchParams.has(k))) return true;
-  // the trader also writes just ?symbol=... or ?lang=..., always without the #page name
-  return !String(url).includes('#') && !!here.hash && (u.searchParams.has('symbol') || u.searchParams.has('lang'));
+  if (typeof title !== 'string' || !title) return false;
+  const rest = (search: string) => {
+    const p = new URLSearchParams(search);
+    ['symbol', 'lang'].forEach(k => p.delete(k));
+    p.sort();
+    return p.toString();
+  };
+  const norm = (search: string) => {
+    const p = new URLSearchParams(search);
+    p.sort();
+    return p.toString();
+  };
+  // same page, same other parameters, only ?symbol= / ?lang= added or changed
+  return u.pathname === here.pathname && norm(u.search) !== norm(here.search) && rest(u.search) === rest(here.search);
 }
 
 /** An address that already carries the trader's leftovers (old bookmark, shared link): keep the page, drop the leftovers. */
@@ -371,13 +384,13 @@ export function startUrlSync(): void {
   const originalPush = history.pushState.bind(history);
   history.pushState = (data: unknown, unused: string, url?: string | URL | null) => {
     noteDtraderUrl(url);
-    if (isTraderAddress(url)) return; // never show DTrader's long address (also while it runs hidden in the background)
+    if (isTraderAddress(url, window.location, unused)) return; // never show DTrader's long address (also while it runs hidden in the background)
     originalPush(data, unused, url);
   };
   const original = history.replaceState.bind(history);
   history.replaceState = (data: unknown, unused: string, url?: string | URL | null) => {
     noteDtraderUrl(url);
-    if (isTraderAddress(url)) return; // same: the trader's address never reaches the address bar, and the #page name is never lost
+    if (isTraderAddress(url, window.location, unused)) return; // same: the trader's address never reaches the address bar
     original(data, unused, url);
   };
   // arriving on an address that already has the trader's leftovers: keep the page, drop the leftovers
@@ -415,8 +428,8 @@ export function startUrlSync(): void {
       if (window.location.pathname !== target || window.location.search || window.location.hash) {
         original(window.history.state, '', target);
       }
-    } else {
-      // inside the home page's Dtrader tab: keep the site's #hash style
+    } else if (window.location.pathname.includes('/preview')) {
+      // the App Builder preview keeps the old #hash style; on the site the main page writes /dtrader first, then this adds the type
       const target = `${window.location.pathname}#dtrader/${slug}`;
       if (window.location.search || window.location.hash !== `#dtrader/${slug}`) {
         original(window.history.state, '', target);
