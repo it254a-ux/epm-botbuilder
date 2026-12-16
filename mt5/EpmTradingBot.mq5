@@ -12,7 +12,7 @@
 input string Source        = "smartmoney";                         // where signals come from: smartmoney (the EpmSmartMoneySignals robot), site, or both
 input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end)
 input string SignalsKey     = "";                                   // the same key your cron jobs use
-input string MarketMap      = "US Tech 100=US Tech 100;USD/CHF=USDCHF=0.01;NZD/USD=NZDUSD=0.01";                 // Name=Symbol or Name=Symbol=Lots, separate with ;
+input string MarketMap      = "US Tech 100=US Tech 100=0.01;US 500=US SP 500=0.01;NZD/USD=NZDUSD=0.01";                 // Name=Symbol or Name=Symbol=Lots, separate with ;
 input double Lots           = 0.1;                                  // trade size
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
 input int    MaxAgeSeconds  = 180;                                  // ignore signals older than this
