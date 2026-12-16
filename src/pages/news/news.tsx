@@ -367,7 +367,6 @@ const ReleaseModal = ({ release, now, headlines, onClose }: { release: Release; 
                                                 </div>
                                             ) : null;
                                         })()}
-                                        <p className='news__tip'>{e.ai.tip}</p>
                                     </>
                                 ) : (
                                     <p className='news__muted'>The outlook for this number appears here once it is ready.</p>
@@ -913,7 +912,6 @@ const News = () => {
                                         ))}
                                     </div>
                                 )}
-                                <p className='news__tip'>{heroNote.tip}</p>
                             </div>
                         ) : (
                             <p className='news__muted'>
