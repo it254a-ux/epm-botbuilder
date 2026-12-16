@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Trains the site's own news engine from the file made by the MT5 script mt5/EpmNewsHistory.mq5.
 //
-//   node scripts/train-news-engine.js path/to/EpmNewsHistory.csv
+//   node scripts/train-news-engine.js [file.csv ...]
 //
-// It writes api/_lib/news-model.json. Run it again with a newer file to retrain; the numbers only ever come from the file.
+// With no file it reads every .csv in data/news-history/ (put each new EpmNewsHistory.csv there, with a different name:
+// files are merged and a release that is in two files is counted once, so the engine grows with every run).
+// It writes api/_lib/news-model.json. The numbers only ever come from the files.
 
 const fs = require('fs');
 const path = require('path');
@@ -47,12 +49,21 @@ function parse(text) {
 }
 
 function main() {
-    const file = process.argv[2];
-    if (!file) {
-        console.error('Usage: node scripts/train-news-engine.js path/to/EpmNewsHistory.csv');
+    const dir = path.join(__dirname, '..', 'data', 'news-history');
+    let files = process.argv.slice(2);
+    if (!files.length && fs.existsSync(dir)) files = fs.readdirSync(dir).filter(f => /\.csv$/i.test(f)).map(f => path.join(dir, f));
+    if (!files.length) {
+        console.error('Usage: node scripts/train-news-engine.js path/to/EpmNewsHistory.csv  (or put files in data/news-history/)');
         process.exit(1);
     }
-    const releases = parse(fs.readFileSync(file, 'utf8'));
+    const seen = new Map();
+    for (const file of files) {
+        for (const rel of parse(fs.readFileSync(file, 'utf8'))) {
+            const key = `${rel.time}|${rel.currency}|${rel.event}`;
+            if (!seen.has(key)) seen.set(key, rel);
+        }
+    }
+    const releases = Array.from(seen.values());
     const model = train(releases);
     const times = releases.map(r => r.time).sort();
     const out = {
@@ -63,7 +74,7 @@ function main() {
         ...model,
     };
     fs.writeFileSync(path.join(__dirname, '..', 'api', '_lib', 'news-model.json'), JSON.stringify(out));
-    console.log(`Learned from ${out.releases} releases (${out.from} to ${out.to}): ${Object.keys(out.events).length} events, ${Object.keys(out.kinds).length} kinds.`);
+    console.log(`Learned from ${out.releases} releases (${out.from} to ${out.to}) in ${files.length} file(s): ${Object.keys(out.events).length} events, ${Object.keys(out.kinds).length} kinds.`);
 }
 
 if (require.main === module) main();

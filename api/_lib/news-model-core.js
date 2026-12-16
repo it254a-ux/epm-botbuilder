@@ -10,6 +10,7 @@ const { kindOf, leadPattern, liftsOnAbove } = require('./news-rules');
 const HORIZONS = ['5', '15', '60'];
 const MIN_SAMPLES = 3;      // fewer releases than this are not shown
 const FX = /^[A-Z]{6}$/;
+const METALS = new Set(['XAU', 'XAG', 'XPT', 'XPD']);
 
 /** "Non-Farm Employment Change (MoM)" -> "non farm employment change mom" */
 function normTitle(t) {
@@ -25,6 +26,7 @@ function strengthMove(symbol, currency, pct) {
     if (!FX.test(sym.slice(0, 6)) || !Number.isFinite(pct)) return null;
     const base = sym.slice(0, 3);
     const quote = sym.slice(3, 6);
+    if (METALS.has(base) || METALS.has(quote)) return null; // gold and silver swing much wider than currencies, they would swamp the averages
     if (base === currency) return pct;
     if (quote === currency) return -pct;
     return null;
