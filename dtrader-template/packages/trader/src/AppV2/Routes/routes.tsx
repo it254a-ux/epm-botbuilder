@@ -36,9 +36,10 @@ const traderRoutes: TRouteConfigExtended[] = [
         default: false,
     },
     {
-        // default route
+        // default route. On the EPM site the trader runs inside the home page, whose address is /news, /charts, /dtrader/accumulators ...
+        // (never only '/'), so any other address shows the trade screen instead of a 404 page.
         path: '/*',
-        component: lazy(() => import('Modules/Page404')),
+        component: Trade,
         default: false,
     },
 ];
