@@ -39,6 +39,21 @@ interface Learned {
     recent?: Array<[string, number, number | null]> | null;
     leads?: Array<{ label: string; n: number; agree: number }> | null;
 }
+interface Factor {
+    k: string;
+    text: string;
+    tone: 'up' | 'down' | 'flat';
+    w: number;
+}
+interface Pred {
+    dir: number;
+    score: number;
+    level: 'strong' | 'moderate' | 'slight' | 'none';
+    head: string;
+    basis: string;
+    move: number;
+    factors: Factor[];
+}
 interface NewsEvent {
     id: string;
     title: string;
@@ -50,6 +65,7 @@ interface NewsEvent {
     kind?: string;
     ai?: AiNote;
     learned?: Learned;
+    pred?: Pred;
 }
 interface Headline {
     title: string;
@@ -424,11 +440,17 @@ interface Direction {
     head: string;
     basis: string;
     move: number; // typical move in percent, from history
+    factors?: Factor[];
+    level?: string;
 }
 
 /** The expected direction for a release: from history when there is enough, else from the plain rules. */
 const directionFor = (e: NewsEvent | undefined): Direction => {
     if (!e) return { dir: 0, head: 'No clear lean yet', basis: 'Waiting for the forecast', move: 0 };
+    if (e.pred) {
+        const pr = e.pred;
+        return { dir: pr.dir, head: pr.head, basis: pr.basis, move: pr.move, factors: pr.factors, level: pr.level };
+    }
     const c = e.currency;
     const x = expectation(e);
     const move = e.learned && e.learned.all ? e.learned.all.typical15 : 0;
@@ -491,9 +513,21 @@ const Prediction = ({ currency, direction, kind, pairs }: { currency: string; di
                 <span className={`news__predict-call news__predict-call--${tone}`}>
                     {direction.dir > 0 ? ARROW.up : direction.dir < 0 ? ARROW.down : ARROW.flat}{' '}
                     {direction.dir > 0 ? `${currency} to be bought` : direction.dir < 0 ? `${currency} to be sold` : `No clear lean for ${currency}`}
+                    {direction.level && direction.level !== 'none' ? <small> ({direction.level})</small> : null}
                 </span>
             </div>
-            <p className='news__predict-basis'>{direction.dir === 0 ? `${direction.basis}. Wait for the number and trade the reaction.` : direction.basis}</p>
+            {direction.factors && direction.factors.length > 0 ? (
+                <ul className='news__why-list' aria-label='What the call is based on'>
+                    {direction.factors.slice(0, 5).map(f => (
+                        <li key={f.k} className={`news__why-item news__why-item--${f.tone}`}>
+                            <i aria-hidden='true'>{f.tone === 'up' ? ARROW.up : f.tone === 'down' ? ARROW.down : ARROW.flat}</i>
+                            {f.text}
+                        </li>
+                    ))}
+                </ul>
+            ) : (
+                <p className='news__predict-basis'>{direction.dir === 0 ? `${direction.basis}. Wait for the number and trade the reaction.` : direction.basis}</p>
+            )}
             <ul className='news__predict-grid'>
                 {calls.map(c => (
                     <li key={c.name}>
@@ -637,12 +671,225 @@ const clockOf = (sec: number) => {
     };
 };
 
+interface TrackRow {
+    id: string;
+    currency: string;
+    title: string;
+    kind: string;
+    impact: string;
+    time: number;
+    dir: number;
+    level: string;
+    head: string;
+    factors: Factor[];
+    symbol: string;
+    path: Array<number | null> | null;
+    move15: number | null;
+    move60: number | null;
+    outcome: 'hit' | 'miss' | 'wait' | null;
+}
+
+const KIND_LABEL: Record<string, string> = {
+    inflation: 'Inflation (CPI, PPI)',
+    jobs: 'Jobs and wages',
+    jobless: 'Unemployment and jobless claims',
+    rate: 'Interest rates',
+    growth: 'Growth (GDP, PMI, retail)',
+    tone: 'Speeches and minutes',
+    other: 'Other releases',
+};
+
+const whenOf = (sec: number) =>
+    new Date(sec * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/** One prediction against what the price really did: 15 minutes before the release to 60 minutes after, the currency's strength in percent. */
+const TrackChart = ({ row }: { row: TrackRow }) => {
+    const W = 240;
+    const H = 84;
+    const PAD = 8;
+    const path = row.path;
+    if (!path) {
+        return (
+            <div className='news__track-chart news__track-chart--empty'>
+                {row.time > Math.floor(Date.now() / 1000) ? 'Not released yet' : 'The price is read about an hour after the release'}
+            </div>
+        );
+    }
+    const vals = path.filter((v): v is number => v !== null);
+    const lim = Math.max(0.05, ...vals.map(v => Math.abs(v))) * 1.15;
+    const n = path.length - 1;
+    const x = (i: number) => PAD + (i / n) * (W - PAD * 2);
+    const y = (v: number) => H / 2 - (v / lim) * (H / 2 - PAD);
+    const rel = 3; // the release is the 4th point (15 minutes in)
+    const pts = path.map((v, i) => (v === null ? null : ([x(i), y(v)] as [number, number]))).filter((v): v is [number, number] => v !== null);
+    const line = pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
+    const tone = row.outcome === 'hit' ? 'hit' : row.outcome === 'miss' ? 'miss' : 'neutral';
+    const gx = x(rel);
+    const gy0 = y(0);
+    const gy1 = y(row.dir * lim * 0.75);
+    const ex = x(n);
+    return (
+        <svg className={`news__track-chart news__track-chart--${tone}`} viewBox={`0 0 ${W} ${H}`} role='img' aria-label={`${row.currency} after the release`}>
+            <line className='news__tc-zero' x1={PAD} x2={W - PAD} y1={gy0} y2={gy0} />
+            <line className='news__tc-release' x1={gx} x2={gx} y1={PAD / 2} y2={H - PAD / 2} />
+            {row.dir !== 0 && (
+                <>
+                    <line className='news__tc-guess' x1={gx} y1={gy0} x2={ex} y2={gy1} />
+                    <path className='news__tc-head' d={`M${ex},${gy1} l${-6},${row.dir > 0 ? 3 : -3} m6,${row.dir > 0 ? -3 : 3} l${-6},${row.dir > 0 ? -7 : 7}`} transform={`translate(0,0)`} />
+                </>
+            )}
+            <path className='news__tc-line' d={line} />
+            <circle className='news__tc-dot' cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r='2.6' />
+            <text className='news__tc-label' x={PAD} y={H - 1}>-15m</text>
+            <text className='news__tc-label' x={gx} y={H - 1} textAnchor='middle'>news</text>
+            <text className='news__tc-label' x={W - PAD} y={H - 1} textAnchor='end'>+60m</text>
+        </svg>
+    );
+};
+
+const callText = (r: TrackRow) => (r.dir > 0 ? `${r.currency} stronger ${ARROW.up}` : r.dir < 0 ? `${r.currency} weaker ${ARROW.down}` : 'No call');
+
+const TrackItem = ({ row }: { row: TrackRow }) => {
+    const moved = row.move60;
+    return (
+        <li className={`news__track-item news__track-item--${row.outcome || 'pending'}`}>
+            <div className='news__track-info'>
+                <b>
+                    {row.currency} {row.title}
+                </b>
+                <span className='news__track-when'>{whenOf(row.time)}</span>
+                <span className='news__track-call'>Predicted: {callText(row)}{row.level && row.level !== 'none' ? ` (${row.level})` : ''}</span>
+                <span className='news__track-result'>
+                    {row.outcome === 'hit' && <em className='is-hit'>Right</em>}
+                    {row.outcome === 'miss' && <em className='is-miss'>Wrong</em>}
+                    {row.outcome === 'wait' && <em>No call, not counted</em>}
+                    {!row.outcome && <em>Waiting</em>}
+                    {moved !== null && <> {row.currency} moved {pct(moved)} in 60 min</>}
+                </span>
+            </div>
+            <TrackChart row={row} />
+        </li>
+    );
+};
+
+type TrackTab = 'kind' | 'currency' | 'all';
+
+/** The History panel: every saved prediction, grouped, with a chart of how the price went after the news. */
+const TrackRecord = () => {
+    const [rows, setRows] = useState<TrackRow[] | null>(null);
+    const [error, setError] = useState('');
+    const [tab, setTab] = useState<TrackTab>('kind');
+    const [openGroup, setOpenGroup] = useState<string | null>(null);
+
+    useEffect(() => {
+        let alive = true;
+        (async () => {
+            try {
+                const res = await fetch('/api/news?history=1');
+                const body = await res.json().catch(() => null);
+                if (!res.ok || !body) throw new Error((body && body.error) || 'The track record could not be loaded.');
+                if (alive) setRows((body.rows || []) as TrackRow[]);
+            } catch (e) {
+                if (alive) setError(e instanceof Error ? e.message : 'The track record could not be loaded.');
+            }
+        })();
+        return () => {
+            alive = false;
+        };
+    }, []);
+
+    const scored = (rows || []).filter(r => r.outcome === 'hit' || r.outcome === 'miss');
+    const hits = scored.filter(r => r.outcome === 'hit').length;
+    const waiting = (rows || []).filter(r => !r.outcome).length;
+
+    const groups = useMemo(() => {
+        const map = new Map<string, TrackRow[]>();
+        (rows || []).forEach(r => {
+            const key = tab === 'kind' ? KIND_LABEL[r.kind] || KIND_LABEL.other : r.currency;
+            if (!map.has(key)) map.set(key, []);
+            map.get(key)!.push(r);
+        });
+        return Array.from(map.entries())
+            .map(([name, list]) => {
+                const sc = list.filter(r => r.outcome === 'hit' || r.outcome === 'miss');
+                const ok = sc.filter(r => r.outcome === 'hit').length;
+                return { name, list, scored: sc.length, ok };
+            })
+            .sort((a, b) => b.scored - a.scored || a.name.localeCompare(b.name));
+    }, [rows, tab]);
+
+    return (
+        <section className='news__track' aria-label='Track record of the predictions'>
+            <div className='news__track-head'>
+                <h3 className='news__card-title'>Track record</h3>
+                {rows && scored.length > 0 && (
+                    <span className='news__track-total'>
+                        Right in <b>{hits}</b> of <b>{scored.length}</b> calls ({Math.round((hits / scored.length) * 100)}%)
+                    </span>
+                )}
+                {waiting > 0 && <span className='news__track-wait'>{waiting} waiting for their release</span>}
+            </div>
+            <div className='news__track-tabs' role='tablist'>
+                {([['kind', 'By release type'], ['currency', 'By currency'], ['all', 'All, newest first']] as Array<[TrackTab, string]>).map(([k, label]) => (
+                    <button key={k} type='button' role='tab' aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>
+                        {label}
+                    </button>
+                ))}
+            </div>
+            {error && <p className='news__muted'>{error}</p>}
+            {!error && !rows && <p className='news__muted'>Loading the track record...</p>}
+            {rows && rows.length === 0 && (
+                <p className='news__muted'>
+                    Nothing here yet. Each prediction is saved before its release and checked against the real price about an hour after it. The first results appear after the next release.
+                </p>
+            )}
+            {rows && rows.length > 0 && tab === 'all' && (
+                <ul className='news__track-list'>
+                    {rows.map(r => (
+                        <TrackItem key={r.id} row={r} />
+                    ))}
+                </ul>
+            )}
+            {rows && rows.length > 0 && tab !== 'all' && (
+                <div className='news__track-groups'>
+                    {groups.map(g => {
+                        const share = g.scored ? g.ok / g.scored : 0;
+                        const isOpen = openGroup === `${tab}:${g.name}`;
+                        return (
+                            <div key={g.name} className={`news__track-group${isOpen ? ' is-open' : ''}`}>
+                                <button type='button' className='news__track-gh' aria-expanded={isOpen} onClick={() => setOpenGroup(isOpen ? null : `${tab}:${g.name}`)}>
+                                    <span className='news__track-gname'>{g.name}</span>
+                                    <span className='news__track-bar' aria-hidden='true'>
+                                        <i style={{ width: `${Math.round(share * 100)}%` }} />
+                                    </span>
+                                    <span className='news__track-gscore'>
+                                        {g.scored ? `${g.ok} of ${g.scored} right` : 'no result yet'}
+                                    </span>
+                                    <span className='news__chev' aria-hidden='true' />
+                                </button>
+                                {isOpen && (
+                                    <ul className='news__track-list'>
+                                        {g.list.map(r => (
+                                            <TrackItem key={r.id} row={r} />
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+        </section>
+    );
+};
+
 const News = () => {
     const [data, setData] = useState<NewsReply | null>(null);
     const [error, setError] = useState('');
     const [impact, setImpact] = useState<ImpactFilter>('high');
     const [currency, setCurrency] = useState('ALL');
     const [open, setOpen] = useState<string | null>(null);
+    const [showHistory, setShowHistory] = useState(false);
     const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
     const stacked = useStacked();
     const weekRef = useRef<HTMLDivElement>(null);
@@ -890,7 +1137,13 @@ const News = () => {
                     </article>
 
                     <article className='news__card'>
-                        <h3 className='news__card-title'>Outlook</h3>
+                        <div className='news__card-head'>
+                            <h3 className='news__card-title'>Outlook</h3>
+                            <button type='button' className={`news__hist-btn${showHistory ? ' is-on' : ''}`} aria-expanded={showHistory} onClick={() => setShowHistory(v => !v)}>
+                                History
+                                <span className='news__chev' aria-hidden='true' />
+                            </button>
+                        </div>
                         {heroNote ? (
                             <div className='news__outlook'>
                                 <p className='news__lean'>{heroNote.lean}</p>
@@ -930,6 +1183,8 @@ const News = () => {
                     </div>
                 )
             )}
+
+            {showHistory && <TrackRecord />}
 
             <div className='news__bar'>
                 <h3 className='news__list-title'>This week</h3>

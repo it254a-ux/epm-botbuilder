@@ -130,4 +130,4 @@ function kindOf(title) {
     return (KINDS.find(x => x.re.test(String(title || ''))) || GENERIC).kind;
 }
 
-module.exports = { ruleNote, kindOf, leadPattern, liftsOnAbove };
+module.exports = { ruleNote, kindOf, leadPattern, liftsOnAbove, numberOf };

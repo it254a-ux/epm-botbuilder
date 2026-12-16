@@ -10,6 +10,9 @@
 const { ruleNote, kindOf } = require('./_lib/news-rules');
 const { learnedFor } = require('./_lib/news-model-core');
 const { loadHeadlines } = require('./_lib/headlines');
+const { predict } = require('./_lib/news-predict');
+const track = require('./_lib/news-track');
+const { getDb, dbConfigured } = require('./_lib/db');
 const model = require('./_lib/news-model.json');
 
 const DEFAULT_FEED = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
@@ -139,6 +142,24 @@ module.exports = async function handler(req, res) {
     }
     try {
         const nowMs = Date.now();
+        // the track record (History button): saved predictions and how they went
+        if (req.query && req.query.history) {
+            if (!dbConfigured()) {
+                res.status(200).json({ rows: [], note: 'The track record needs the database.' });
+                return;
+            }
+            try {
+                const sql = getDb();
+                const now = Math.floor(nowMs / 1000);
+                await track.resolve(sql, now).catch(err => console.error('news track resolve:', err && err.message));
+                res.setHeader('Cache-Control', 'no-store');
+                res.status(200).json({ rows: await track.history(sql), now });
+            } catch (err) {
+                console.error('news history error:', err);
+                res.status(500).json({ error: 'The track record could not be loaded.' });
+            }
+            return;
+        }
         const feed = await loadFeed(nowMs);
         const [ai, heads] = await Promise.all([
             loadNotes(feed.events, Math.floor(nowMs / 1000)),
@@ -152,8 +173,16 @@ module.exports = async function handler(req, res) {
             const row = { ...e, ai: ai.notes && ai.notes[e.id] ? ai.notes[e.id] : ruleNote(e) };
             const learned = model.releases ? learnedFor(model, e) : null;
             if (learned) row.learned = learned;
+            row.pred = predict(row, { headlines: heads.items || [], events: feed.events, now: Math.floor(nowMs / 1000) });
             return row;
         });
+        // remember what we predicted, so the History panel can show how it went (best effort, never blocks the page)
+        if (dbConfigured()) {
+            await Promise.race([
+                track.record(getDb(), events, Math.floor(nowMs / 1000)).catch(err => console.error('news track record:', err && err.message)),
+                new Promise(r => setTimeout(r, 4000)),
+            ]);
+        }
         res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
         res.status(200).json({ events, feed: feed.status, ai: ai.status, now: Math.floor(nowMs / 1000), headlines: heads.items || [], model: { releases: model.releases || 0, from: model.from || '', to: model.to || '' } });
     } catch (err) {
