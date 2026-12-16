@@ -10,6 +10,43 @@
 const { ruleNote, kindOf } = require('./_lib/news-rules');
 const { learnedFor } = require('./_lib/news-model-core');
 const { loadHeadlines } = require('./_lib/headlines');
+const deriv = require('./_lib/deriv');
+
+// The live chart on the page: one pair per currency, [deriv symbol, label, +1 when the currency is the first of the pair, -1 when it is the second]
+const CHART_PAIRS = {
+    USD: ['frxEURUSD', 'EUR/USD', -1],
+    EUR: ['frxEURUSD', 'EUR/USD', 1],
+    GBP: ['frxGBPUSD', 'GBP/USD', 1],
+    JPY: ['frxUSDJPY', 'USD/JPY', -1],
+    AUD: ['frxAUDUSD', 'AUD/USD', 1],
+    NZD: ['frxNZDUSD', 'NZD/USD', 1],
+    CAD: ['frxUSDCAD', 'USD/CAD', -1],
+    CHF: ['frxUSDCHF', 'USD/CHF', -1],
+};
+const chartCache = new Map();
+
+/** Last ~10 hours of 5-minute candles for a currency's pair, or null for a currency we do not chart. */
+async function loadChart(cur) {
+    const pair = CHART_PAIRS[cur];
+    if (!pair) return null;
+    const hit = chartCache.get(cur);
+    if (hit && Date.now() - hit.at < 20000) return hit.body;
+    const client = await deriv.connect();
+    try {
+        const candles = await deriv.getCandles(client, pair[0], 300, 0.4);
+        const body = {
+            currency: cur,
+            symbol: pair[0],
+            label: pair[1],
+            sign: pair[2],
+            candles: candles.map(c => [c.time, c.open, c.high, c.low, c.close]),
+        };
+        chartCache.set(cur, { at: Date.now(), body });
+        return body;
+    } finally {
+        client.close();
+    }
+}
 const model = require('./_lib/news-model.json');
 
 const DEFAULT_FEED = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
@@ -135,6 +172,21 @@ async function loadNotes(events, now) {
 module.exports = async function handler(req, res) {
     if (req.method !== 'GET') {
         res.status(405).json({ error: 'Method not allowed' });
+        return;
+    }
+    const chartFor = req.query && req.query.chart ? String(req.query.chart).toUpperCase().slice(0, 3) : '';
+    if (chartFor) {
+        try {
+            const body = await loadChart(chartFor);
+            if (!body) {
+                res.status(404).json({ error: 'No chart for this currency.' });
+                return;
+            }
+            res.setHeader('Cache-Control', 'public, s-maxage=15');
+            res.status(200).json(body);
+        } catch (err) {
+            res.status(502).json({ error: 'The chart is not available right now.' });
+        }
         return;
     }
     try {

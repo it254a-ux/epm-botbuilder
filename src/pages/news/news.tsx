@@ -1,4 +1,4 @@
-import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './news.scss';
 
 /**
@@ -154,7 +154,7 @@ const historyLines = (e: NewsEvent): Array<{ tag: string; text: string; tone: 'u
 /** Headlines about a currency: how many were good / bad news for it, plus the newest few. */
 const headlineMood = (list: Headline[] | undefined, currency: string) => {
     const mine = (list || []).filter(h => h.tags.includes(currency));
-    return { good: mine.filter(h => h.mood > 0).length, bad: mine.filter(h => h.mood < 0).length, n: mine.length, top: mine.slice(0, 3) };
+    return { good: mine.filter(h => h.mood > 0).length, bad: mine.filter(h => h.mood < 0).length, n: mine.length, top: mine.slice(0, 4) };
 };
 const ago = (sec: number, now: number) => {
     const m = Math.max(0, Math.floor((now - sec) / 60));
@@ -359,7 +359,7 @@ const ReleaseModal = ({ release, now, headlines, onClose }: { release: Release; 
                                                     <strong>
                                                         Headlines this week: {hm.good} good, {hm.bad} bad for {e.currency}
                                                     </strong>
-                                                    {hm.top.map(h => (
+                                                    {hm.top.slice(0, 3).map(h => (
                                                         <div key={h.title} className='news__history-row news__history-row--one'>
                                                             <span>{h.link ? <a href={h.link} target='_blank' rel='noreferrer'>{h.title}</a> : h.title}</span>
                                                         </div>
@@ -384,31 +384,354 @@ const ReleaseModal = ({ release, now, headlines, onClose }: { release: Release; 
     );
 };
 
+/** A box's size, kept up to date: the parts that fill spare space need to know how much there is. */
+const useBox = <T extends HTMLElement>(): [RefObject<T>, { w: number; h: number }] => {
+    const ref = useRef<T>(null);
+    const [box, setBox] = useState({ w: 0, h: 0 });
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return undefined;
+        const read = () =>
+            setBox(b => (b.w === el.clientWidth && b.h === el.clientHeight ? b : { w: el.clientWidth, h: el.clientHeight }));
+        read();
+        if (typeof ResizeObserver === 'undefined') {
+            window.addEventListener('resize', read);
+            return () => window.removeEventListener('resize', read);
+        }
+        const ro = new ResizeObserver(read);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+    return [ref, box];
+};
+
+/** true when the cards sit one under the other (phones): nothing is stretched, so nothing is spare. */
+const useStacked = (): boolean => {
+    const query = '(max-width: 700px)';
+    const [stacked, setStacked] = useState(() => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(query).matches);
+    useEffect(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+        const m = window.matchMedia(query);
+        const read = () => setStacked(m.matches);
+        read();
+        m.addEventListener('change', read);
+        return () => m.removeEventListener('change', read);
+    }, []);
+    return stacked;
+};
+
+interface Direction {
+    dir: number; // +1 the currency should get stronger, -1 weaker, 0 no clear lean
+    head: string;
+    basis: string;
+    move: number; // typical move in percent, from history
+}
+
+/** The expected direction for a release: from history when there is enough, else from the plain rules. */
+const directionFor = (e: NewsEvent | undefined): Direction => {
+    if (!e) return { dir: 0, head: 'No clear lean yet', basis: 'Waiting for the forecast', move: 0 };
+    const c = e.currency;
+    const x = expectation(e);
+    const move = e.learned && e.learned.all ? e.learned.all.typical15 : 0;
+    if (x.dir === 'none' || x.dir === 'flat') {
+        return { dir: 0, head: `No clear lean for ${c}`, basis: x.dir === 'none' ? 'No forecast yet' : 'Forecast is the same as last time', move };
+    }
+    const b = e.learned ? (x.dir === 'up' ? e.learned.expUp : e.learned.expDown) : null;
+    if (b && b.n >= 3) {
+        const share = b.up / b.n;
+        const dir = share >= 0.6 ? 1 : share <= 0.4 ? -1 : 0;
+        return {
+            dir,
+            head: dir > 0 ? `${c} likely stronger` : dir < 0 ? `${c} likely weaker` : `No clear lean for ${c}`,
+            basis: `${c} got stronger in ${b.up} of ${b.n} similar releases`,
+            move: b.typical15 || move,
+        };
+    }
+    const lifts = e.kind !== 'jobless';
+    const dir = (x.dir === 'up') === lifts ? 1 : -1;
+    return {
+        dir,
+        head: dir > 0 ? `${c} likely stronger` : `${c} likely weaker`,
+        basis: `${x.text} usually ${dir > 0 ? 'lifts' : 'weighs on'} ${c}`,
+        move,
+    };
+};
+
+interface ChartReply {
+    currency: string;
+    label: string;
+    sign: number;
+    candles: number[][];
+}
+
+/** The live chart: 5-minute candles of the currency's main pair, with an arrow for the expected direction. */
+const LiveChart = ({ currency, direction, releaseTime, stacked }: { currency: string; direction: Direction; releaseTime: number; stacked: boolean }) => {
+    const [ref, box] = useBox<HTMLDivElement>();
+    const [chart, setChart] = useState<ChartReply | null>(null);
+    const [failed, setFailed] = useState(false);
+    const show = stacked || box.h >= 130;
+
+    useEffect(() => {
+        if (!show) return undefined;
+        let alive = true;
+        const get = async () => {
+            try {
+                const res = await fetch(`/api/news?chart=${encodeURIComponent(currency)}`);
+                const body = await res.json().catch(() => null);
+                if (!res.ok || !body || !body.candles || body.candles.length < 5) throw new Error('no chart');
+                if (alive) {
+                    setChart(body as ChartReply);
+                    setFailed(false);
+                }
+            } catch (e) {
+                if (alive) setFailed(true);
+            }
+        };
+        get();
+        const timer = setInterval(get, 30000);
+        return () => {
+            alive = false;
+            clearInterval(timer);
+        };
+    }, [currency, show]);
+
+    const drawing = useMemo(() => {
+        if (!show || !chart || box.w < 120 || box.h < 100) return null;
+        const W = box.w;
+        const H = box.h;
+        const padL = 8;
+        const padR = 48;
+        const padT = 46;
+        const padB = 16;
+        const zone = Math.max(40, Math.round(W * 0.14));
+        const plotR = W - padR - zone;
+        const cs = chart.candles;
+        const n = cs.length;
+        const last = cs[n - 1][4];
+        const side = direction.dir * chart.sign; // +1 means the pair should go up
+        const move = Math.max(direction.move || 0, 0.06) / 100;
+        const target = side === 0 ? last : last * (1 + side * move);
+        let hi = Math.max(...cs.map(c => c[2]), target);
+        let lo = Math.min(...cs.map(c => c[3]), target);
+        const room = (hi - lo) * 0.08 || last * 0.0005;
+        hi += room;
+        lo -= room;
+        const y = (v: number) => padT + ((hi - v) / (hi - lo)) * (H - padT - padB);
+        const step = (plotR - padL) / n;
+        const x = (i: number) => padL + (i + 0.5) * step;
+        const dp = last >= 10 ? 3 : 5;
+        const bodyW = Math.max(1.6, step * 0.62);
+        const grid = [1, 2, 3].map(k => lo + ((hi - lo) * k) / 4);
+        const idx = cs.findIndex(c => c[0] >= releaseTime);
+        const marker = idx > 0 && releaseTime <= cs[n - 1][0] + 300 ? x(idx) : null;
+        const ax = x(n - 1);
+        return { W, H, padL, padR, plotR, zone, cs, n, last, side, target, y, x, dp, bodyW, grid, marker, ax, tag: { x: W - padR + 3, y: y(last) } };
+    }, [show, chart, box.w, box.h, direction.dir, direction.move, releaseTime]);
+
+    const tone = direction.dir > 0 ? 'up' : direction.dir < 0 ? 'down' : 'flat';
+    return (
+        <div ref={ref} className={`news__chart${show ? '' : ' is-off'}`}>
+            {show && (
+                <>
+                    <div className='news__chart-top'>
+                        <span className='news__chart-pair'>
+                            <i className='news__live-dot' />
+                            {chart ? chart.label : currency} · 5 min · live
+                        </span>
+                        <span className={`news__chart-dir news__chart-dir--${tone}`}>
+                            {direction.dir > 0 ? ARROW.up : direction.dir < 0 ? ARROW.down : ARROW.flat} {direction.head}
+                        </span>
+                        <span className='news__chart-basis'>{direction.basis}</span>
+                    </div>
+                    {drawing ? (
+                        <svg width={drawing.W} height={drawing.H} viewBox={`0 0 ${drawing.W} ${drawing.H}`} role='img' aria-label={`${chart ? chart.label : currency} live chart`}>
+                            <defs>
+                                <linearGradient id='news-zone' x1='0' x2='1' y1='0' y2='0'>
+                                    <stop offset='0' stopColor={tone === 'down' ? 'var(--nw-down)' : 'var(--nw-up)'} stopOpacity={direction.dir ? 0.16 : 0} />
+                                    <stop offset='1' stopColor={tone === 'down' ? 'var(--nw-down)' : 'var(--nw-up)'} stopOpacity='0' />
+                                </linearGradient>
+                            </defs>
+                            {drawing.grid.map(g => (
+                                <g key={g}>
+                                    <line x1={drawing.padL} x2={drawing.W - drawing.padR} y1={drawing.y(g)} y2={drawing.y(g)} className='news__chart-grid' />
+                                    <text x={drawing.W - drawing.padR + 4} y={drawing.y(g) + 3} className='news__chart-axis'>
+                                        {g.toFixed(drawing.dp)}
+                                    </text>
+                                </g>
+                            ))}
+                            {drawing.marker !== null && (
+                                <g>
+                                    <line x1={drawing.marker} x2={drawing.marker} y1={40} y2={drawing.H - 16} className='news__chart-release' />
+                                    <text x={drawing.marker + 3} y={drawing.H - 20} className='news__chart-axis'>release</text>
+                                </g>
+                            )}
+                            {drawing.side !== 0 && (
+                                <rect x={drawing.plotR} y={40} width={drawing.zone + 4} height={drawing.H - 56} fill='url(#news-zone)' />
+                            )}
+                            {drawing.cs.map((c, i) => {
+                                const up = c[4] >= c[1];
+                                const top = drawing.y(Math.max(c[1], c[4]));
+                                const bottom = drawing.y(Math.min(c[1], c[4]));
+                                return (
+                                    <g key={c[0]} className={up ? 'news__candle news__candle--up' : 'news__candle news__candle--down'}>
+                                        <line x1={drawing.x(i)} x2={drawing.x(i)} y1={drawing.y(c[2])} y2={drawing.y(c[3])} />
+                                        <rect x={drawing.x(i) - drawing.bodyW / 2} y={top} width={drawing.bodyW} height={Math.max(1, bottom - top)} rx='0.6' />
+                                    </g>
+                                );
+                            })}
+                            <line x1={drawing.ax} x2={drawing.W - drawing.padR} y1={drawing.y(drawing.last)} y2={drawing.y(drawing.last)} className='news__chart-last' />
+                            {drawing.side !== 0 && (
+                                <g className={`news__chart-arrow news__chart-arrow--${tone}`}>
+                                    <line x1={drawing.ax} y1={drawing.y(drawing.last)} x2={drawing.plotR + drawing.zone - 8} y2={drawing.y(drawing.target)} />
+                                    <polygon
+                                        points={`0,-4 8,0 0,4`}
+                                        transform={`translate(${drawing.plotR + drawing.zone - 8} ${drawing.y(drawing.target)}) rotate(${(Math.atan2(drawing.y(drawing.target) - drawing.y(drawing.last), drawing.plotR + drawing.zone - 8 - drawing.ax) * 180) / Math.PI})`}
+                                    />
+                                </g>
+                            )}
+                            <circle cx={drawing.ax} cy={drawing.y(drawing.last)} r='2.6' className='news__chart-dot' />
+                            <circle cx={drawing.ax} cy={drawing.y(drawing.last)} r='2.6' className='news__chart-ping' />
+                            <g transform={`translate(${drawing.tag.x} ${drawing.tag.y - 8})`}>
+                                <rect width='44' height='16' rx='4' className='news__chart-tag' />
+                                <text x='22' y='11.5' textAnchor='middle' className='news__chart-tagtext'>
+                                    {drawing.last.toFixed(drawing.dp)}
+                                </text>
+                            </g>
+                        </svg>
+                    ) : (
+                        <p className='news__chart-msg'>{failed ? 'The chart is not available right now.' : 'Loading the chart...'}</p>
+                    )}
+                </>
+            )}
+        </div>
+    );
+};
+
+/** The rest of the "next release" card: the next releases and the currency's headlines, as many rows as the spare space allows. */
+const HeroFill = ({
+    heads,
+    upNext,
+    now,
+    currency,
+    stacked,
+    onOpen,
+}: {
+    heads: Headline[];
+    upNext: Release[];
+    now: number;
+    currency: string;
+    stacked: boolean;
+    onOpen: (key: string) => void;
+}) => {
+    const [ref, box] = useBox<HTMLDivElement>();
+    const UP = 28; // one row of the next releases
+    const HEAD = 42; // one headline (two lines)
+    let budget = box.h;
+    let ups = 0;
+    let hs = 0;
+    if (stacked) {
+        ups = Math.min(3, upNext.length);
+        hs = Math.min(3, heads.length);
+    } else {
+        while (ups < Math.min(3, upNext.length) && budget >= UP + 10) {
+            budget -= UP;
+            ups++;
+        }
+        if (heads.length && budget >= HEAD + 34) {
+            budget -= 24;
+            while (hs < heads.length && budget >= HEAD) {
+                budget -= HEAD;
+                hs++;
+            }
+        }
+        while (ups < upNext.length && budget >= UP) {
+            budget -= UP;
+            ups++;
+        }
+    }
+    return (
+        <div ref={ref} className='news__mini'>
+            {hs > 0 && (
+                <div className='news__mini-in'>
+                    <small>{currency} headlines</small>
+                    {heads.slice(0, hs).map(h => {
+                        const body = (
+                            <>
+                                <i className={h.mood > 0 ? 'is-up' : h.mood < 0 ? 'is-down' : ''} />
+                                <span>{h.title}</span>
+                            </>
+                        );
+                        return h.link ? (
+                            <a key={h.title + h.time} href={h.link} target='_blank' rel='noreferrer'>
+                                {body}
+                            </a>
+                        ) : (
+                            <div key={h.title + h.time}>{body}</div>
+                        );
+                    })}
+                </div>
+            )}
+            {ups > 0 && (
+                <ul className='news__upnext'>
+                    {upNext.slice(0, ups).map(r => (
+                        <li key={r.key}>
+                            <button type='button' onClick={() => onOpen(r.key)}>
+                                <span className='news__upnext-time'>{timeLabel(r.time)}</span>
+                                <b className='news__cc' style={tint(r.currency)}>{r.currency}</b>
+                                <span className='news__upnext-name'>
+                                    {r.events[0].title}
+                                    {r.events.length > 1 ? ` +${r.events.length - 1}` : ''}
+                                </span>
+                                <span className='news__upnext-in'>{short(r.time - now)}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+};
+
+/** The current time, the date and the time zone, for the header. */
+const clockOf = (sec: number) => {
+    const d = new Date(sec * 1000);
+    const off = -d.getTimezoneOffset();
+    const abs = Math.abs(off);
+    const zoneName = (() => {
+        try {
+            return (Intl.DateTimeFormat().resolvedOptions().timeZone || '').split('/').pop()?.replace(/_/g, ' ') || '';
+        } catch (e) {
+            return '';
+        }
+    })();
+    return {
+        time: d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        date: d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+        zone: `${zoneName ? `${zoneName} · ` : ''}GMT${off >= 0 ? '+' : '-'}${Math.floor(abs / 60)}${abs % 60 ? `:${String(abs % 60).padStart(2, '0')}` : ''}`,
+        gmt: d.toISOString().slice(11, 19),
+    };
+};
+
 const News = () => {
     const [data, setData] = useState<NewsReply | null>(null);
     const [error, setError] = useState('');
-    const [loading, setLoading] = useState(true);
-    const [loadedAt, setLoadedAt] = useState(0);
     const [impact, setImpact] = useState<ImpactFilter>('high');
     const [currency, setCurrency] = useState('ALL');
     const [open, setOpen] = useState<string | null>(null);
     const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+    const stacked = useStacked();
     const weekRef = useRef<HTMLDivElement>(null);
     const [boxWidth, setBoxWidth] = useState(0);
 
     const load = useCallback(async () => {
-        setLoading(true);
         setError('');
         try {
             const res = await fetch('/api/news');
             const body = await res.json().catch(() => null);
             if (!res.ok || !body) throw new Error((body && body.error) || 'The news could not be loaded.');
             setData(body as NewsReply);
-            setLoadedAt(Math.floor(Date.now() / 1000));
         } catch (e) {
             setError(e instanceof Error ? e.message : 'The news could not be loaded.');
-        } finally {
-            setLoading(false);
         }
     }, []);
 
@@ -473,7 +796,7 @@ const News = () => {
         () =>
             groupReleases((data?.events || []).filter(e => e.impact === 'high' && e.time > now))
                 .filter(r => !hero || r.key !== hero.key)
-                .slice(0, 3),
+                .slice(0, 6),
         [data, now, hero]
     );
 
@@ -498,23 +821,30 @@ const News = () => {
     const heroLive = !!hero && heroDelta <= 0;
     const heroNote = hero ? hero.events.find(e => e.ai)?.ai : undefined;
     const heroHistory = hero ? historyLines(hero.events.find(e => e.learned) || hero.events[0]) : [];
+    const heroEvent = hero ? hero.events.find(e => e.forecast) || hero.events[0] : undefined;
+    const direction = directionFor(heroEvent);
+    const clock = clockOf(now);
     const progress = hero && heroDelta > 0 ? Math.max(0, Math.min(1, 1 - heroDelta / 86400)) : 1;
 
     return (
         <div className='news'>
+            <div className='news__bg' aria-hidden='true'>
+                <i />
+                <i />
+                <i />
+                <u />
+            </div>
             <header className='news__head'>
-                <div>
+                <div className='news__head-text'>
                     <h2 className='news__title'>News</h2>
                     <p className='news__sub'>Economic releases that move currencies. Your local time.</p>
                 </div>
-                <div className='news__status'>
-                    {data && data.model && data.model.releases > 0 && (
-                        <span>Learned from {data.model.releases} past releases</span>
-                    )}
-                    {loadedAt > 0 && <span>Updated {timeLabel(loadedAt)}</span>}
-                    <button type='button' className='news__link' onClick={load} disabled={loading}>
-                        {loading ? 'Updating...' : 'Refresh'}
-                    </button>
+                <div className='news__now' role='timer' aria-label='Current time'>
+                    <b className='news__now-time'>{clock.time}</b>
+                    <span className='news__now-date'>{clock.date}</span>
+                    <span className='news__now-zone'>
+                        {clock.zone} · GMT time {clock.gmt}
+                    </span>
                 </div>
             </header>
 
@@ -548,43 +878,7 @@ const News = () => {
                         <div className='news__rail' aria-hidden='true'>
                             <span style={{ width: `${progress * 100}%` }} />
                         </div>
-                        {heroHeads.length > 0 && (
-                            <div className='news__mini'>
-                                <small>{hero.currency} headlines</small>
-                                {heroHeads.map(h => {
-                                    const body = (
-                                        <>
-                                            <i className={h.mood > 0 ? 'is-up' : h.mood < 0 ? 'is-down' : ''} />
-                                            <span>{h.title}</span>
-                                        </>
-                                    );
-                                    return h.link ? (
-                                        <a key={h.title + h.time} href={h.link} target='_blank' rel='noreferrer'>
-                                            {body}
-                                        </a>
-                                    ) : (
-                                        <div key={h.title + h.time}>{body}</div>
-                                    );
-                                })}
-                            </div>
-                        )}
-                        {upNext.length > 0 && (
-                            <ul className='news__upnext'>
-                                {upNext.map(r => (
-                                    <li key={r.key}>
-                                        <button type='button' onClick={() => setOpen(r.key)}>
-                                            <span className='news__upnext-time'>{timeLabel(r.time)}</span>
-                                            <b className='news__cc' style={tint(r.currency)}>{r.currency}</b>
-                                            <span className='news__upnext-name'>
-                                                {r.events[0].title}
-                                                {r.events.length > 1 ? ` +${r.events.length - 1}` : ''}
-                                            </span>
-                                            <span className='news__upnext-in'>{short(r.time - now)}</span>
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
+                        <HeroFill heads={heroHeads} upNext={upNext} now={now} currency={hero.currency} stacked={stacked} onOpen={setOpen} />
                         {heroLive ? (
                             <p className='news__hint'>
                                 The numbers are out. Prices move fast and spreads are wide right now.
@@ -690,6 +984,7 @@ const News = () => {
                                 The outlook appears here as soon as the forecast is published.
                             </p>
                         )}
+                        <LiveChart currency={hero.currency} direction={direction} releaseTime={hero.time} stacked={stacked} />
                     </article>
                 </section>
             ) : (

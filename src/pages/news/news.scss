@@ -16,8 +16,12 @@
     --nw-hi: inset 0 1px 0 #ffffff;
     --nw-deep: 0 12px 28px -18px rgba(19, 26, 43, 0.35), 0 1px 2px rgba(19, 26, 43, 0.06);
     --nw-lift: 0 14px 28px -16px rgba(19, 26, 43, 0.4);
-    --nw-glow-a: rgba(155, 116, 36, 0.1);
-    --nw-glow-b: rgba(70, 100, 220, 0.07);
+    --nw-orb-a: rgba(155, 116, 36, 0.16);
+    --nw-orb-b: rgba(70, 100, 220, 0.11);
+    --nw-orb-c: rgba(160, 90, 220, 0.09);
+    --nw-grid: rgba(19, 26, 43, 0.045);
+    --nw-sweep: rgba(255, 255, 255, 0.5);
+    --nw-chart-bg: rgba(255, 255, 255, 0.55);
     --nw-cc-l: 34%;
 
     box-sizing: border-box;
@@ -28,8 +32,8 @@
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior-y: contain;
-    background: radial-gradient(900px 380px at 8% -8%, var(--nw-glow-a), transparent 65%),
-        radial-gradient(760px 340px at 96% -6%, var(--nw-glow-b), transparent 65%), var(--nw-page);
+    isolation: isolate;
+    background: var(--nw-page);
     color: var(--nw-ink);
     font-family: var(--brand-font-primary, 'Inter'), system-ui, -apple-system, 'Segoe UI', sans-serif;
     font-size: 12px;
@@ -64,18 +68,111 @@
     }
 
     // ---- header
+    // the page's moving wallpaper: slow drifting light, a faint grid and now and then a soft sweep
+    &__bg {
+        position: sticky;
+        top: 0;
+        z-index: -1;
+        height: var(--tab-content-height);
+        margin: -14px -16px calc(-1 * var(--tab-content-height));
+        overflow: hidden;
+        pointer-events: none;
+
+        @media (max-width: 900px) {
+            height: var(--tab-content-height-mobile);
+            margin-bottom: calc(-1 * var(--tab-content-height-mobile));
+        }
+        @media (max-width: 700px) {
+            margin: -12px -12px calc(-1 * var(--tab-content-height-mobile));
+        }
+        i {
+            position: absolute;
+            border-radius: 50%;
+            will-change: transform;
+
+            &:nth-child(1) {
+                top: -30vmax;
+                left: -22vmax;
+                width: 70vmax;
+                height: 70vmax;
+                background: radial-gradient(closest-side, var(--nw-orb-a), transparent);
+                animation: news-drift-a 26s ease-in-out infinite alternate;
+            }
+            &:nth-child(2) {
+                top: -24vmax;
+                right: -26vmax;
+                width: 66vmax;
+                height: 66vmax;
+                background: radial-gradient(closest-side, var(--nw-orb-b), transparent);
+                animation: news-drift-b 32s ease-in-out infinite alternate;
+            }
+            &:nth-child(3) {
+                bottom: -40vmax;
+                left: 22vw;
+                width: 74vmax;
+                height: 74vmax;
+                background: radial-gradient(closest-side, var(--nw-orb-c), transparent);
+                animation: news-drift-c 38s ease-in-out infinite alternate;
+            }
+        }
+        // a faint grid that slides slowly and fades away towards the bottom
+        &::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-image: linear-gradient(var(--nw-grid) 1px, transparent 1px), linear-gradient(90deg, var(--nw-grid) 1px, transparent 1px);
+            background-size: 56px 56px;
+            -webkit-mask-image: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 72%);
+            mask-image: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 72%);
+            animation: news-grid 70s linear infinite;
+        }
+        u {
+            position: absolute;
+            inset: 0 auto 0 0;
+            width: 34vw;
+            background: linear-gradient(90deg, transparent, var(--nw-sweep), transparent);
+            transform: translateX(-60%) skewX(-18deg);
+            animation: news-sweep 16s ease-in-out infinite;
+        }
+    }
+
+    // ---- header: a card with the title and the live clock
     &__head {
+        position: relative;
+        isolation: isolate;
         display: flex;
         flex-wrap: wrap;
-        align-items: flex-end;
+        align-items: center;
         justify-content: space-between;
-        gap: 6px 12px;
-        margin-bottom: 12px;
+        gap: 10px 24px;
+        margin-bottom: 14px;
+        padding: 14px 18px;
+        overflow: hidden;
+        border: 1px solid var(--nw-line);
+        border-radius: 14px;
+        background: var(--nw-surface), var(--nw-card);
+        box-shadow: var(--nw-hi), var(--nw-deep);
 
-        > div:first-child {
-            flex: 1 1 260px;
-            min-width: 0;
+        &::before {
+            content: '';
+            position: absolute;
+            inset: 0 0 auto 0;
+            z-index: -1;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--nw-gold) 50%, transparent);
+            opacity: 0.55;
         }
+        &::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            background: radial-gradient(360px 140px at 0% 0%, var(--nw-gold-soft), transparent 70%);
+        }
+    }
+    &__head-text {
+        flex: 1 1 260px;
+        min-width: 0;
     }
     &__title {
         margin: 0;
@@ -90,26 +187,38 @@
         text-overflow: ellipsis;
         white-space: nowrap;
     }
-    &__status {
+    &__now {
         display: flex;
-        align-items: center;
-        gap: 10px;
-        flex: none;
-        color: var(--nw-muted);
-        font-size: 11px;
-    }
-    &__link {
-        padding: 0;
-        border: 0;
-        background: none;
-        color: var(--nw-gold);
-        font-weight: 500;
-        cursor: pointer;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 1px;
+        font-variant-numeric: tabular-nums;
 
-        &:disabled {
-            opacity: 0.55;
-            cursor: default;
+        @media (max-width: 560px) {
+            align-items: flex-start;
+            width: 100%;
+            padding-top: 10px;
+            border-top: 1px solid var(--nw-line);
         }
+    }
+    &__now-time {
+        background: linear-gradient(180deg, var(--nw-ink) 35%, var(--nw-gold));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        -webkit-text-fill-color: transparent;
+        filter: drop-shadow(0 0 12px var(--nw-gold-soft));
+        font-size: 28px;
+        font-weight: 200;
+        letter-spacing: -0.01em;
+        line-height: 1.1;
+    }
+    &__now-date {
+        font-size: 12px;
+    }
+    &__now-zone {
+        color: var(--nw-muted);
+        font-size: 10.5px;
     }
     &__notice {
         margin: 0 0 10px;
@@ -296,10 +405,23 @@
         }
     }
     &__mini {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow: hidden;
+
+        @media (max-width: 700px) {
+            flex: none;
+            overflow: visible;
+        }
+    }
+    &__mini .news__upnext {
+        margin-top: 12px;
+    }
+    &__mini-in {
         display: flex;
         flex-direction: column;
         gap: 6px;
-        margin: 14px 0 12px;
+        margin: 12px 0 0;
 
         > small {
             color: var(--nw-muted);
@@ -341,7 +463,7 @@
         }
     }
     &__upnext {
-        margin: auto 0 0;
+        margin: 0;
         padding-top: 10px;
         padding: 0;
         list-style: none;
@@ -637,6 +759,169 @@
         margin: 8px 0 0;
         color: var(--nw-muted);
         font-style: italic;
+    }
+
+    // ---- the live chart: fills the spare space of the Outlook card
+    &__chart {
+        position: relative;
+        flex: 1 1 0;
+        min-height: 0;
+        margin-top: 12px;
+        overflow: hidden;
+        border: 1px solid var(--nw-line);
+        border-radius: 12px;
+        background: linear-gradient(180deg, var(--nw-inset), transparent), var(--nw-chart-bg);
+        box-shadow: var(--nw-hi);
+
+        @media (max-width: 700px) {
+            flex: none;
+            height: 230px;
+        }
+        &.is-off {
+            margin-top: 0;
+            border-color: transparent;
+            background: none;
+            box-shadow: none;
+        }
+        svg {
+            position: absolute;
+            inset: 0;
+            display: block;
+        }
+    }
+    &__chart-top {
+        position: absolute;
+        inset: 8px 10px auto;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 1px 8px;
+        pointer-events: none;
+    }
+    &__chart-pair {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--nw-muted);
+        font-size: 10.5px;
+    }
+    &__live-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--nw-up);
+        animation: news-live-dot 1.8s ease-out infinite;
+    }
+    &__chart-dir {
+        font-size: 12px;
+        font-weight: 500;
+        text-align: right;
+
+        &--up {
+            color: var(--nw-up);
+        }
+        &--down {
+            color: var(--nw-down);
+        }
+        &--flat {
+            color: var(--nw-muted);
+        }
+    }
+    &__chart-basis {
+        grid-column: 1 / -1;
+        overflow: hidden;
+        color: var(--nw-muted);
+        font-size: 10.5px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    &__chart-msg {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        margin: 0;
+        color: var(--nw-muted);
+    }
+    &__chart-grid {
+        stroke: var(--nw-line);
+        stroke-dasharray: 2 4;
+    }
+    &__chart-axis {
+        fill: var(--nw-muted);
+        font-size: 9px;
+    }
+    &__chart-release {
+        stroke: var(--nw-gold);
+        stroke-dasharray: 3 3;
+        opacity: 0.8;
+    }
+    &__candle {
+        line {
+            stroke-width: 1;
+        }
+        &--up {
+            line {
+                stroke: var(--nw-up);
+            }
+            rect {
+                fill: var(--nw-up);
+            }
+        }
+        &--down {
+            line {
+                stroke: var(--nw-down);
+            }
+            rect {
+                fill: var(--nw-down);
+            }
+        }
+    }
+    &__chart-last {
+        stroke: var(--nw-gold);
+        stroke-dasharray: 3 3;
+        opacity: 0.6;
+    }
+    &__chart-arrow {
+        line {
+            stroke-width: 1.6;
+            stroke-dasharray: 5 4;
+            animation: news-march 1s linear infinite;
+        }
+        &--up {
+            line {
+                stroke: var(--nw-up);
+            }
+            polygon {
+                fill: var(--nw-up);
+            }
+        }
+        &--down {
+            line {
+                stroke: var(--nw-down);
+            }
+            polygon {
+                fill: var(--nw-down);
+            }
+        }
+    }
+    &__chart-dot {
+        fill: var(--nw-gold);
+    }
+    &__chart-ping {
+        fill: none;
+        stroke: var(--nw-gold);
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: news-ping 2s ease-out infinite;
+    }
+    &__chart-tag {
+        fill: var(--nw-gold);
+    }
+    &__chart-tagtext {
+        fill: #1a1405;
+        font-size: 9.5px;
+        font-weight: 600;
     }
 
     // ---- the week
@@ -1057,11 +1342,72 @@
     --nw-hi: inset 0 1px 0 rgba(255, 255, 255, 0.07);
     --nw-deep: 0 14px 30px -18px rgba(0, 0, 0, 0.8), 0 2px 6px rgba(0, 0, 0, 0.25);
     --nw-lift: 0 16px 32px -14px rgba(0, 0, 0, 0.85), 0 0 22px -8px var(--nw-gold);
-    --nw-glow-a: rgba(220, 185, 110, 0.13);
-    --nw-glow-b: rgba(86, 120, 255, 0.1);
+    --nw-orb-a: rgba(220, 185, 110, 0.17);
+    --nw-orb-b: rgba(86, 120, 255, 0.15);
+    --nw-orb-c: rgba(150, 90, 230, 0.12);
+    --nw-grid: rgba(255, 255, 255, 0.045);
+    --nw-sweep: rgba(255, 255, 255, 0.045);
+    --nw-chart-bg: rgba(4, 8, 18, 0.5);
     --nw-cc-l: 72%;
 }
 
+@keyframes news-drift-a {
+    to {
+        transform: translate3d(9vw, 8vh, 0) scale(1.18);
+    }
+}
+@keyframes news-drift-b {
+    to {
+        transform: translate3d(-8vw, 10vh, 0) scale(1.12);
+    }
+}
+@keyframes news-drift-c {
+    to {
+        transform: translate3d(7vw, -10vh, 0) scale(1.2);
+    }
+}
+@keyframes news-grid {
+    to {
+        background-position: 56px 56px, 56px 56px;
+    }
+}
+@keyframes news-sweep {
+    0%,
+    55% {
+        opacity: 0;
+        transform: translateX(-60%) skewX(-18deg);
+    }
+    62% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translateX(330%) skewX(-18deg);
+    }
+}
+@keyframes news-live-dot {
+    0% {
+        box-shadow: 0 0 0 0 var(--nw-up);
+    }
+    100% {
+        box-shadow: 0 0 0 7px transparent;
+    }
+}
+@keyframes news-ping {
+    from {
+        opacity: 0.9;
+        transform: scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: scale(3.4);
+    }
+}
+@keyframes news-march {
+    to {
+        stroke-dashoffset: -18;
+    }
+}
 @keyframes news-live {
     0% {
         box-shadow: var(--nw-hi), var(--nw-deep), 0 0 0 0 rgba(236, 112, 121, 0.45);
@@ -1096,7 +1442,13 @@
     }
     .news__overlay,
     .news__modal,
-    .news__tile.is-live {
+    .news__tile.is-live,
+    .news__bg i,
+    .news__bg u,
+    .news__bg::after,
+    .news__live-dot,
+    .news__chart-ping,
+    .news__chart-arrow line {
         animation: none;
     }
 }
