@@ -9,6 +9,7 @@
 // The table is created the first time it is needed. Everything is plain CommonJS; the callers fail open.
 
 const deriv = require('./deriv');
+const { normTitle } = require('./news-model-core');
 
 // currency -> [deriv symbol, +1 when the currency is the first of the pair, -1 when it is the second]
 const PAIRS = {
@@ -184,4 +185,98 @@ async function history(sql, limit = 300) {
     }));
 }
 
-module.exports = { PAIRS, record, resolve, history, computePath, outcomeOf, ensureTable };
+// ---- actual numbers, sent by the MT5 robot (mt5/EpmNewsActuals.mq5) the moment MT5's calendar has them
+
+async function ensureActualsTable(sql) {
+    if (prepared.has(sql)) return;
+    await ensureTable(sql);
+    await sql`
+        CREATE TABLE IF NOT EXISTS news_actuals (
+            id          TEXT PRIMARY KEY,
+            event_time  BIGINT NOT NULL,
+            currency    TEXT NOT NULL,
+            title       TEXT NOT NULL,
+            actual      TEXT,
+            forecast    TEXT,
+            previous    TEXT,
+            received_at BIGINT NOT NULL
+        )
+    `;
+}
+
+/** items: [{ t: epoch seconds (GMT), c: 'USD', n: 'Core Retail Sales m/m', a: '0.3%', f: '-0.1%', p: '0.6%' }] */
+async function saveActuals(sql, items, now) {
+    await ensureActualsTable(sql);
+    const clean = (Array.isArray(items) ? items : [])
+        .filter(i => i && Number.isFinite(Number(i.t)) && /^[A-Z]{3}$/.test(String(i.c || '')) && i.n && i.a !== undefined && String(i.a) !== '')
+        .slice(0, 100);
+    for (let i = 0; i < clean.length; i += 8) {
+        await Promise.all(clean.slice(i, i + 8).map(it => {
+            const t = Math.floor(Number(it.t));
+            const title = String(it.n).slice(0, 160);
+            const id = `${t}|${it.c}|${normTitle(title)}`;
+            return sql`
+                INSERT INTO news_actuals (id, event_time, currency, title, actual, forecast, previous, received_at)
+                VALUES (${id}, ${t}, ${it.c}, ${title}, ${String(it.a).slice(0, 24)}, ${String(it.f || '').slice(0, 24)}, ${String(it.p || '').slice(0, 24)}, ${now})
+                ON CONFLICT (id) DO UPDATE SET actual = EXCLUDED.actual, forecast = EXCLUDED.forecast, previous = EXCLUDED.previous, received_at = EXCLUDED.received_at
+            `;
+        }));
+    }
+    return clean.length;
+}
+
+async function loadActuals(sql, from, to) {
+    await ensureActualsTable(sql);
+    return sql`SELECT event_time, currency, title, actual FROM news_actuals WHERE event_time >= ${from} AND event_time <= ${to}`;
+}
+
+const tokens = t => new Set(normTitle(t).split(' ').filter(Boolean));
+const jaccard = (a, b) => {
+    let both = 0;
+    a.forEach(x => b.has(x) && both++);
+    return both / (a.size + b.size - both || 1);
+};
+
+/** Puts `actual` on every calendar event that MT5 has reported (same currency, same minute or so, same name). Returns how many matched. */
+function attachActuals(events, rows) {
+    const used = new Set();
+    let n = 0;
+    const near = (e, r) => r.currency === e.currency && Math.abs(Number(r.event_time) - e.time) <= 180;
+    // the same name first (Core Retail Sales and Retail Sales come out together, so they must not be mixed up) ...
+    for (const e of events) {
+        const r = rows.find(x => !used.has(x) && near(e, x) && normTitle(x.title) === normTitle(e.title));
+        if (r) {
+            used.add(r);
+            e.actual = r.actual;
+            n++;
+        }
+    }
+    // ... then a very close name (the two calendars spell a few names differently), never across "core"
+    for (const e of events) {
+        if (e.actual !== undefined) continue;
+        const want = tokens(e.title);
+        let best = null;
+        let bestScore = 0;
+        for (const r of rows) {
+            if (used.has(r) || !near(e, r)) continue;
+            const have = tokens(r.title);
+            if (want.has('core') !== have.has('core')) continue;
+            const j = jaccard(want, have);
+            if (j > bestScore) {
+                bestScore = j;
+                best = r;
+            }
+        }
+        if (best && bestScore >= 0.8) {
+            used.add(best);
+            e.actual = best.actual;
+            n++;
+        }
+    }
+    return n;
+}
+
+module.exports = {
+    saveActuals,
+    loadActuals,
+    attachActuals, PAIRS, record, resolve, history, computePath, outcomeOf, ensureTable };

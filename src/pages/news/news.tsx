@@ -62,6 +62,7 @@ interface NewsEvent {
     impact: 'high' | 'medium' | 'low';
     forecast: string;
     previous: string;
+    actual?: string; // the real number, sent by the MT5 robot when MT5's calendar has it
     kind?: string;
     ai?: AiNote;
     learned?: Learned;
@@ -175,6 +176,27 @@ const headlineMood = (list: Headline[] | undefined, currency: string) => {
 const ago = (sec: number, now: number) => {
     const m = Math.max(0, Math.floor((now - sec) / 60));
     return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
+};
+
+interface Post {
+    id: string;
+    text: string;
+    link: string;
+    time: number;
+    topics: string[];
+    tags: string[];
+    note: string;
+}
+
+/** The real number against the forecast: which way it came in, and what that usually does to the currency. */
+const surpriseOf = (e: NewsEvent): { dir: 'up' | 'down' | 'flat'; text: string } | null => {
+    const a = numberOf(e.actual || '');
+    const f = numberOf(e.forecast);
+    if (a === null || f === null) return null;
+    if (a === f) return { dir: 'flat', text: 'In line with the forecast' };
+    const lifts = e.kind !== 'jobless';
+    const higher = a > f;
+    return { dir: higher === lifts ? 'up' : 'down', text: `${higher ? 'Above' : 'Below'} the forecast, usually ${higher === lifts ? 'good' : 'bad'} for ${e.currency}` };
 };
 
 // each currency gets its own tint, so a row can be told apart at a glance
@@ -318,6 +340,13 @@ const ReleaseModal = ({ release, now, headlines, onClose }: { release: Release; 
                                         <b>{e.forecast || '-'}</b>
                                     </span>
                                     <span className={`news__expect-text news__expect-text--${x.dir}`}>{x.text}</span>
+                                    {e.actual && (
+                                        <span className={`news__actual news__actual--${surpriseOf(e)?.dir || 'flat'}`}>
+                                            <small>Actual</small>
+                                            <b>{e.actual}</b>
+                                            <em>{surpriseOf(e)?.text || 'Released'}</em>
+                                        </span>
+                                    )}
                                 </div>
                                 {e.ai ? (
                                     <>
@@ -942,6 +971,7 @@ const News = () => {
     const [currency, setCurrency] = useState('ALL');
     const [open, setOpen] = useState<string | null>(null);
     const [histAnchor, setHistAnchor] = useState<Anchor | null>(null);
+    const [posts, setPosts] = useState<Post[]>([]);
     const closeHistory = useCallback(() => setHistAnchor(null), []);
     const showHistory = histAnchor !== null;
     const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
@@ -961,9 +991,30 @@ const News = () => {
         }
     }, []);
 
+    // Trump's public posts, checked every minute while the page is in view (everybody sees them at the same time)
+    useEffect(() => {
+        let alive = true;
+        const readPosts = async () => {
+            if (typeof document !== 'undefined' && document.hidden) return;
+            try {
+                const res = await fetch('/api/news?posts=1');
+                const body = await res.json().catch(() => null);
+                if (alive && res.ok && body && Array.isArray(body.posts)) setPosts(body.posts as Post[]);
+            } catch (e) {
+                /* the posts are a bonus: a failed read changes nothing */
+            }
+        };
+        readPosts();
+        const t = setInterval(readPosts, 60 * 1000);
+        return () => {
+            alive = false;
+            clearInterval(t);
+        };
+    }, []);
+
     useEffect(() => {
         load();
-        const refresh = setInterval(load, 10 * 60 * 1000);
+        const refresh = setInterval(load, 60 * 1000);
         const tick = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
         return () => {
             clearInterval(refresh);
@@ -1321,6 +1372,11 @@ const News = () => {
                                 ) : first.forecast || first.previous ? (
                                     <>
                                         {first.previous || '-'} <i className={`news__arrow news__arrow--${x.dir}`}>{ARROW[x.dir]}</i> {first.forecast || '-'}
+                                        {first.actual && (
+                                            <b className={`news__actual-tag news__actual-tag--${surpriseOf(first)?.dir || 'flat'}`} title={surpriseOf(first)?.text}>
+                                                Actual {first.actual}
+                                            </b>
+                                        )}
                                     </>
                                 ) : (
                                     x.text
@@ -1330,6 +1386,36 @@ const News = () => {
                     );
                 })}
             </div>
+
+            {posts.filter(p => currency === 'ALL' || p.tags.includes(currency)).length > 0 && (
+                <section className='news__heads' aria-label='Trump posts'>
+                    <h3 className='news__list-title' title='Public posts, read every minute. Everybody sees them at the same time. This is not early access.'>
+                        Trump posts{currency !== 'ALL' ? ` · ${currency}` : ''}
+                    </h3>
+                    <div className='news__heads-grid'>
+                        {posts
+                            .filter(p => currency === 'ALL' || p.tags.includes(currency))
+                            .slice(0, 6)
+                            .map(p => (
+                                <a key={p.id} className='news__head-card news__head-card--flat news__post' href={p.link || undefined} target='_blank' rel='noreferrer'>
+                                    <span className='news__heads-text news__post-text'>{p.text}</span>
+                                    {p.note && <span className='news__post-note'>{p.note}</span>}
+                                    <span className='news__heads-meta'>
+                                        {p.tags.slice(0, 3).map(t => (
+                                            <b key={t} className='news__cc' style={tint(t)}>
+                                                {t}
+                                            </b>
+                                        ))}
+                                        {now - p.time < 600 && <b className='news__new'>New</b>}
+                                        <span>
+                                            {p.topics[0]} · {ago(p.time, now)}
+                                        </span>
+                                    </span>
+                                </a>
+                            ))}
+                    </div>
+                </section>
+            )}
 
             {data && data.headlines && data.headlines.length > 0 && (
                 <section className='news__heads' aria-label='Headlines'>

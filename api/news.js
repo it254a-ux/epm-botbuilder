@@ -12,7 +12,9 @@ const { learnedFor } = require('./_lib/news-model-core');
 const { loadHeadlines } = require('./_lib/headlines');
 const { predict } = require('./_lib/news-predict');
 const track = require('./_lib/news-track');
+const { loadPosts } = require('./_lib/trump-posts');
 const { getDb, dbConfigured } = require('./_lib/db');
+const { authorised } = require('./_lib/signals-auth');
 
 /** The back-tested past releases (made by scripts/build-news-backtest.js), newest first. */
 function backtestRows() {
@@ -145,6 +147,28 @@ async function loadNotes(events, now) {
 }
 
 module.exports = async function handler(req, res) {
+    // MT5 sends the actual number of each release here the moment the calendar has it (mt5/EpmNewsActuals.mq5)
+    if (req.method === 'POST') {
+        res.setHeader('Cache-Control', 'no-store');
+        if (!authorised(req)) {
+            res.status(401).json({ error: 'Unauthorised' });
+            return;
+        }
+        if (!dbConfigured()) {
+            res.status(503).json({ error: 'No database' });
+            return;
+        }
+        try {
+            let body = req.body;
+            if (typeof body === 'string') body = JSON.parse(body);
+            const saved = await track.saveActuals(getDb(), body && body.items, Math.floor(Date.now() / 1000));
+            res.status(200).json({ saved });
+        } catch (err) {
+            console.error('news actuals error:', err);
+            res.status(400).json({ error: 'Could not save the numbers' });
+        }
+        return;
+    }
     if (req.method !== 'GET') {
         res.status(405).json({ error: 'Method not allowed' });
         return;
@@ -169,6 +193,13 @@ module.exports = async function handler(req, res) {
             }
             return;
         }
+        // Trump's public posts, read every minute by the page (not early access: everybody sees them at the same time)
+        if (req.query && req.query.posts) {
+            const { posts, ok } = await loadPosts(nowMs);
+            res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=60');
+            res.status(200).json({ posts, ok, now: Math.floor(nowMs / 1000) });
+            return;
+        }
         const feed = await loadFeed(nowMs);
         const [ai, heads] = await Promise.all([
             loadNotes(feed.events, Math.floor(nowMs / 1000)),
@@ -176,6 +207,16 @@ module.exports = async function handler(req, res) {
         ]);
         // the AI note when there is one, otherwise the plain-rules outlook, so every high / medium release has content
         // plus what the site's own engine learned from history (scripts/train-news-engine.js), when it has enough releases
+        // the real numbers MT5 has sent for releases that already happened (best effort)
+        if (dbConfigured()) {
+            try {
+                const nowS = Math.floor(nowMs / 1000);
+                const rows = await Promise.race([track.loadActuals(getDb(), nowS - 8 * 86400, nowS + 3600), new Promise(r => setTimeout(() => r([]), 2500))]);
+                track.attachActuals(feed.events, rows);
+            } catch (err) {
+                console.error('news actuals load:', err && err.message);
+            }
+        }
         const events = feed.events.map(base => {
             const e = { ...base, kind: kindOf(base.title) };
             if (e.impact === 'low') return e;
@@ -192,7 +233,7 @@ module.exports = async function handler(req, res) {
                 new Promise(r => setTimeout(r, 4000)),
             ]);
         }
-        res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+        res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=120');
         res.status(200).json({ events, feed: feed.status, ai: ai.status, now: Math.floor(nowMs / 1000), headlines: heads.items || [], model: { releases: model.releases || 0, from: model.from || '', to: model.to || '' } });
     } catch (err) {
         console.error('news error:', err);

@@ -1260,6 +1260,74 @@
         font-size: 8px;
     }
 
+    // ---- actual number and Trump posts
+    &__actual {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 6px;
+        padding: 3px 10px;
+        border: 1px solid var(--nw-line);
+        border-radius: 8px;
+        background: var(--nw-inset);
+
+        small {
+            color: var(--nw-muted);
+        }
+        b {
+            font-size: 14px;
+            font-weight: 600;
+        }
+        em {
+            font-style: normal;
+            font-size: 11px;
+        }
+        &--up {
+            border-color: color-mix(in srgb, var(--nw-up) 50%, transparent);
+            b,
+            em {
+                color: var(--nw-up);
+            }
+        }
+        &--down {
+            border-color: color-mix(in srgb, var(--nw-down) 50%, transparent);
+            b,
+            em {
+                color: var(--nw-down);
+            }
+        }
+    }
+    &__actual-tag {
+        margin-left: 6px;
+        font-weight: 600;
+
+        &--up {
+            color: var(--nw-up);
+        }
+        &--down {
+            color: var(--nw-down);
+        }
+    }
+    &__post-text {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        overflow: hidden;
+    }
+    &__post-note {
+        color: var(--nw-muted);
+        font-size: 10.5px;
+    }
+    &__new {
+        padding: 0 6px;
+        border-radius: 999px;
+        background: var(--nw-gold);
+        color: #1a1405;
+        font-size: 9.5px;
+        font-weight: 700;
+        animation: news-pulse 1.6s ease-in-out infinite;
+    }
+
     // ---- the week
     &__bar {
         display: flex;
@@ -1756,6 +1824,7 @@
     .news__modal,
     .news__tile.is-live,
     .news__track,
+    .news__new,
     .news__bg i,
     .news__bg u,
     .news__bg::after {
@@ -1771,5 +1840,11 @@
     to {
         opacity: 1;
         transform: none;
+    }
+}
+
+@keyframes news-pulse {
+    50% {
+        opacity: 0.55;
     }
 }

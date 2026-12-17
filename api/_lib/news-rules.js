@@ -42,7 +42,7 @@ const GENERIC = {
 };
 
 const numberOf = s => {
-    const m = /-?\d+(\.\d+)?/.exec(String(s || '').replace(/,/g, ''));
+    const m = /-?\d+(\.\d+)?/.exec((typeof s === 'number' ? String(s) : String(s || '')).replace(/,/g, ''));
     return m ? parseFloat(m[0]) : null;
 };
 
