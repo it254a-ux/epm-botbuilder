@@ -802,6 +802,126 @@ const TrackItem = ({ row }: { row: TrackRow }) => {
     );
 };
 
+interface Reaction {
+    dir: number; // 1 buy the currency, -1 sell it, 0 in line
+    above: boolean;
+    basis: string;
+    move: number | null; // usual move in percent, 15 minutes after
+}
+
+/** The call the moment the real number is out: above or below the forecast, and what that usually did to the currency. */
+const reactionFor = (e: NewsEvent): Reaction | null => {
+    const a = numberOf(e.actual || '');
+    const f = numberOf(e.forecast);
+    if (a === null || f === null) return null;
+    if (a === f) return { dir: 0, above: false, basis: 'In line with the forecast, so a quiet reaction is likely.', move: null };
+    const above = a > f;
+    const lifts = e.kind !== 'jobless';
+    const bucket = e.learned ? (above ? e.learned.above : e.learned.below) : null;
+    if (bucket && bucket.n >= 3) {
+        const dir = bucket.up / bucket.n >= 0.5 ? 1 : -1;
+        return {
+            dir,
+            above,
+            basis: `${e.currency} got stronger in ${bucket.up} of ${bucket.n} past releases that came in ${above ? 'above' : 'below'} the forecast.`,
+            move: Math.abs(bucket.avg15) || bucket.typical15 || null,
+        };
+    }
+    const dir = above === lifts ? 1 : -1;
+    return {
+        dir,
+        above,
+        basis: `${above ? 'Above' : 'Below'} the forecast usually ${dir > 0 ? 'lifts' : 'weighs on'} ${e.currency}.`,
+        move: e.learned && e.learned.all ? e.learned.all.typical15 || null : null,
+    };
+};
+
+/** The "After release" pop-up (opens at its button): the call for each release of the last hours, as soon as MT5 has sent the number. */
+const ReactionPop = ({ anchor, onClose, events, now }: { anchor: Anchor; onClose: () => void; events: NewsEvent[]; now: number }) => {
+    useEffect(() => {
+        const onKey = (ev: KeyboardEvent) => ev.key === 'Escape' && onClose();
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
+    const list = events
+        .filter(e => e.impact !== 'low' && e.time <= now && now - e.time <= 3 * 3600 && (e.actual || now - e.time <= 600))
+        .sort((a, b) => b.time - a.time)
+        .slice(0, 6);
+    const narrow = typeof window !== 'undefined' && window.innerWidth < 700;
+    const style: CSSProperties = narrow
+        ? { top: 10, left: 10, right: 10, maxHeight: 'calc(100vh - 20px)' }
+        : { top: anchor.top, right: Math.max(12, anchor.right), maxHeight: `calc(100vh - ${anchor.top + 14}px)` };
+    return (
+        <>
+            <div className='news__track-back' onClick={onClose} aria-hidden='true' />
+            <section className='news__track news__track--sm' style={style} role='dialog' aria-label='The call after the release'>
+                <div className='news__track-head'>
+                    <h3 className='news__card-title'>After release</h3>
+                    <button type='button' className='news__track-x' onClick={onClose} aria-label='Close'>
+                        &times;
+                    </button>
+                </div>
+                {list.length === 0 && (
+                    <p className='news__muted'>
+                        Nothing was released in the last 3 hours. The call appears here the moment MT5 sends the real number.
+                    </p>
+                )}
+                <ul className='news__react-list'>
+                    {list.map(e => {
+                        const r = e.actual ? reactionFor(e) : null;
+                        const sp = surpriseOf(e);
+                        const pairs = e.ai && e.ai.pairs ? e.ai.pairs : undefined;
+                        return (
+                            <li key={e.id} className='news__react-item'>
+                                <div className='news__react-top'>
+                                    <b className='news__cc' style={tint(e.currency)}>
+                                        {e.currency}
+                                    </b>
+                                    <b className='news__react-name'>{e.title}</b>
+                                    <span className='news__muted'>{ago(e.time, now)}</span>
+                                </div>
+                                {!e.actual && <p className='news__react-wait'>Waiting for the real number from MT5...</p>}
+                                {e.actual && (
+                                    <>
+                                        <div className='news__react-nums'>
+                                            <span>
+                                                <small>Forecast</small> <b>{e.forecast || '-'}</b>
+                                            </span>
+                                            <span className={`news__actual news__actual--${sp ? sp.dir : 'flat'}`}>
+                                                <small>Actual</small> <b>{e.actual}</b>
+                                            </span>
+                                        </div>
+                                        {r && (
+                                            <>
+                                                <div className={`news__react-call news__react-call--${r.dir > 0 ? 'up' : r.dir < 0 ? 'down' : 'flat'}`}>
+                                                    {r.dir > 0 ? `${ARROW.up} BUY ${e.currency}` : r.dir < 0 ? `${ARROW.down} SELL ${e.currency}` : `${ARROW.flat} No surprise`}
+                                                    {r.move ? <small> usually about {r.move.toFixed(2)}% in 15 min</small> : null}
+                                                </div>
+                                                <p className='news__predict-basis'>{r.basis}</p>
+                                                {r.dir !== 0 && (
+                                                    <ul className='news__predict-grid'>
+                                                        {marketCalls(e.currency, r.dir, e.kind, pairs).map(c => (
+                                                            <li key={c.name}>
+                                                                <span>{c.name}</span>
+                                                                <b className={`news__side news__side--${c.side.toLowerCase()}`}>{c.side}</b>
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                )}
+                                            </>
+                                        )}
+                                    </>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+                <p className='news__track-note'>The first seconds after a release are fast and spreads are wide, so wait for the price to settle before you enter.</p>
+            </section>
+        </>
+    );
+};
+
 type TrackTab = 'kind' | 'currency' | 'all';
 type TrackSource = 'live' | 'backtest';
 const SHOW_STEP = 24;
@@ -971,18 +1091,21 @@ const News = () => {
     const [currency, setCurrency] = useState('ALL');
     const [open, setOpen] = useState<string | null>(null);
     const [histAnchor, setHistAnchor] = useState<Anchor | null>(null);
+    const [reactAnchor, setReactAnchor] = useState<Anchor | null>(null);
+    const closeReact = useCallback(() => setReactAnchor(null), []);
     const [posts, setPosts] = useState<Post[]>([]);
     const closeHistory = useCallback(() => setHistAnchor(null), []);
     const showHistory = histAnchor !== null;
     const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
     const stacked = useStacked();
+    const recentRelease = !!data && data.events.some(e => e.impact !== 'low' && e.time <= now && now - e.time <= 2 * 3600 && (e.actual || now - e.time <= 600));
     const weekRef = useRef<HTMLDivElement>(null);
     const [boxWidth, setBoxWidth] = useState(0);
 
-    const load = useCallback(async () => {
+    const load = useCallback(async (fresh?: unknown) => {
         setError('');
         try {
-            const res = await fetch('/api/news');
+            const res = await fetch(fresh === true ? `/api/news?t=${Date.now()}` : '/api/news');
             const body = await res.json().catch(() => null);
             if (!res.ok || !body) throw new Error((body && body.error) || 'The news could not be loaded.');
             setData(body as NewsReply);
@@ -1020,6 +1143,18 @@ const News = () => {
             clearInterval(refresh);
             clearInterval(tick);
         };
+    }, [load]);
+
+    // around a release the page looks every 5 seconds, so the real number shows as soon as MT5 has sent it
+    const hotRef = useRef(false);
+    useEffect(() => {
+        hotRef.current = !!data && data.events.some(e => e.impact !== 'low' && e.time - now <= 60 && now - e.time <= 600 && !e.actual);
+    }, [data, now]);
+    useEffect(() => {
+        const t = setInterval(() => {
+            if (hotRef.current && !(typeof document !== 'undefined' && document.hidden)) load(true);
+        }, 5000);
+        return () => clearInterval(t);
     }, [load]);
 
     useEffect(() => {
@@ -1244,9 +1379,23 @@ const News = () => {
                     <article className='news__card'>
                         <div className='news__card-head'>
                             <h3 className='news__card-title'>Outlook</h3>
+                            <button
+                                type='button'
+                                className={`news__hist-btn news__react-btn${reactAnchor ? ' is-on' : ''}${recentRelease ? ' is-live' : ''}`}
+                                aria-expanded={reactAnchor !== null}
+                                onClick={ev => {
+                                    if (reactAnchor) return setReactAnchor(null);
+                                    const r = ev.currentTarget.getBoundingClientRect();
+                                    setHistAnchor(null);
+                                    setReactAnchor({ top: Math.round(r.bottom + 8), right: Math.round(window.innerWidth - r.right) });
+                                }}>
+                                <i className='news__live-dot' aria-hidden='true' />
+                                After release
+                            </button>
                             <button type='button' className={`news__hist-btn${showHistory ? ' is-on' : ''}`} aria-expanded={showHistory} onClick={ev => {
                                     if (showHistory) return setHistAnchor(null);
                                     const r = ev.currentTarget.getBoundingClientRect();
+                                    setReactAnchor(null);
                                     setHistAnchor({ top: Math.round(r.bottom + 8), right: Math.round(window.innerWidth - r.right) });
                                 }}>
                                 History
@@ -1294,6 +1443,7 @@ const News = () => {
             )}
 
             {histAnchor && <TrackRecord anchor={histAnchor} onClose={closeHistory} />}
+            {reactAnchor && <ReactionPop anchor={reactAnchor} onClose={closeReact} events={data ? data.events : []} now={now} />}
 
             <div className='news__bar'>
                 <h3 className='news__list-title'>This week</h3>

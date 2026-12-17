@@ -1328,6 +1328,89 @@
         animation: news-pulse 1.6s ease-in-out infinite;
     }
 
+    // ---- After release button and pop-up
+    &__react-btn {
+        .news__live-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--nw-muted);
+        }
+        &.is-live {
+            border-color: color-mix(in srgb, var(--nw-up) 55%, transparent);
+            color: var(--nw-up);
+            background: color-mix(in srgb, var(--nw-up) 12%, transparent);
+
+            .news__live-dot {
+                background: var(--nw-up);
+                animation: news-pulse 1.2s ease-in-out infinite;
+            }
+        }
+    }
+    &__track--sm {
+        width: min(560px, calc(100vw - 24px));
+    }
+    &__react-list {
+        display: grid;
+        gap: 10px;
+        margin: 0 0 8px;
+        padding: 0;
+        list-style: none;
+    }
+    &__react-item {
+        display: grid;
+        gap: 6px;
+        padding: 10px 12px;
+        border: 1px solid var(--nw-line);
+        border-radius: 12px;
+        background: var(--nw-inset);
+    }
+    &__react-top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        .news__muted {
+            margin-left: auto;
+            white-space: nowrap;
+        }
+    }
+    &__react-name {
+        min-width: 0;
+        font-weight: 500;
+    }
+    &__react-wait {
+        margin: 0;
+        color: var(--nw-gold);
+        animation: news-pulse 1.6s ease-in-out infinite;
+    }
+    &__react-nums {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+
+        small {
+            color: var(--nw-muted);
+        }
+    }
+    &__react-call {
+        font-size: 16px;
+        font-weight: 600;
+
+        small {
+            color: var(--nw-muted);
+            font-size: 11px;
+            font-weight: 300;
+        }
+        &--up {
+            color: var(--nw-up);
+        }
+        &--down {
+            color: var(--nw-down);
+        }
+    }
+
     // ---- the week
     &__bar {
         display: flex;
