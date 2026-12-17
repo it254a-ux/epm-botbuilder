@@ -15,6 +15,8 @@
 input bool   SendToTradingBot = true;                           // when TradeEnabled is false: hand each signal to the EpmTradingBot, which opens the trade
 input bool   TradeEnabled   = false;                                // false = only draw and log signals (Stage 1). true = open trades
 input string MarketMap      = "US 500=US SP 500;US Tech 100=US Tech 100;Wall Street 30=Wall Street 30;USD/CHF=USDCHF=0.01;NZD/USD=NZDUSD=0.01"; // signal name=MT5 symbol[=lots]
+input string WatchOnlyMap   = "Australia 200=Australia 200;China H Shares=China H Shares;Europe 50=Europe 50;France 40=France 40;Germany 40=Germany 40;Hong Kong 50=Hong Kong 50;Japan 225=Japan 225;Netherlands 25=Netherlands 25;Spain 35=Spain 35;Swiss 20=Swiss 20;UK 100=UK 100;US Mid Cap 400=US Mid Cap 400;US Small Cap 2000=US Small Cap 2000"; // markets that are only STUDIED: never sent, never traded. Their signals are followed quietly and written to EpmShadowResults.csv
+input bool   StudyMarkets   = false;                                // true = this chart also watches every market in WatchOnlyMap (study only). Turn it on in ONE extra copy of the robot, placed on a UK 100 chart (not on a market you trade)
 input double Lots           = 0.1;                                  // trade size when the map has no size for this market
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
 input int    FreshSeconds   = 120;                                   // a touch of the entry older than this is too late
@@ -996,6 +998,8 @@ CTrade   trade;
 double   g_levels[];
 string   g_names[];
 string   g_symbols[];
+bool     g_watchOnly[];                  // true = studied only (WatchOnlyMap)
+bool IsWatchOnly(string sym) { for(int i = 0; i < ArraySize(g_symbols); i++) if(g_symbols[i] == sym) return g_watchOnly[i]; return false; }
 double   g_lots[];
 string   g_name;          // this chart's market name (as the site calls it)
 double   g_myLots;
@@ -1027,6 +1031,13 @@ void LoadMap()
    ArrayResize(g_names, 0);
    ArrayResize(g_symbols, 0);
    ArrayResize(g_lots, 0);
+   ArrayResize(g_watchOnly, 0);
+   int nMain = n;
+   string wpairs[];
+   int nw = StringSplit(WatchOnlyMap, ';', wpairs);
+   ArrayResize(pairs, nMain + MathMax(0, nw));
+   for(int w = 0; w < nw; w++) pairs[nMain + w] = wpairs[w];
+   n = nMain + MathMax(0, nw);
    for(int i = 0; i < n; i++)
    {
       string kv[];
@@ -1036,6 +1047,8 @@ void LoadMap()
       ArrayResize(g_names, k + 1);
       ArrayResize(g_symbols, k + 1);
       ArrayResize(g_lots, k + 1);
+      ArrayResize(g_watchOnly, k + 1);
+      g_watchOnly[k] = (i >= nMain);
       g_names[k]   = Trim(kv[0]);
       g_symbols[k] = Trim(kv[1]);
       g_lots[k]    = (m == 3) ? StringToDouble(Trim(kv[2])) : Lots;
@@ -2520,6 +2533,7 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
          if(now - touchTime <= FreshSeconds) return;
          skip = "the site has no matching setup";
       }
+      if(skip == "" && IsWatchOnly(g_sym)) skip = "watch only (this market is only being studied)";
       if(skip != "")
       {
          GlobalVariableSet(SeenKey(id), 1);
@@ -2668,9 +2682,10 @@ int OnInit()
       if(g_symbols[i] == _Symbol) { inMap = true; curName = g_names[i]; curLots = g_lots[i] > 0 ? g_lots[i] : Lots; }
    for(int pass = 0; pass < 2; pass++)
    {
-      int count = (pass == 0) ? (WatchAllMarkets ? ArraySize(g_symbols) : 0) : 1;
+      int count = (pass == 0) ? ((WatchAllMarkets || StudyMarkets) ? ArraySize(g_symbols) : 0) : 1;
       for(int i = 0; i < count; i++)
       {
+         if(pass == 0 && !WatchAllMarkets && !g_watchOnly[i]) continue;   // study copy: only the study markets
          string sy = (pass == 0) ? g_symbols[i] : _Symbol;
          string nm = (pass == 0) ? g_names[i] : curName;
          double lt = (pass == 0) ? (g_lots[i] > 0 ? g_lots[i] : Lots) : curLots;
