@@ -227,7 +227,7 @@ async function saveActuals(sql, items, now) {
 
 async function loadActuals(sql, from, to) {
     await ensureActualsTable(sql);
-    return sql`SELECT event_time, currency, title, actual FROM news_actuals WHERE event_time >= ${from} AND event_time <= ${to}`;
+    return sql`SELECT event_time, currency, title, actual, received_at FROM news_actuals WHERE event_time >= ${from} AND event_time <= ${to}`;
 }
 
 const tokens = t => new Set(normTitle(t).split(' ').filter(Boolean));
@@ -248,6 +248,7 @@ function attachActuals(events, rows) {
         if (r) {
             used.add(r);
             e.actual = r.actual;
+            e.actualAt = Number(r.received_at);
             n++;
         }
     }
@@ -270,6 +271,7 @@ function attachActuals(events, rows) {
         if (best && bestScore >= 0.8) {
             used.add(best);
             e.actual = best.actual;
+            e.actualAt = Number(best.received_at);
             n++;
         }
     }

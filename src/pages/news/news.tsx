@@ -63,6 +63,7 @@ interface NewsEvent {
     forecast: string;
     previous: string;
     actual?: string; // the real number, sent by the MT5 robot when MT5's calendar has it
+    actualAt?: number; // when the site received it (epoch seconds)
     kind?: string;
     ai?: AiNote;
     learned?: Learned;
@@ -890,6 +891,9 @@ const ReactionPop = ({ anchor, onClose, events, now }: { anchor: Anchor; onClose
                                             <span className={`news__actual news__actual--${sp ? sp.dir : 'flat'}`}>
                                                 <small>Actual</small> <b>{e.actual}</b>
                                             </span>
+                                            {e.actualAt && e.actualAt >= e.time && e.actualAt - e.time < 600 && (
+                                                <span className='news__muted'>arrived {e.actualAt - e.time}s after the release time</span>
+                                            )}
                                         </div>
                                         {r && (
                                             <>
