@@ -999,7 +999,7 @@
         overscroll-behavior: contain;
         border: 1px solid color-mix(in srgb, var(--nw-gold) 30%, var(--nw-line));
         border-radius: 16px;
-        background: linear-gradient(var(--nw-surface), var(--nw-surface)), var(--nw-page);
+        background: var(--nw-surface), var(--nw-page);
         box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), var(--nw-hi);
         transform-origin: top right;
         animation: news-open 0.2s ease both;

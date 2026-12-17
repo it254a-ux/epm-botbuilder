@@ -2,6 +2,42 @@
 // Removed IBM Plex Sans Google Font import - now using brand font from brand.config.json
 // Third-party developers can add their own font imports if needed
 
+// Extra-thin scrollbars everywhere (a quarter of the usual width) so they do not eat page space.
+// Chrome, Edge, Safari: 4px. Firefox: its thin one. Scrollbars that are hidden on purpose stay hidden.
+@supports selector(::-webkit-scrollbar) {
+    .dc-themed-scrollbars {
+        scrollbar-width: auto !important;
+    }
+
+    *::-webkit-scrollbar {
+        width: 4px !important;
+        height: 4px !important;
+    }
+
+    *::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    *::-webkit-scrollbar-thumb {
+        border-radius: 4px;
+        background-color: rgba(128, 128, 128, 0.5);
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+        background-color: rgba(128, 128, 128, 0.8);
+    }
+
+    *::-webkit-scrollbar-corner {
+        background: transparent;
+    }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    html {
+        scrollbar-width: thin;
+    }
+}
+
 body {
     // Updated to use brand font variable from brand.config.json
     font-family: var(--brand-font-primary);
