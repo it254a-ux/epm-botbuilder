@@ -687,6 +687,7 @@ interface TrackRow {
     move15: number | null;
     move60: number | null;
     outcome: 'hit' | 'miss' | 'wait' | null;
+    backtest?: boolean;
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -773,22 +774,46 @@ const TrackItem = ({ row }: { row: TrackRow }) => {
 };
 
 type TrackTab = 'kind' | 'currency' | 'all';
+type TrackSource = 'live' | 'backtest';
+const SHOW_STEP = 24;
 
-/** The History panel: every saved prediction, grouped, with a chart of how the price went after the news. */
-const TrackRecord = () => {
-    const [rows, setRows] = useState<TrackRow[] | null>(null);
+interface Anchor {
+    top: number;
+    right: number;
+}
+
+const TrackList = ({ list }: { list: TrackRow[] }) => {
+    const [shown, setShown] = useState(SHOW_STEP);
+    return (
+        <>
+            <ul className='news__track-list'>
+                {list.slice(0, shown).map(r => (
+                    <TrackItem key={r.id} row={r} />
+                ))}
+            </ul>
+            {list.length > shown && (
+                <button type='button' className='news__track-more' onClick={() => setShown(v => v + SHOW_STEP)}>
+                    Show more ({list.length - shown} left)
+                </button>
+            )}
+        </>
+    );
+};
+
+/** The History pop-up (opens at the History button): every prediction, grouped, with a chart of how the price went after the news. */
+const TrackRecord = ({ anchor, onClose }: { anchor: Anchor; onClose: () => void }) => {
+    const [live, setLive] = useState<TrackRow[] | null>(null);
+    const [past, setPast] = useState<TrackRow[]>([]);
     const [error, setError] = useState('');
     const [tab, setTab] = useState<TrackTab>('kind');
+    const [source, setSource] = useState<TrackSource | null>(null);
     const [openGroup, setOpenGroup] = useState<string | null>(null);
-    const box = useRef<HTMLElement | null>(null);
 
-    // the panel opens below the three cards, so bring it into view
     useEffect(() => {
-        const t = window.setTimeout(() => {
-            if (box.current && box.current.scrollIntoView) box.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 60);
-        return () => window.clearTimeout(t);
-    }, []);
+        const onKey = (ev: KeyboardEvent) => ev.key === 'Escape' && onClose();
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
 
     useEffect(() => {
         let alive = true;
@@ -797,7 +822,10 @@ const TrackRecord = () => {
                 const res = await fetch('/api/news?history=1');
                 const body = await res.json().catch(() => null);
                 if (!res.ok || !body) throw new Error((body && body.error) || 'The track record could not be loaded.');
-                if (alive) setRows((body.rows || []) as TrackRow[]);
+                if (alive) {
+                    setLive((body.rows || []) as TrackRow[]);
+                    setPast((body.backtest || []) as TrackRow[]);
+                }
             } catch (e) {
                 if (alive) setError(e instanceof Error ? e.message : 'The track record could not be loaded.');
             }
@@ -806,6 +834,10 @@ const TrackRecord = () => {
             alive = false;
         };
     }, []);
+
+    const liveScored = (live || []).filter(r => r.outcome === 'hit' || r.outcome === 'miss').length;
+    const active: TrackSource = source || (liveScored > 0 ? 'live' : past.length > 0 ? 'backtest' : 'live');
+    const rows = active === 'live' ? live : past;
 
     const scored = (rows || []).filter(r => r.outcome === 'hit' || r.outcome === 'miss');
     const hits = scored.filter(r => r.outcome === 'hit').length;
@@ -827,68 +859,79 @@ const TrackRecord = () => {
             .sort((a, b) => b.scored - a.scored || a.name.localeCompare(b.name));
     }, [rows, tab]);
 
+    const narrow = typeof window !== 'undefined' && window.innerWidth < 700;
+    const style: CSSProperties = narrow
+        ? { top: 10, left: 10, right: 10, maxHeight: 'calc(100vh - 20px)' }
+        : { top: anchor.top, right: Math.max(12, anchor.right), maxHeight: `calc(100vh - ${anchor.top + 14}px)` };
+
     return (
-        <section className='news__track' ref={box} aria-label='Track record of the predictions'>
-            <div className='news__track-head'>
-                <h3 className='news__card-title'>Track record</h3>
-                {rows && scored.length > 0 && (
-                    <span className='news__track-total'>
-                        Right in <b>{hits}</b> of <b>{scored.length}</b> calls ({Math.round((hits / scored.length) * 100)}%)
-                    </span>
-                )}
-                {waiting > 0 && <span className='news__track-wait'>{waiting} waiting for their release</span>}
-            </div>
-            <div className='news__track-tabs' role='tablist'>
-                {([['kind', 'By release type'], ['currency', 'By currency'], ['all', 'All, newest first']] as Array<[TrackTab, string]>).map(([k, label]) => (
-                    <button key={k} type='button' role='tab' aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>
-                        {label}
+        <>
+            <div className='news__track-back' onClick={onClose} aria-hidden='true' />
+            <section className='news__track' style={style} role='dialog' aria-label='Track record of the predictions'>
+                <div className='news__track-head'>
+                    <h3 className='news__card-title'>History</h3>
+                    {rows && scored.length > 0 && (
+                        <span className='news__track-total'>
+                            Right in <b>{hits}</b> of <b>{scored.length}</b> calls ({Math.round((hits / scored.length) * 100)}%)
+                        </span>
+                    )}
+                    {waiting > 0 && <span className='news__track-wait'>{waiting} waiting for their release</span>}
+                    <button type='button' className='news__track-x' onClick={onClose} aria-label='Close'>
+                        &times;
                     </button>
-                ))}
-            </div>
-            {error && <p className='news__muted'>{error}</p>}
-            {!error && !rows && <p className='news__muted'>Loading the track record...</p>}
-            {rows && rows.length === 0 && (
-                <p className='news__muted'>
-                    Nothing here yet. Each prediction is saved before its release and checked against the real price about an hour after it. The first results appear after the next release.
-                </p>
-            )}
-            {rows && rows.length > 0 && tab === 'all' && (
-                <ul className='news__track-list'>
-                    {rows.map(r => (
-                        <TrackItem key={r.id} row={r} />
-                    ))}
-                </ul>
-            )}
-            {rows && rows.length > 0 && tab !== 'all' && (
-                <div className='news__track-groups'>
-                    {groups.map(g => {
-                        const share = g.scored ? g.ok / g.scored : 0;
-                        const isOpen = openGroup === `${tab}:${g.name}`;
-                        return (
-                            <div key={g.name} className={`news__track-group${isOpen ? ' is-open' : ''}`}>
-                                <button type='button' className='news__track-gh' aria-expanded={isOpen} onClick={() => setOpenGroup(isOpen ? null : `${tab}:${g.name}`)}>
-                                    <span className='news__track-gname'>{g.name}</span>
-                                    <span className='news__track-bar' aria-hidden='true'>
-                                        <i style={{ width: `${Math.round(share * 100)}%` }} />
-                                    </span>
-                                    <span className='news__track-gscore'>
-                                        {g.scored ? `${g.ok} of ${g.scored} right` : 'no result yet'}
-                                    </span>
-                                    <span className='news__chev' aria-hidden='true' />
-                                </button>
-                                {isOpen && (
-                                    <ul className='news__track-list'>
-                                        {g.list.map(r => (
-                                            <TrackItem key={r.id} row={r} />
-                                        ))}
-                                    </ul>
-                                )}
-                            </div>
-                        );
-                    })}
                 </div>
-            )}
-        </section>
+                <div className='news__track-tabs' role='tablist'>
+                    {([['live', `Live (${(live || []).length})`], ['backtest', `Back-test (${past.length})`]] as Array<[TrackSource, string]>).map(([k, label]) => (
+                        <button key={k} type='button' role='tab' aria-selected={active === k} className={`news__track-src${active === k ? ' is-on' : ''}`} onClick={() => setSource(k)}>
+                            {label}
+                        </button>
+                    ))}
+                    <span className='news__track-gap' />
+                    {([['kind', 'By release'], ['currency', 'By currency'], ['all', 'Newest first']] as Array<[TrackTab, string]>).map(([k, label]) => (
+                        <button key={k} type='button' role='tab' aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>
+                            {label}
+                        </button>
+                    ))}
+                </div>
+                {active === 'backtest' && (
+                    <p className='news__track-note'>
+                        Past releases from your MT5 history. Each call was made using only the releases before it, then compared with what the price did.
+                    </p>
+                )}
+                {error && <p className='news__muted'>{error}</p>}
+                {!error && !live && <p className='news__muted'>Loading...</p>}
+                {rows && rows.length === 0 && (
+                    <p className='news__muted'>
+                        {active === 'live'
+                            ? 'Nothing here yet. Each live prediction is saved before its release and checked against the real price about an hour after it.'
+                            : 'No back-test yet.'}
+                    </p>
+                )}
+                {rows && rows.length > 0 && tab === 'all' && <TrackList key={active} list={rows} />}
+                {rows && rows.length > 0 && tab !== 'all' && (
+                    <div className='news__track-groups'>
+                        {groups.map(g => {
+                            const share = g.scored ? g.ok / g.scored : 0;
+                            const id = `${active}:${tab}:${g.name}`;
+                            const isOpen = openGroup === id;
+                            return (
+                                <div key={g.name} className={`news__track-group${isOpen ? ' is-open' : ''}`}>
+                                    <button type='button' className='news__track-gh' aria-expanded={isOpen} onClick={() => setOpenGroup(isOpen ? null : id)}>
+                                        <span className='news__track-gname'>{g.name}</span>
+                                        <span className='news__track-bar' aria-hidden='true'>
+                                            <i style={{ width: `${Math.round(share * 100)}%` }} />
+                                        </span>
+                                        <span className='news__track-gscore'>{g.scored ? `${g.ok} of ${g.scored} right` : 'no result yet'}</span>
+                                        <span className='news__chev' aria-hidden='true' />
+                                    </button>
+                                    {isOpen && <TrackList list={g.list} />}
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </section>
+        </>
     );
 };
 
@@ -898,7 +941,9 @@ const News = () => {
     const [impact, setImpact] = useState<ImpactFilter>('high');
     const [currency, setCurrency] = useState('ALL');
     const [open, setOpen] = useState<string | null>(null);
-    const [showHistory, setShowHistory] = useState(false);
+    const [histAnchor, setHistAnchor] = useState<Anchor | null>(null);
+    const closeHistory = useCallback(() => setHistAnchor(null), []);
+    const showHistory = histAnchor !== null;
     const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
     const stacked = useStacked();
     const weekRef = useRef<HTMLDivElement>(null);
@@ -1148,8 +1193,12 @@ const News = () => {
                     <article className='news__card'>
                         <div className='news__card-head'>
                             <h3 className='news__card-title'>Outlook</h3>
-                            <button type='button' className={`news__hist-btn${showHistory ? ' is-on' : ''}`} aria-expanded={showHistory} onClick={() => setShowHistory(v => !v)}>
-                                {showHistory ? 'Hide history' : 'History'}
+                            <button type='button' className={`news__hist-btn${showHistory ? ' is-on' : ''}`} aria-expanded={showHistory} onClick={ev => {
+                                    if (showHistory) return setHistAnchor(null);
+                                    const r = ev.currentTarget.getBoundingClientRect();
+                                    setHistAnchor({ top: Math.round(r.bottom + 8), right: Math.round(window.innerWidth - r.right) });
+                                }}>
+                                History
                                 <span className='news__chev' aria-hidden='true' />
                             </button>
                         </div>
@@ -1193,7 +1242,7 @@ const News = () => {
                 )
             )}
 
-            {showHistory && <TrackRecord />}
+            {histAnchor && <TrackRecord anchor={histAnchor} onClose={closeHistory} />}
 
             <div className='news__bar'>
                 <h3 className='news__list-title'>This week</h3>

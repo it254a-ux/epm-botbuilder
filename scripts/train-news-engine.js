@@ -34,7 +34,7 @@ function parse(text) {
                 const raw = col(n) < 0 ? '' : (f[col(n)] || '').trim();
                 return raw === '' || !Number.isFinite(Number(raw)) ? null : Number(raw);
             };
-            rel = { time, currency, event, surprise: Number(f[col('surprise')]) || 0, previous: num('previous'), forecast: num('forecast'), actual: num('actual'), moves: { 5: [], 15: [], 60: [] } };
+            rel = { time, currency, event, importance: num('importance'), surprise: Number(f[col('surprise')]) || 0, previous: num('previous'), forecast: num('forecast'), actual: num('actual'), moves: { 5: [], 15: [], 60: [] } };
             byRelease.set(key, rel);
         }
         const sym = f[col('symbol')];

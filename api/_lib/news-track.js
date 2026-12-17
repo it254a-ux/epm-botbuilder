@@ -163,7 +163,7 @@ async function resolve(sql, now, connect = () => deriv.connect(), limit = 10) {
 /** The saved rows, newest first. */
 async function history(sql, limit = 300) {
     await ensureTable(sql);
-    const rows = await sql`SELECT * FROM news_predictions WHERE outcome IS NULL OR outcome <> 'nodata' ORDER BY event_time DESC LIMIT ${limit}`;
+    const rows = await sql`SELECT * FROM news_predictions WHERE dir <> 0 AND (outcome IS NULL OR outcome <> 'nodata') ORDER BY event_time DESC LIMIT ${limit}`;
     const parse = s => { try { return JSON.parse(s); } catch (e) { return null; } };
     return rows.map(r => ({
         id: r.id,

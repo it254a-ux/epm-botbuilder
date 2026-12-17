@@ -107,19 +107,19 @@ function predict(e, ctx = {}) {
     }
 
     const score = Math.round(factors.reduce((a, f) => a + f.w, 0) * 100) / 100;
-    const dir = score >= THRESHOLD ? 1 : score <= -THRESHOLD ? -1 : 0;
+    // always a call, BUY or SELL: when the factors cancel out, the currency's own headline mood, then its usual reaction break the tie
+    let dir = sign(score);
+    if (!dir) dir = sign(own.net) || sign(learned && learned.all ? learned.all.avg15 : 0) || 1;
     const abs = Math.abs(score);
-    const level = dir === 0 ? 'none' : abs >= 1.75 ? 'strong' : abs >= 1.1 ? 'moderate' : 'slight';
+    const level = abs >= 1.75 ? 'strong' : abs >= 1 ? 'moderate' : 'slight';
     const move = learned && learned.all ? learned.all.typical15 || 0 : 0;
     const top = factors.slice().sort((a, b) => Math.abs(b.w) - Math.abs(a.w))[0];
-    const basis = !factors.length
-        ? (numberOf(e.forecast) === null ? 'No forecast yet' : way === 0 && numberOf(e.previous) !== null ? 'Forecast is the same as last time' : 'Nothing clear to go on yet')
-        : dir === 0 ? 'The signs point both ways' : top.text;
+    const basis = top && abs >= THRESHOLD ? top.text : top ? `Only a slight lean. ${top.text}` : 'Only a slight lean, nothing strong to go on';
     return {
         dir,
         score,
         level,
-        head: dir > 0 ? `${c} likely stronger` : dir < 0 ? `${c} likely weaker` : `No clear lean for ${c}`,
+        head: `${c} ${level === 'slight' ? 'leans' : 'likely'} ${dir > 0 ? 'stronger' : 'weaker'}`,
         basis,
         move,
         factors: factors.map(f => ({ k: f.k, text: f.text, tone: f.tone, w: Math.round(f.w * 100) / 100 })),

@@ -980,15 +980,64 @@
     }
 
     // ---- track record (History)
+    &__track-back {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: rgba(3, 6, 14, 0.5);
+        backdrop-filter: blur(2px);
+        animation: news-fade 0.18s ease both;
+    }
     &__track {
-        position: relative;
-        margin: 0 0 16px;
+        position: fixed;
+        z-index: 61;
+        box-sizing: border-box;
+        width: min(820px, calc(100vw - 24px));
+        margin: 0;
         padding: 14px 16px 16px;
-        border: 1px solid var(--nw-line);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border: 1px solid color-mix(in srgb, var(--nw-gold) 30%, var(--nw-line));
         border-radius: 16px;
-        background: var(--nw-surface);
-        box-shadow: var(--nw-hi), var(--nw-deep);
-        animation: news-open 0.22s ease both;
+        background: linear-gradient(var(--nw-surface), var(--nw-surface)), var(--nw-page);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), var(--nw-hi);
+        transform-origin: top right;
+        animation: news-open 0.2s ease both;
+    }
+    &__track-x {
+        margin-left: auto;
+        width: 26px;
+        height: 26px;
+        border: 1px solid var(--nw-line);
+        border-radius: 50%;
+        background: var(--nw-inset);
+        color: var(--nw-muted);
+        font-size: 16px;
+        line-height: 1;
+        cursor: pointer;
+
+        &:hover {
+            color: var(--nw-ink);
+        }
+    }
+    &__track-gap {
+        flex: 1;
+    }
+    &__track-note {
+        margin: 0 0 10px;
+        color: var(--nw-muted);
+        font-size: 11px;
+    }
+    &__track-more {
+        display: block;
+        margin: 4px auto 10px;
+        padding: 5px 16px;
+        border: 1px solid var(--nw-line);
+        border-radius: 999px;
+        background: var(--nw-inset);
+        color: var(--nw-gold);
+        font-size: 11px;
+        cursor: pointer;
     }
     &__track-head {
         display: flex;
@@ -1092,14 +1141,14 @@
     }
     &__track-list {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
         gap: 8px;
         margin: 0;
         padding: 0 10px 10px;
         list-style: none;
     }
     &__track > &__track-list {
-        padding: 0;
+        padding: 0 0 10px;
     }
     &__track-item {
         display: flex;
@@ -1131,11 +1180,8 @@
         font-size: 11px;
 
         b {
-            overflow: hidden;
             font-size: 12px;
             font-weight: 500;
-            text-overflow: ellipsis;
-            white-space: nowrap;
         }
     }
     &__track-when {

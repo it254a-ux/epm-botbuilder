@@ -13,6 +13,15 @@ const { loadHeadlines } = require('./_lib/headlines');
 const { predict } = require('./_lib/news-predict');
 const track = require('./_lib/news-track');
 const { getDb, dbConfigured } = require('./_lib/db');
+
+/** The back-tested past releases (made by scripts/build-news-backtest.js), newest first. */
+function backtestRows() {
+    try {
+        return require('./_lib/news-backtest.json').slice().sort((a, b) => b.time - a.time);
+    } catch (err) {
+        return [];
+    }
+}
 const model = require('./_lib/news-model.json');
 
 const DEFAULT_FEED = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
@@ -145,7 +154,7 @@ module.exports = async function handler(req, res) {
         // the track record (History button): saved predictions and how they went
         if (req.query && req.query.history) {
             if (!dbConfigured()) {
-                res.status(200).json({ rows: [], note: 'The track record needs the database.' });
+                res.status(200).json({ rows: [], backtest: backtestRows(), note: 'The live track record needs the database.' });
                 return;
             }
             try {
@@ -153,7 +162,7 @@ module.exports = async function handler(req, res) {
                 const now = Math.floor(nowMs / 1000);
                 await track.resolve(sql, now).catch(err => console.error('news track resolve:', err && err.message));
                 res.setHeader('Cache-Control', 'no-store');
-                res.status(200).json({ rows: await track.history(sql), now });
+                res.status(200).json({ rows: await track.history(sql), backtest: backtestRows(), now });
             } catch (err) {
                 console.error('news history error:', err);
                 res.status(500).json({ error: 'The track record could not be loaded.' });
