@@ -958,6 +958,7 @@ const TrackRecord = ({ anchor, onClose }: { anchor: Anchor; onClose: () => void 
     const [live, setLive] = useState<TrackRow[] | null>(null);
     const [past, setPast] = useState<TrackRow[]>([]);
     const [error, setError] = useState('');
+    const [priceNote, setPriceNote] = useState('');
     const [tab, setTab] = useState<TrackTab>('kind');
     const [source, setSource] = useState<TrackSource | null>(null);
     const [openGroup, setOpenGroup] = useState<string | null>(null);
@@ -978,6 +979,7 @@ const TrackRecord = ({ anchor, onClose }: { anchor: Anchor; onClose: () => void 
                 if (alive) {
                     setLive((body.rows || []) as TrackRow[]);
                     setPast((body.backtest || []) as TrackRow[]);
+                    setPriceNote(typeof body.note === 'string' ? body.note : '');
                 }
             } catch (e) {
                 if (alive) setError(e instanceof Error ? e.message : 'The track record could not be loaded.');
@@ -1052,6 +1054,13 @@ const TrackRecord = ({ anchor, onClose }: { anchor: Anchor; onClose: () => void 
                     </p>
                 )}
                 {error && <p className='news__muted'>{error}</p>}
+                {active === 'live' && waiting > 0 && (
+                    <p className='news__track-note'>
+                        {priceNote
+                            ? `The price for the finished releases could not be read yet (${priceNote}). It will try again when you open this.`
+                            : 'Releases that are finished show their result about 65 minutes after they came out.'}
+                    </p>
+                )}
                 {!error && !live && <p className='news__muted'>Loading...</p>}
                 {rows && rows.length === 0 && (
                     <p className='news__muted'>

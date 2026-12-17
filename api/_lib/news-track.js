@@ -31,6 +31,10 @@ const RECORD_EVERY_MS = 10 * 60 * 1000;
 
 const prepared = new WeakSet();
 let lastRecord = 0;
+let lastError = '';
+
+/** Why the last attempt to read prices failed ('' when it worked). */
+const lastResolveError = () => lastError;
 
 async function ensureTable(sql) {
     if (prepared.has(sql)) return;
@@ -118,6 +122,7 @@ async function resolve(sql, now, connect = () => deriv.connect(), limit = 10) {
         ORDER BY event_time DESC LIMIT ${limit}
     `;
     if (!due.length) return 0;
+    lastError = '';
     let client;
     let done = 0;
     try {
@@ -127,17 +132,21 @@ async function resolve(sql, now, connect = () => deriv.connect(), limit = 10) {
             const entryOpen = Math.floor(t / STEP) * STEP - STEP;
             let result = null;
             try {
+                // the last 24 five-minute candles up to 60 minutes after the release (the same request the chart page uses)
                 const res = await client.send({
                     ticks_history: r.symbol,
                     style: 'candles',
                     granularity: STEP,
-                    start: entryOpen + FROM_K * STEP,
                     end: entryOpen + (TO_K + 1) * STEP,
+                    count: 24,
+                    adjust_start_time: 1,
                 });
+                if (res && res.error) throw new Error(res.error.message || 'Deriv refused the request');
                 const candles = (res.candles || []).map(c => ({ time: Number(c.epoch), close: Number(c.close) }));
                 result = computePath(candles, t, Number(r.sign) || 1);
             } catch (err) {
                 console.error('news track: candles failed', r.symbol, err && err.message);
+                lastError = (err && err.message) || 'prices could not be read';
                 continue;
             }
             if (!result) {
@@ -155,6 +164,9 @@ async function resolve(sql, now, connect = () => deriv.connect(), limit = 10) {
             `;
             done++;
         }
+    } catch (err) {
+        lastError = (err && err.message) || 'could not connect to the price feed';
+        throw err;
     } finally {
         try { client && client.close(); } catch (e) { /* ignore */ }
     }
@@ -279,6 +291,7 @@ function attachActuals(events, rows) {
 }
 
 module.exports = {
+    lastResolveError,
     saveActuals,
     loadActuals,
     attachActuals, PAIRS, record, resolve, history, computePath, outcomeOf, ensureTable };

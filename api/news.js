@@ -186,7 +186,7 @@ module.exports = async function handler(req, res) {
                 const now = Math.floor(nowMs / 1000);
                 await track.resolve(sql, now).catch(err => console.error('news track resolve:', err && err.message));
                 res.setHeader('Cache-Control', 'no-store');
-                res.status(200).json({ rows: await track.history(sql), backtest: backtestRows(), now });
+                res.status(200).json({ rows: await track.history(sql), backtest: backtestRows(), now, note: track.lastResolveError() });
             } catch (err) {
                 console.error('news history error:', err);
                 res.status(500).json({ error: 'The track record could not be loaded.' });
