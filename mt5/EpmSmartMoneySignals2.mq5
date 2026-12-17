@@ -49,6 +49,11 @@ input double SiteTolerancePct = 0.3;                                // the entry
 input int    SiteSeconds    = 3;                                    // how often the site's list is downloaded
 input bool   UseNewsPause   = true;                                 // hold signals around high-impact news (MT5 economic calendar)
 input bool   ShadowTrack    = true;                                 // skipped signals are NOT sent, but followed quietly and written to EpmShadowResults.csv (with the reason), so you can see later which checks were right
+input bool   SendNewsActuals = true;                                 // also send the real number of every news release (CPI, jobs...) to the site, as soon as MT5 has it. Uses SiteUrl and SignalsKey. Does not trade
+input string NewsCurrencies  = "USD,EUR,GBP,JPY,AUD,NZD,CAD,CHF";    // currencies watched for the news numbers
+input bool   NewsHighOnly    = false;                                // false = also medium impact (jobless claims and similar)
+input int    NewsPollSeconds = 5;                                    // how often the calendar is looked at
+input int    NewsHoursBack   = 3;                                    // only releases of the last hours are sent
 input int    NewsBeforeMin  = 120;                                  // minutes before the news
 input int    NewsAfterMin   = 30;                                   // minutes after the news
 
@@ -2543,6 +2548,114 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
 }
 
 //--- events ----------------------------------------------------------
+//+------------------------------------------------------------------+
+//| News numbers: the MT5 calendar's real (actual) number of each     |
+//| release goes to the site (the News page shows it). Only ONE robot |
+//| in the terminal sends (the others stay quiet), so nothing is sent |
+//| twice. It does not trade.                                         |
+//+------------------------------------------------------------------+
+ulong  g_newsSent[];
+string g_newsWhy = "";
+uint   g_newsLast = 0;
+
+bool NewsWasSent(ulong id) { for(int i = 0; i < ArraySize(g_newsSent); i++) if(g_newsSent[i] == id) return true; return false; }
+void NewsMarkSent(ulong id)
+{
+   int n = ArraySize(g_newsSent);
+   if(n > 2000) { ArrayRemove(g_newsSent, 0, 1000); n = ArraySize(g_newsSent); }
+   ArrayResize(g_newsSent, n + 1);
+   g_newsSent[n] = id;
+}
+string NewsJ(string t) { StringReplace(t, "\\", "/"); StringReplace(t, "\"", "'"); StringReplace(t, "\r", " "); StringReplace(t, "\n", " "); return t; }
+string NewsFmt(double v, const MqlCalendarEvent &ev)
+{
+   string t = DoubleToString(v, (int)ev.digits);
+   if(ev.unit == CALENDAR_UNIT_PERCENT) t += "%";
+   switch(ev.multiplier)
+   {
+      case CALENDAR_MULTIPLIER_THOUSANDS:  t += "K"; break;
+      case CALENDAR_MULTIPLIER_MILLIONS:   t += "M"; break;
+      case CALENDAR_MULTIPLIER_BILLIONS:   t += "B"; break;
+      case CALENDAR_MULTIPLIER_TRILLIONS:  t += "T"; break;
+   }
+   return t;
+}
+
+// true only for the one robot that owns the job (the owner refreshes a heartbeat; if it stops, another takes over)
+bool NewsIAmOwner()
+{
+   string gOwner = "EpmNewsOwner", gBeat = "EpmNewsBeat";
+   double me = (double)ChartID();
+   double now = (double)TimeLocal();
+   if(GlobalVariableCheck(gOwner) && GlobalVariableCheck(gBeat))
+   {
+      double owner = GlobalVariableGet(gOwner);
+      double beat = GlobalVariableGet(gBeat);
+      if(owner != me && now - beat < 30) return false;
+   }
+   GlobalVariableSet(gOwner, me);
+   GlobalVariableSet(gBeat, now);
+   return true;
+}
+
+void NewsPoll()
+{
+   if(!SendNewsActuals || SignalsKey == "") return;
+   if(GetTickCount() - g_newsLast < (uint)(MathMax(2, NewsPollSeconds) * 1000)) return;
+   g_newsLast = GetTickCount();
+   if(!NewsIAmOwner()) return;
+   datetime nowSrv = TimeTradeServer();
+   long off = (long)(TimeGMT() - nowSrv);
+   off = (off >= 0 ? (off + 450) / 900 : (off - 450) / 900) * 900;       // server time -> GMT, in whole quarter hours
+   string cur[];
+   StringSplit(NewsCurrencies, ',', cur);
+   string items = "";
+   ulong ids[];
+   int count = 0;
+   for(int c = 0; c < ArraySize(cur); c++)
+   {
+      string code = cur[c];
+      StringTrimLeft(code); StringTrimRight(code);
+      MqlCalendarValue vals[];
+      int total = CalendarValueHistory(vals, nowSrv - NewsHoursBack * 3600, nowSrv + 60, NULL, code);
+      for(int k = 0; k < total; k++)
+      {
+         if(!vals[k].HasActualValue() || NewsWasSent(vals[k].id)) continue;
+         MqlCalendarEvent ev;
+         if(!CalendarEventById(vals[k].event_id, ev)) continue;
+         if(ev.type != CALENDAR_TYPE_INDICATOR) continue;
+         if(ev.importance != CALENDAR_IMPORTANCE_HIGH && (NewsHighOnly || ev.importance != CALENDAR_IMPORTANCE_MODERATE)) continue;
+         string f = vals[k].HasForecastValue() ? NewsFmt(vals[k].GetForecastValue(), ev) : "";
+         string pv = vals[k].HasPreviousValue() ? NewsFmt(vals[k].GetPreviousValue(), ev) : "";
+         string item = StringFormat("{\"t\":%I64d,\"c\":\"%s\",\"n\":\"%s\",\"a\":\"%s\",\"f\":\"%s\",\"p\":\"%s\"}",
+                                    (long)vals[k].time + off, code, NewsJ(ev.name), NewsFmt(vals[k].GetActualValue(), ev), f, pv);
+         if(items != "") items += ",";
+         items += item;
+         ArrayResize(ids, count + 1);
+         ids[count++] = vals[k].id;
+      }
+   }
+   if(count == 0) return;
+   string body = "{\"items\":[" + items + "]}";
+   char post[], res[];
+   string rh;
+   int n = StringToCharArray(body, post, 0, WHOLE_ARRAY, CP_UTF8);
+   ArrayResize(post, n - 1);                                              // without the closing zero
+   ResetLastError();
+   int http = WebRequest("POST", SiteUrl + "/api/news", "Content-Type: application/json\r\nAuthorization: Bearer " + SignalsKey + "\r\n", 4000, post, res, rh);
+   if(http != 200)
+   {
+      string why = "the site answered " + IntegerToString(http) + " (MT5 error " + IntegerToString(GetLastError()) + ")";
+      if(why != g_newsWhy) Print("News numbers not sent: ", why, ". Check SiteUrl, SignalsKey and Allow WebRequest. Will try again.");
+      g_newsWhy = why;
+      return;
+   }
+   if(g_newsWhy != "") Print("News numbers: sending works again.");
+   g_newsWhy = "";
+   for(int i = 0; i < count; i++) NewsMarkSent(ids[i]);
+   PrintFormat("News numbers: sent %d release(s) to the site.", count);
+}
+
 int OnInit()
 {
    LoadMap();
@@ -2618,6 +2731,7 @@ void OnTimer()
    if(g_scoreOpen && tick % 30 == 0) BuildScore();
    ManageLadder();
    SiteRefresh();
+   NewsPoll();
    // each market is looked at every 3 seconds (spreads the work)
    for(int m = 0; m < g_nMarkets; m++)
    {
