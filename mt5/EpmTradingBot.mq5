@@ -21,7 +21,7 @@ input int    PollSeconds    = 5;                                    // how often
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // used if the site does not send them
 input double FixedTargetPercent = 0;                                // the site's method: take profit at this % move and stop at StopPercent, nothing else. 0 = use the profit ladder instead
 input long   MagicNumber    = 2540001;
-input bool   CloseWhenIdeaFails = true;                             // close the trade when a candle CLOSES beyond the signal's "idea fails" level (a wick does not count). false = only the stops
+input bool   CloseWhenIdeaFails = false;                             // close the trade when a candle CLOSES beyond the signal's "idea fails" level (a wick does not count). false = only the stops
 
 CTrade   trade;
 double   g_levels[];
