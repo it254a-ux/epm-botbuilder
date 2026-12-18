@@ -1107,6 +1107,25 @@ const News = () => {
     const [reactAnchor, setReactAnchor] = useState<Anchor | null>(null);
     const closeReact = useCallback(() => setReactAnchor(null), []);
     const [posts, setPosts] = useState<Post[]>([]);
+    // the page scrolls inside its own box: make the box end exactly at the bottom of the window, so the last cards can be reached
+    const rootRef = useRef<HTMLDivElement | null>(null);
+    useEffect(() => {
+        const fit = () => {
+            const el = rootRef.current;
+            if (!el) return;
+            const h = Math.floor(window.innerHeight - Math.max(0, el.getBoundingClientRect().top));
+            if (h > 240) el.style.height = `${h}px`;
+        };
+        fit();
+        const later = window.setTimeout(fit, 500);
+        window.addEventListener('resize', fit);
+        window.addEventListener('orientationchange', fit);
+        return () => {
+            window.clearTimeout(later);
+            window.removeEventListener('resize', fit);
+            window.removeEventListener('orientationchange', fit);
+        };
+    }, []);
     const closeHistory = useCallback(() => setHistAnchor(null), []);
     const showHistory = histAnchor !== null;
     const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
@@ -1252,7 +1271,7 @@ const News = () => {
     const progress = hero && heroDelta > 0 ? Math.max(0, Math.min(1, 1 - heroDelta / 86400)) : 1;
 
     return (
-        <div className='news'>
+        <div className='news' ref={rootRef}>
             <div className='news__bg' aria-hidden='true'>
                 <i />
                 <i />
