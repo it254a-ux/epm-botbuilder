@@ -1140,9 +1140,14 @@
         white-space: nowrap;
     }
     &__track-list {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+        display: flex;
+        flex-wrap: wrap;
         gap: 8px;
+
+        > * {
+            flex: 1 1 min(100%, 360px);
+            min-width: 0;
+        }
         margin: 0;
         padding: 0 10px 10px;
         list-style: none;
@@ -1478,15 +1483,18 @@
     }
     // every release is the same size tile in one even grid, in time order
     &__week {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        display: flex;
+        flex-wrap: wrap;
         gap: 8px;
 
-        @media (max-width: 700px) {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+        > * {
+            flex: 1 1 var(--tile-basis, 230px);
+            min-width: 0;
         }
         @media (max-width: 340px) {
-            grid-template-columns: 1fr;
+            > * {
+                flex-basis: 100%;
+            }
         }
     }
     &__tile {
@@ -1741,17 +1749,26 @@
     &__heads {
         margin-top: 18px;
     }
+    // a row that is not full lets its cards grow, so there is never an empty gap at the end of a section
     &__heads-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        display: flex;
+        flex-wrap: wrap;
         gap: 8px;
         margin-top: 8px;
 
+        > * {
+            flex: 1 1 230px;
+            min-width: 0;
+        }
         @media (max-width: 700px) {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            > * {
+                flex-basis: calc(50% - 4px);
+            }
         }
         @media (max-width: 340px) {
-            grid-template-columns: 1fr;
+            > * {
+                flex-basis: 100%;
+            }
         }
     }
     &__head-card {

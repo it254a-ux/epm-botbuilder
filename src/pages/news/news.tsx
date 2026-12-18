@@ -1097,6 +1097,9 @@ const TrackRecord = ({ anchor, onClose }: { anchor: Anchor; onClose: () => void 
     );
 };
 
+/** Tiles share the row evenly; the last row's tiles grow to fill it. */
+const weekStyle = (cols: number): CSSProperties => ({ ['--tile-basis' as string]: `calc((100% - ${(cols - 1) * 8}px) / ${cols} - 0.5px)` });
+
 const News = () => {
     const [data, setData] = useState<NewsReply | null>(null);
     const [error, setError] = useState('');
@@ -1521,7 +1524,7 @@ const News = () => {
             <div
                 className='news__week'
                 ref={weekRef}
-                style={boxWidth ? { gridTemplateColumns: `repeat(${pickColumns(boxWidth, days.reduce((n, d) => n + d.releases.length, 0))}, minmax(0, 1fr))` } : undefined}
+                style={boxWidth ? weekStyle(pickColumns(boxWidth, days.reduce((n, d) => n + d.releases.length, 0))) : undefined}
             >
                 {days.flatMap(day => day.releases).map(r => {
                     const delta = r.time - now;
