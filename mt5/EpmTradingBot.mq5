@@ -12,7 +12,7 @@
 input string Source        = "smartmoney";                         // where signals come from: smartmoney (the EpmSmartMoneySignals robot), site, or both
 input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end)
 input string SignalsKey     = "";                                   // the same key your cron jobs use
-input string MarketMap      = "NZD/USD=NZDUSD=0.01;USD/CHF=USDCHF=0.01";                 // Name=Symbol or Name=Symbol=Lots, separate with ;
+input string MarketMap      = "US 500=US SP 500;US Tech 100;Wall Street 30;Europe 50;Germany 40;Netherlands 25;France 40;US Small Cap 2000;US Mid Cap 400;Australia 200;China H Shares";                 // Name, Name=Symbol or Name=Symbol=Lots, separate with ; (MT5 allows only 255 characters here)
 input double Lots           = 0.1;                                  // trade size
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
 input int    MaxAgeSeconds  = 180;                                  // ignore signals older than this
@@ -58,13 +58,13 @@ void LoadMap()
    {
       string kv[];
       int parts = StringSplit(pairs[i], '=', kv);
-      if(parts != 2 && parts != 3) continue;          // Name=Symbol or Name=Symbol=Lots
+      if(parts < 1 || parts > 3) continue;            // Name, Name=Symbol or Name=Symbol=Lots (a single word is both the name and the symbol)
       int k = ArraySize(g_names);
       ArrayResize(g_names, k + 1);
       ArrayResize(g_symbols, k + 1);
       ArrayResize(g_lots, k + 1);
       g_names[k]   = Trim(kv[0]);
-      g_symbols[k] = Trim(kv[1]);
+      g_symbols[k] = Trim(kv[parts == 1 ? 0 : 1]);
       g_lots[k]    = (parts == 3) ? StringToDouble(Trim(kv[2])) : Lots;
       if(g_lots[k] <= 0) g_lots[k] = Lots;
    }
