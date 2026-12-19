@@ -2759,14 +2759,12 @@ void OnDeinit(const int reason)
 }
 
 uint g_uiAt = 0;                                           // time of your last click on a robot button
-bool g_declPending = false; uint g_declAt = 0;             // the name boxes are tidied at most 4 times a second (scrolling, zooming and clicking sent a tidy-up on every move)
 
 void OnTimer()
 {
    static long tick = 0;
    static uint lastHeavy = 0;
    UpdateCandleTimer();                                   // the clock is light: it runs 4 times a second so it stays smooth
-   if(g_declPending && GetTickCount() - g_declAt >= 250) { g_declPending = false; g_declAt = GetTickCount(); Declutter(); }
    if(GetTickCount() - g_uiAt < 1500) return;             // you just clicked: leave the heavy work for a moment so the click answers fast
    if(GetTickCount() - lastHeavy < 2000) return;          // the heavy work runs every 2 seconds, so the clock is blocked less often
    lastHeavy = GetTickCount();
@@ -2805,7 +2803,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
       BuildScore();
       return;
    }
-   if(id == CHARTEVENT_CHART_CHANGE && DrawOnChart && (g_nTg > 0 || g_nLb > 0)) g_declPending = true;   // done by the timer, at most every 250 ms
+   if(id == CHARTEVENT_CHART_CHANGE && DrawOnChart && (g_nTg > 0 || g_nLb > 0)) Declutter();
 }
 
 void OnTick() { ManageLadder(); }
