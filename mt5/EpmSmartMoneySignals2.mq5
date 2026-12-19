@@ -1617,17 +1617,10 @@ string ScRow(string label, int n, int w, int l, double net)
    return ScPad(label, 14) + StringFormat("%3d sig  %3d W  %3d L  %4.0f%%  %+.2f%%", n, w, l, rate, net);
 }
 
-// the score is worked out from the files only once in a while and kept in memory: a click just draws what is kept (no file reading)
-string g_scTxt[]; color g_scCol[]; int g_scN = 0; int g_scRows = 0; bool g_scPos = true; uint g_scAt = 0; bool g_scHave = false;
-void ScAdd(string text, color c)
+void BuildScore()
 {
-   ArrayResize(g_scTxt, g_scN + 1); ArrayResize(g_scCol, g_scN + 1);
-   g_scTxt[g_scN] = text; g_scCol[g_scN] = c; g_scN++;
-}
-
-void ScoreParse()
-{
-   g_scN = 0;
+   ObjectsDeleteAll(0, "EPM_SC_");
+   if(!g_scoreOpen) return;
    long gmt = (long)TimeGMT();
    long day0 = gmt - gmt % 86400;
    MqlDateTime dt; TimeToStruct((datetime)gmt, dt);
@@ -1680,29 +1673,7 @@ void ScoreParse()
       }
       FileClose(h);
    }
-   g_scRows = 6 + ArraySize(mk) + (ArraySize(mk) > 0 ? 1 : 0);
-   g_scPos = net[1] >= 0;
-   color cw = Rgb(226, 232, 240), cg = Rgb(110, 231, 160), cr = Rgb(252, 140, 140), cm = Rgb(125, 211, 252);
-   ScAdd("SIGNAL SCORE  win = ladder profit, loss = stopped", cm);
-   ScAdd(ScRow("Today", n[0], w[0], l[0], net[0]), net[0] >= 0 ? cg : cr);
-   ScAdd(ScRow("This week", n[1], w[1], l[1], net[1]), net[1] >= 0 ? cg : cr);
-   ScAdd(ScRow("All time", n[2], w[2], l[2], net[2]), net[2] >= 0 ? cg : cr);
-   ScAdd("Still running: " + IntegerToString(running) + "   net = % of price", cm);
-   if(total == 0) ScAdd("No finished signals yet. Results appear once a signal is stopped or settled.", cw);
-   else ScAdd(" ", cw);
-   if(ArraySize(mk) > 0)
-   {
-      ScAdd("This week by market:", cm);
-      for(int j = 0; j < ArraySize(mk); j++)
-         ScAdd(ScRow(mk[j], mn[j], mw[j], ml[j], mnet[j]), mnet[j] >= 0 ? cg : cr);
-   }
-   g_scAt = GetTickCount();
-   g_scHave = true;
-}
-
-void ScoreDraw()
-{
-   int rows = g_scRows;
+   int rows = 6 + ArraySize(mk) + (ArraySize(mk) > 0 ? 1 : 0);
    string bg = "EPM_SC_BG";
    ObjectCreate(0, bg, OBJ_RECTANGLE_LABEL, 0, 0, 0);
    ObjectSetInteger(0, bg, OBJPROP_CORNER, CORNER_LEFT_UPPER);
@@ -1722,21 +1693,26 @@ void ScoreDraw()
    ObjectSetInteger(0, ac, OBJPROP_YDISTANCE, 60);
    ObjectSetInteger(0, ac, OBJPROP_XSIZE, 520);
    ObjectSetInteger(0, ac, OBJPROP_YSIZE, 2);
-   ObjectSetInteger(0, ac, OBJPROP_BGCOLOR, g_scPos ? Rgb(74, 222, 128) : Rgb(248, 113, 113));
-   ObjectSetInteger(0, ac, OBJPROP_BORDER_COLOR, g_scPos ? Rgb(74, 222, 128) : Rgb(248, 113, 113));
+   ObjectSetInteger(0, ac, OBJPROP_BGCOLOR, net[1] >= 0 ? Rgb(74, 222, 128) : Rgb(248, 113, 113));
+   ObjectSetInteger(0, ac, OBJPROP_BORDER_COLOR, net[1] >= 0 ? Rgb(74, 222, 128) : Rgb(248, 113, 113));
    ObjectSetInteger(0, ac, OBJPROP_SELECTABLE, false);
    ObjectSetInteger(0, ac, OBJPROP_HIDDEN, true);
-   for(int i = 0; i < g_scN; i++) ScLine(i, g_scTxt[i], g_scCol[i], 71);
+   color cw = Rgb(226, 232, 240), cg = Rgb(110, 231, 160), cr = Rgb(252, 140, 140), cm = Rgb(125, 211, 252);
+   int y0 = 71, i = 0;
+   ScLine(i++, "SIGNAL SCORE  win = ladder profit, loss = stopped", cm, y0);
+   ScLine(i++, ScRow("Today", n[0], w[0], l[0], net[0]), net[0] >= 0 ? cg : cr, y0);
+   ScLine(i++, ScRow("This week", n[1], w[1], l[1], net[1]), net[1] >= 0 ? cg : cr, y0);
+   ScLine(i++, ScRow("All time", n[2], w[2], l[2], net[2]), net[2] >= 0 ? cg : cr, y0);
+   ScLine(i++, "Still running: " + IntegerToString(running) + "   net = % of price", cm, y0);
+   if(total == 0) ScLine(i++, "No finished signals yet. Results appear once a signal is stopped or settled.", cw, y0);
+   else ScLine(i++, " ", cw, y0);
+   if(ArraySize(mk) > 0)
+   {
+      ScLine(i++, "This week by market:", cm, y0);
+      for(int j = 0; j < ArraySize(mk); j++)
+         ScLine(i++, ScRow(mk[j], mn[j], mw[j], ml[j], mnet[j]), mnet[j] >= 0 ? cg : cr, y0);
+   }
    ChartRedraw(0);
-}
-
-// force = read the files again; otherwise the kept score is used while it is less than 30 seconds old
-void BuildScore(bool force = false)
-{
-   ObjectsDeleteAll(0, "EPM_SC_");
-   if(!g_scoreOpen) return;
-   if(force || !g_scHave || GetTickCount() - g_scAt > 30000) ScoreParse();
-   ScoreDraw();
 }
 
 
@@ -1826,7 +1802,7 @@ bool LoadYahoo(int slot, ENUM_TIMEFRAMES tf)
       char post[], res[];
       string rh;
       ResetLastError();
-      int code = WebRequest("GET", url, "User-Agent: Mozilla/5.0\r\n", 3000, post, res, rh);
+      int code = WebRequest("GET", url, "User-Agent: Mozilla/5.0\r\n", 5000, post, res, rh);
       if(code != 200) continue;
       string body = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
       int ts = StringFind(body, kT);
@@ -1864,7 +1840,7 @@ bool LoadBinance(int slot, ENUM_TIMEFRAMES tf)
       char post[], res[];
       string rh;
       ResetLastError();
-      int code = WebRequest("GET", url, "", 3000, post, res, rh);
+      int code = WebRequest("GET", url, "", 6000, post, res, rh);
       if(code != 200) { g_binWhy = hosts[h] + " answered " + IntegerToString(code) + " (MT5 error " + IntegerToString(GetLastError()) + ")"; continue; }
       string body = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
       long tt[]; double vv[];
@@ -2375,7 +2351,7 @@ void SiteRefresh()
    char post[], res[];
    string rh;
    ResetLastError();
-   int code = WebRequest("GET", SiteUrl + "/api/signal-waiting", "Authorization: Bearer " + SignalsKey + "\r\n", 2500, post, res, rh);
+   int code = WebRequest("GET", SiteUrl + "/api/signal-waiting", "Authorization: Bearer " + SignalsKey + "\r\n", 4000, post, res, rh);
    if(code != 200)
    {
       string why = "the site answered " + IntegerToString(code) + " (MT5 error " + IntegerToString(GetLastError()) + ")";
@@ -2680,7 +2656,7 @@ void NewsPoll()
    int n = StringToCharArray(body, post, 0, WHOLE_ARRAY, CP_UTF8);
    ArrayResize(post, n - 1);                                              // without the closing zero
    ResetLastError();
-   int http = WebRequest("POST", SiteUrl + "/api/news", "Content-Type: application/json\r\nAuthorization: Bearer " + SignalsKey + "\r\n", 2500, post, res, rh);
+   int http = WebRequest("POST", SiteUrl + "/api/news", "Content-Type: application/json\r\nAuthorization: Bearer " + SignalsKey + "\r\n", 4000, post, res, rh);
    if(http != 200)
    {
       string why = "the site answered " + IntegerToString(http) + " (MT5 error " + IntegerToString(GetLastError()) + ")";
@@ -2758,19 +2734,16 @@ void OnDeinit(const int reason)
    Comment("");
 }
 
-uint g_uiAt = 0;                                           // time of your last click on a robot button
-
 void OnTimer()
 {
    static long tick = 0;
    static uint lastHeavy = 0;
    UpdateCandleTimer();                                   // the clock is light: it runs 4 times a second so it stays smooth
-   if(GetTickCount() - g_uiAt < 1500) return;             // you just clicked: leave the heavy work for a moment so the click answers fast
    if(GetTickCount() - lastHeavy < 2000) return;          // the heavy work runs every 2 seconds, so the clock is blocked less often
    lastHeavy = GetTickCount();
    tick++;
    if(tick % 20 == 0) TrackUpdate();
-   if(g_scoreOpen && tick % 30 == 0) BuildScore(true);
+   if(g_scoreOpen && tick % 30 == 0) BuildScore();
    ManageLadder();
    SiteRefresh();
    NewsPoll();
@@ -2786,7 +2759,6 @@ void OnTimer()
 
 void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
 {
-   if(id == CHARTEVENT_OBJECT_CLICK) g_uiAt = GetTickCount();
    if(id == CHARTEVENT_OBJECT_CLICK && sparam == "EPM_ABRBTN")
    {
       g_abrOpen = !g_abrOpen;
