@@ -32,6 +32,7 @@ input bool   PopupAlert     = true;                                 // pop-up me
 input int    MaxOpen        = 10;                                   // most trades open at once
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // profit steps in % of price
 input long   MagicNumber    = 2540002;                              // keep different from EpmTradingBot (2540001)
+input int    SlowLogMs      = 300;                                  // writes a line in the Experts tab when any part of the robot takes longer than this many milliseconds (0 = off). Only a log: nothing else changes
 input bool   WatchAllMarkets = false;                                // true = one chart watches every market in MarketMap. false = only the chart it is on
 input double LateTolerance  = 1.0;                                    // the age of a signal counts from its candle close. 0 = always trade it. Above 0 = skip it if price is already further than this fraction of the stop distance from the entry
 input bool   Use4hFilter    = false;                                // true = the 4h chart must agree too (stricter, fewer signals). false = only the 1h chart decides, like the site
@@ -2734,26 +2735,49 @@ void OnDeinit(const int reason)
    Comment("");
 }
 
+// log only: says in the Experts tab which part of the robot was slow (nothing else is changed by it)
+void SlowLog(string what, uint t0)
+{
+   if(SlowLogMs <= 0) return;
+   uint d = GetTickCount() - t0;
+   if(d >= (uint)SlowLogMs) Print("EPM SLOW: ", what, " took ", d, " ms (chart ", _Symbol, ")");
+}
+
 void OnTimer()
 {
    static long tick = 0;
    static uint lastHeavy = 0;
+   static uint lastCall = 0;
+   uint nowT = GetTickCount();
+   // the timer should come about every 250 ms: a long gap means the robot was busy (or MT5 was) and could not answer clicks
+   if(SlowLogMs > 0 && lastCall > 0 && nowT - lastCall > 1500) Print("EPM SLOW: the robot was busy for ", nowT - lastCall, " ms before this tick (chart ", _Symbol, ")");
+   lastCall = nowT;
    UpdateCandleTimer();                                   // the clock is light: it runs 4 times a second so it stays smooth
    if(GetTickCount() - lastHeavy < 2000) return;          // the heavy work runs every 2 seconds, so the clock is blocked less often
    lastHeavy = GetTickCount();
    tick++;
-   if(tick % 20 == 0) TrackUpdate();
-   if(g_scoreOpen && tick % 30 == 0) BuildScore();
+   uint t0 = GetTickCount();
+   if(tick % 20 == 0) { TrackUpdate(); SlowLog("TrackUpdate (results files)", t0); }
+   t0 = GetTickCount();
+   if(g_scoreOpen && tick % 30 == 0) { BuildScore(); SlowLog("score panel", t0); }
+   t0 = GetTickCount();
    ManageLadder();
+   SlowLog("ManageLadder", t0);
+   t0 = GetTickCount();
    SiteRefresh();
+   SlowLog("site call (SiteRefresh)", t0);
+   t0 = GetTickCount();
    NewsPoll();
+   SlowLog("news (NewsPoll)", t0);
    // each market is looked at every 3 seconds (spreads the work)
    for(int m = 0; m < g_nMarkets; m++)
    {
       if(g_nMarkets > 1 && (m % 3) != (int)(tick % 3)) continue;
+      t0 = GetTickCount();
       SelectMarket(m);
       if(UseM5)  LookAt(PERIOD_M5, 0);
       if(UseM15) LookAt(PERIOD_M15, 1);
+      SlowLog("looking at " + g_mName[m], t0);
    }
 }
 
@@ -2764,7 +2788,9 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
       g_abrOpen = !g_abrOpen;
       ObjectSetInteger(0, "EPM_ABRBTN", OBJPROP_STATE, false);
       StyleBtn("EPM_ABRBTN", g_abrOpen);
+      uint tA = GetTickCount();
       BuildAbr();
+      SlowLog("ABR click", tA);
       return;
    }
    if(id == CHARTEVENT_OBJECT_CLICK && sparam == "EPM_SCOREBTN")
@@ -2772,10 +2798,17 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
       g_scoreOpen = !g_scoreOpen;
       ObjectSetInteger(0, "EPM_SCOREBTN", OBJPROP_STATE, false);
       StyleBtn("EPM_SCOREBTN", g_scoreOpen);
+      uint tS = GetTickCount();
       BuildScore();
+      SlowLog("SCORE click", tS);
       return;
    }
-   if(id == CHARTEVENT_CHART_CHANGE && DrawOnChart && (g_nTg > 0 || g_nLb > 0)) Declutter();
+   if(id == CHARTEVENT_CHART_CHANGE && DrawOnChart && (g_nTg > 0 || g_nLb > 0))
+   {
+      uint tD = GetTickCount();
+      Declutter();
+      SlowLog("tidy names on chart (Declutter)", tD);
+   }
 }
 
 void OnTick() { ManageLadder(); }
