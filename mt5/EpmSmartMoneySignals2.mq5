@@ -50,6 +50,7 @@ input string SiteUrl        = "https://executiveprimemarkets.site"; // your site
 input string SignalsKey     = "";                                   // the same key your cron jobs use. Type it here yourself
 input double SiteTolerancePct = 0.3;                                // the entry of the robot and of the site may differ by this % of price (broker prices differ a little from the site's)
 input int    SiteSeconds    = 3;                                    // how often the site's list is downloaded
+input bool   ClientFeed     = true;                                 // post every signal that is sent to your site's client mailbox, so the client trading bot (EpmClientBot) can trade it. Needs SiteUrl, SignalsKey and Allow WebRequest. Only signals that are really sent go there (never study-only or skipped ones)
 input bool   UseNewsPause   = true;                                 // hold signals around high-impact news (MT5 economic calendar)
 input bool   ShadowTrack    = true;                                 // skipped signals are NOT sent, but followed quietly and written to EpmShadowResults.csv (with the reason), so you can see later which checks were right
 input bool   SendNewsActuals = true;                                 // also send the real number of every news release (CPI, jobs...) to the site, as soon as MT5 has it. Uses SiteUrl and SignalsKey. Does not trade
@@ -2413,6 +2414,35 @@ void PublishSignal(string id, bool isBuy, double ideaFails, int tfSecs)
    GlobalVariableSet("EPMSM|" + g_sym + "|" + (string)h, (double)((long)TimeCurrent() * 2 + (isBuy ? 1 : 0)));
 }
 
+//--- post a sent signal to the site's client mailbox (the client trading bot reads it there) ---
+string JsonText(string s)
+{
+   StringReplace(s, "\\", "/");
+   StringReplace(s, "\"", "'");
+   return s;
+}
+
+void PostClientSignal(string id, bool isBuy, double entry, double stop, double target, double ideaFails, int tfSecs)
+{
+   if(SignalsKey == "") { static bool warned = false; if(!warned) { warned = true; Print("Client mailbox: enter SignalsKey in the robot's inputs, or set ClientFeed to false."); } return; }
+   string body = "{\"id\":\"" + JsonText(id) + "\",\"name\":\"" + JsonText(g_name) + "\",\"side\":\"" + (isBuy ? "BUY" : "SELL") + "\",\"entry\":" + DoubleToString(entry, g_digits) +
+                 ",\"stop\":" + DoubleToString(stop, g_digits) + ",\"target\":" + DoubleToString(target, g_digits) + ",\"tf\":" + IntegerToString(tfSecs) +
+                 ",\"ideaFails\":" + DoubleToString(ideaFails, g_digits) + "}";
+   char post[], res[];
+   string rh;
+   int n = StringToCharArray(body, post, 0, WHOLE_ARRAY, CP_UTF8);
+   ArrayResize(post, n - 1);                                              // without the closing zero
+   int http = -1;
+   for(int tryNo = 0; tryNo < 2 && http != 200; tryNo++)                  // one more try if the first one fails
+   {
+      ResetLastError();
+      http = WebRequest("POST", SiteUrl + "/api/client-signals", "Content-Type: application/json\r\nAuthorization: Bearer " + SignalsKey + "\r\n", 3000, post, res, rh);
+      if(http == 401 || http == 400) break;                               // a wrong key or a bad signal will not get better by trying again
+   }
+   if(http == 200) Print("Client mailbox: ", g_name, " ", (isBuy ? "BUY" : "SELL"), " posted.");
+   else Print("Client mailbox: NOT posted (", g_name, "): the site answered ", http, " (MT5 error ", GetLastError(), "). Check SiteUrl, SignalsKey and Allow WebRequest.");
+}
+
 //--- one look at one timeframe ----------------------------------------
 void LookAt(ENUM_TIMEFRAMES tf, int slot)
 {
@@ -2551,6 +2581,7 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    if(now - touchTime > FreshSeconds) { Print(msg, "  - too late (", (int)(now - touchTime), " s after the touch), not traded"); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "too late (" + IntegerToString((int)(now - touchTime)) + " s after the touch), not traded"); return; }
    Print(msg);
    if(PopupAlert) Alert(msg);
+   if(ClientFeed && SessionOk(touchTime)) PostClientSignal(id, r.isBuy, r.entry, r.stopLoss, r.takeProfit, r.stopLoss, secs);
    if(!TradeEnabled)
    {
       if(SendToTradingBot && SessionOk(touchTime)) { PublishSignal(id, r.isBuy, r.stopLoss, secs); Print("Signal handed to EpmTradingBot."); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "handed to EpmTradingBot"); }

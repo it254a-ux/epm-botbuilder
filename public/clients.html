@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Client access codes</title>
+<style>
+  :root { --bg:#0b0e14; --card:#141a24; --line:#232c3b; --text:#e8ecf3; --muted:#8b96a8; --gold:#d4af37; --ok:#1fbf75; --bad:#ef5350; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f4f6fa; --card:#fff; --line:#dde3ee; --text:#161b26; --muted:#5d6879; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  .wrap { max-width:760px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { margin:0 0 4px; font-size:22px; color:var(--gold); }
+  p.sub { margin:0 0 16px; color:var(--muted); font-size:13px; }
+  .box { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
+  label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  input { width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); font-size:15px; }
+  button { cursor:pointer; border:0; border-radius:8px; padding:10px 14px; font-size:14px; font-weight:600; background:var(--gold); color:#1a1405; }
+  button.ghost { background:var(--line); color:var(--text); font-weight:500; padding:6px 10px; font-size:12.5px; }
+  .row { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; }
+  .grow { flex:1; min-width:160px; }
+  .item { border-top:1px solid var(--line); padding:10px 0; }
+  .item:first-child { border-top:0; }
+  .code { font:600 16px ui-monospace,Consolas,monospace; letter-spacing:.5px; }
+  .meta { color:var(--muted); font-size:12.5px; margin:2px 0 6px; }
+  .tag { font-size:11px; padding:2px 7px; border-radius:99px; background:var(--line); color:var(--muted); margin-left:6px; }
+  .tag.on { background:rgba(31,191,117,.18); color:var(--ok); }
+  .tag.off { background:rgba(239,83,80,.18); color:var(--bad); }
+  #msg { font-size:13px; color:var(--muted); min-height:18px; } #msg.ok { color:var(--ok); } #msg.bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Client access codes</h1>
+  <p class="sub">Each client trading bot needs its own code. The days start counting the first time the client's bot uses the code. Switch a code off to stop that client at once.</p>
+
+  <div class="box">
+    <label for="key">Your SIGNALS_SECRET (kept only in this browser tab)</label>
+    <div class="row">
+      <input id="key" type="password" class="grow" autocomplete="off" placeholder="Paste your secret">
+      <button id="load" type="button">Load codes</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="row">
+      <div class="grow"><label for="name">Client name</label><input id="name" type="text" maxlength="60" placeholder="e.g. Canada tester"></div>
+      <div style="width:130px"><label for="days">Days (0 = no end)</label><input id="days" type="text" inputmode="numeric" value="7"></div>
+      <button id="add" type="button">Make a code</button>
+    </div>
+  </div>
+
+  <div id="msg"></div>
+  <div class="box" id="list" hidden></div>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var msg = $('msg');
+  function say(t, cls) { msg.textContent = t || ''; msg.className = cls || ''; }
+  function api(body) {
+    return fetch('/api/client-signals', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + $('key').value.trim() },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); });
+  }
+  function when(t) { return t ? new Date(t * 1000).toLocaleString() : '-'; }
+  function render(codes, now) {
+    var box = $('list');
+    box.hidden = false;
+    box.innerHTML = '';
+    if (!codes.length) { box.textContent = 'No codes yet.'; return; }
+    codes.forEach(function (c) {
+      var ended = c.expiresAt && now >= c.expiresAt;
+      var d = document.createElement('div');
+      d.className = 'item';
+      var state = !c.active ? '<span class="tag off">off</span>' : ended ? '<span class="tag off">ended</span>' : '<span class="tag on">on</span>';
+      d.innerHTML = '<div><span class="code"></span>' + state + '</div><div class="meta"></div><div class="row"></div>';
+      d.querySelector('.code').textContent = c.code;
+      d.querySelector('.meta').textContent = c.name + ' · ' + (c.days ? c.days + ' days' : 'no end') +
+        (c.startedAt ? ' · started ' + when(c.startedAt) + (c.expiresAt ? ' · ends ' + when(c.expiresAt) : '') : ' · not used yet') +
+        (c.lastSeen ? ' · last seen ' + when(c.lastSeen) : '');
+      var row = d.querySelector('.row');
+      function btn(label, fn) { var b = document.createElement('button'); b.className = 'ghost'; b.type = 'button'; b.textContent = label; b.onclick = fn; row.appendChild(b); }
+      btn('Copy code', function () { if (navigator.clipboard) navigator.clipboard.writeText(c.code).then(function () { say('Copied ' + c.code, 'ok'); }); });
+      btn(c.active ? 'Switch off' : 'Switch on', function () { act(c.active ? 'off' : 'on', c.code); });
+      btn('Delete', function () { if (confirm('Delete ' + c.code + ' (' + c.name + ')?')) act('remove', c.code); });
+      box.appendChild(d);
+    });
+  }
+  function load() {
+    say('Loading...');
+    api({ action: 'list' }).then(function (r) {
+      if (r.status === 401) { say('Wrong secret.', 'bad'); return; }
+      if (!r.body.ok) { say(r.body.error || 'Could not load.', 'bad'); return; }
+      say('');
+      render(r.body.codes, r.body.now);
+    }).catch(function () { say('Could not reach the site.', 'bad'); });
+  }
+  function act(action, code) {
+    api({ action: action, code: code }).then(function (r) {
+      if (!r.body.ok) { say(r.body.error || 'Could not do that.', 'bad'); return; }
+      load();
+    });
+  }
+  $('load').onclick = load;
+  $('add').onclick = function () {
+    api({ action: 'add', name: $('name').value, days: $('days').value }).then(function (r) {
+      if (r.status === 401) { say('Wrong secret.', 'bad'); return; }
+      if (!r.body.ok) { say(r.body.error || 'Could not make the code.', 'bad'); return; }
+      say('New code for ' + r.body.name + ': ' + r.body.code, 'ok');
+      $('name').value = '';
+      load();
+      setTimeout(function () { say('New code for ' + r.body.name + ': ' + r.body.code, 'ok'); }, 700);
+    }).catch(function () { say('Could not reach the site.', 'bad'); });
+  };
+})();
+</script>
+</body>
+</html>

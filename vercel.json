@@ -46,6 +46,10 @@
             "destination": "/api/signal-watch?route=waiting"
         },
         {
+            "source": "/api/client-signals",
+            "destination": "/api/signal-watch?route=client"
+        },
+        {
             "source": "/api/(.*)",
             "destination": "/api/$1"
         },
