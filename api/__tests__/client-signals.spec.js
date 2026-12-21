@@ -76,6 +76,27 @@ describe('posting signals (the owner only)', () => {
     });
 });
 
+describe('the plan to draw', () => {
+    test('the zone, break and liquidity levels come back with the signal', async () => {
+        await call({ method: 'POST', headers: OWNER, body: sig({ zoneTop: 7001, zoneBottom: 6995, zoneStart: 1766300000, bosLevel: 7010, bosFrom: 1766299000, bosTo: 1766299600, liq: 7040, sweep: 6990, sweepTime: 1766299800 }) });
+        const code = await newCode();
+        const r = await call({ headers: { authorization: `Bearer ${code}` } });
+        expect(r.body.signals[0]).toMatchObject({ zoneTop: 7001, zoneBottom: 6995, zoneStart: 1766300000, bosLevel: 7010, bosFrom: 1766299000, bosTo: 1766299600, liq: 7040, sweep: 6990, sweepTime: 1766299800 });
+    });
+    test('a signal without a plan still works (the levels are 0)', async () => {
+        await call({ method: 'POST', headers: OWNER, body: sig() });
+        const code = await newCode();
+        const r = await call({ headers: { authorization: `Bearer ${code}` } });
+        expect(r.body.signals[0]).toMatchObject({ zoneTop: 0, zoneBottom: 0, bosLevel: 0, liq: 0 });
+    });
+    test('a table made before the plan existed gets the new columns', async () => {
+        await global.__sql.db.exec('CREATE TABLE client_signals (id TEXT PRIMARY KEY, name TEXT NOT NULL, side TEXT NOT NULL, entry DOUBLE PRECISION NOT NULL, stop_loss DOUBLE PRECISION NOT NULL, target DOUBLE PRECISION NOT NULL, tf INTEGER NOT NULL, idea_fails DOUBLE PRECISION, created_at BIGINT NOT NULL)');
+        await call({ method: 'POST', headers: OWNER, body: sig({ zoneTop: 7001 }) });
+        const code = await newCode();
+        expect((await call({ headers: { authorization: `Bearer ${code}` } })).body.signals[0].zoneTop).toBe(7001);
+    });
+});
+
 describe('a client asking for signals', () => {
     test('no code or a wrong code -> 401', async () => {
         expect((await call({})).status).toBe(401);

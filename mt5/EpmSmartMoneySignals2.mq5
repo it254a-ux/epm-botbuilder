@@ -2422,12 +2422,18 @@ string JsonText(string s)
    return s;
 }
 
-void PostClientSignal(string id, bool isBuy, double entry, double stop, double target, double ideaFails, int tfSecs)
+void PostClientSignal(string id, SmcResult &r, int tfSecs)
 {
    if(SignalsKey == "") { static bool warned = false; if(!warned) { warned = true; Print("Client mailbox: enter SignalsKey in the robot's inputs, or set ClientFeed to false."); } return; }
-   string body = "{\"id\":\"" + JsonText(id) + "\",\"name\":\"" + JsonText(g_name) + "\",\"side\":\"" + (isBuy ? "BUY" : "SELL") + "\",\"entry\":" + DoubleToString(entry, g_digits) +
-                 ",\"stop\":" + DoubleToString(stop, g_digits) + ",\"target\":" + DoubleToString(target, g_digits) + ",\"tf\":" + IntegerToString(tfSecs) +
-                 ",\"ideaFails\":" + DoubleToString(ideaFails, g_digits) + "}";
+   long off = (long)MathRound(((double)TimeGMT() - (double)TimeCurrent()) / 900.0) * 900;   // server time to GMT: gmt = server + off
+   string body = "{\"id\":\"" + JsonText(id) + "\",\"name\":\"" + JsonText(g_name) + "\",\"side\":\"" + (r.isBuy ? "BUY" : "SELL") + "\",\"entry\":" + DoubleToString(r.entry, g_digits) +
+                 ",\"stop\":" + DoubleToString(r.stopLoss, g_digits) + ",\"target\":" + DoubleToString(r.takeProfit, g_digits) + ",\"tf\":" + IntegerToString(tfSecs) +
+                 ",\"ideaFails\":" + DoubleToString(r.stopLoss, g_digits) +
+                 // the plan the client bot draws (no strategy: only where the zone, the break and the target are)
+                 ",\"zoneTop\":" + DoubleToString(r.zoneTop, g_digits) + ",\"zoneBottom\":" + DoubleToString(r.zoneBottom, g_digits) + ",\"zoneStart\":" + IntegerToString(r.zoneStartTime + off) +
+                 ",\"bosLevel\":" + DoubleToString(r.bosLevel, g_digits) + ",\"bosFrom\":" + IntegerToString(r.bosFrom + off) + ",\"bosTo\":" + IntegerToString(r.bosTo + off) +
+                 ",\"liq\":" + DoubleToString(r.targetPrice, g_digits) +
+                 ",\"sweep\":" + DoubleToString((r.hasMajor && r.majorTo > 0) ? r.majorPrice : 0, g_digits) + ",\"sweepTime\":" + IntegerToString((r.hasMajor && r.majorTo > 0) ? r.majorTo + off : 0) + "}";
    char post[], res[];
    string rh;
    int n = StringToCharArray(body, post, 0, WHOLE_ARRAY, CP_UTF8);
@@ -2439,7 +2445,7 @@ void PostClientSignal(string id, bool isBuy, double entry, double stop, double t
       http = WebRequest("POST", SiteUrl + "/api/client-signals", "Content-Type: application/json\r\nAuthorization: Bearer " + SignalsKey + "\r\n", 3000, post, res, rh);
       if(http == 401 || http == 400) break;                               // a wrong key or a bad signal will not get better by trying again
    }
-   if(http == 200) Print("Client mailbox: ", g_name, " ", (isBuy ? "BUY" : "SELL"), " posted.");
+   if(http == 200) Print("Client mailbox: ", g_name, " ", (r.isBuy ? "BUY" : "SELL"), " posted.");
    else Print("Client mailbox: NOT posted (", g_name, "): the site answered ", http, " (MT5 error ", GetLastError(), "). Check SiteUrl, SignalsKey and Allow WebRequest.");
 }
 
@@ -2581,7 +2587,7 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    if(now - touchTime > FreshSeconds) { Print(msg, "  - too late (", (int)(now - touchTime), " s after the touch), not traded"); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "too late (" + IntegerToString((int)(now - touchTime)) + " s after the touch), not traded"); return; }
    Print(msg);
    if(PopupAlert) Alert(msg);
-   if(ClientFeed && SessionOk(touchTime)) PostClientSignal(id, r.isBuy, r.entry, r.stopLoss, r.takeProfit, r.stopLoss, secs);
+   if(ClientFeed && SessionOk(touchTime)) PostClientSignal(id, r, secs);
    if(!TradeEnabled)
    {
       if(SendToTradingBot && SessionOk(touchTime)) { PublishSignal(id, r.isBuy, r.stopLoss, secs); Print("Signal handed to EpmTradingBot."); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "handed to EpmTradingBot"); }

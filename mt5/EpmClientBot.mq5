@@ -4,6 +4,9 @@
 //| robot and trades them on THIS account (real or demo). One trade    |
 //| per market at a time, a stop of StopPercent, and the profit ladder |
 //| moves the stop up (lock exactly at the level reached).             |
+//| It also draws each signal's plan on the market's chart: the entry   |
+//| area, the break of structure, the entry, stop and target lines and  |
+//| an arrow for where price is expected to go.                        |
 //| It needs the access code you were given.                          |
 //+------------------------------------------------------------------+
 #property copyright "Executive Prime Markets"
@@ -22,6 +25,7 @@ input int    MaxOpen        = 11;                                   // most trad
 input int    PollSeconds    = 5;                                    // how often to ask for new signals
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // the profit ladder: the stop moves up to each level when price reaches it
 input long   MagicNumber    = 2540002;                              // marks this bot's trades
+input bool   DrawSetups     = true;                                 // draw each signal's plan on that market's chart (a chart is opened if the market has none)
 
 CTrade   trade;
 double   g_levels[];
@@ -160,14 +164,14 @@ string Fetch(int &code)
    return CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
 }
 
-void OpenSymbol(string id, string sym, double lots, string side)
+bool OpenSymbol(string id, string sym, double lots, string side)
 {
-   if(!SymbolSelect(sym, true)) { Print("Symbol not found on this account: ", sym, ". Fix it in MarketMap."); GlobalVariableSet(SeenKey(id), 1); return; }
-   if(OurPositionOn(sym)) { Print(sym, ": already in a trade, the new signal is skipped (one trade per market)."); GlobalVariableSet(SeenKey(id), 1); return; }
-   if(OurPositions() >= MaxOpen) return;
+   if(!SymbolSelect(sym, true)) { Print("Symbol not found on this account: ", sym, ". Fix it in MarketMap."); GlobalVariableSet(SeenKey(id), 1); return false; }
+   if(OurPositionOn(sym)) { Print(sym, ": already in a trade, the new signal is skipped (one trade per market)."); GlobalVariableSet(SeenKey(id), 1); return false; }
+   if(OurPositions() >= MaxOpen) return false;
    // netting account: only one position per market, a second signal would merge into it or close it, so skip it
    if(AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING && PositionSelect(sym))
-   { Print("Netting account: already in a ", sym, " trade, new signal skipped."); GlobalVariableSet(SeenKey(id), 1); return; }
+   { Print("Netting account: already in a ", sym, " trade, new signal skipped."); GlobalVariableSet(SeenKey(id), 1); return false; }
 
    double step = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
    double vol  = MathFloor(lots / step + 1e-9) * step;
@@ -189,6 +193,92 @@ void OpenSymbol(string id, string sym, double lots, string side)
    }
    if(ok) { GlobalVariableSet(SeenKey(id), 1); Print("Opened ", side, " ", sym, " (", DoubleToString(vol, 2), " lots) for signal ", id); }
    else   Print("Could not open ", side, " ", sym, ": ", trade.ResultRetcodeDescription());
+   return ok;
+}
+
+//--- draw the signal's plan on the market's chart --------------------
+long ServerFromGmt(long gmt)
+{
+   long off = (long)MathRound(((double)TimeGMT() - (double)TimeCurrent()) / 900.0) * 900;   // gmt = server + off
+   return gmt - off;
+}
+
+long ChartOf(string sym, int tfSecs)
+{
+   for(long c = ChartFirst(); c >= 0; c = ChartNext(c))
+      if(ChartSymbol(c) == sym) return c;
+   return ChartOpen(sym, tfSecs >= 900 ? PERIOD_M15 : PERIOD_M5);   // 0 if it could not be opened
+}
+
+void PutLine(long cid, string name, long t1, double p1, long t2, double p2, color clr, ENUM_LINE_STYLE style, int width, bool arrow)
+{
+   ObjectCreate(cid, name, arrow ? OBJ_ARROWED_LINE : OBJ_TREND, 0, (datetime)t1, p1, (datetime)t2, p2);
+   ObjectSetInteger(cid, name, OBJPROP_COLOR, clr);
+   ObjectSetInteger(cid, name, OBJPROP_STYLE, style);
+   ObjectSetInteger(cid, name, OBJPROP_WIDTH, width);
+   ObjectSetInteger(cid, name, OBJPROP_RAY_RIGHT, false);
+   ObjectSetInteger(cid, name, OBJPROP_SELECTABLE, false);
+}
+
+void PutText(long cid, string name, long t, double p, string txt, color clr, ENUM_ANCHOR_POINT anchor)
+{
+   ObjectCreate(cid, name, OBJ_TEXT, 0, (datetime)t, p);
+   ObjectSetString(cid, name, OBJPROP_TEXT, txt);
+   ObjectSetInteger(cid, name, OBJPROP_COLOR, clr);
+   ObjectSetInteger(cid, name, OBJPROP_FONTSIZE, 9);
+   ObjectSetInteger(cid, name, OBJPROP_ANCHOR, anchor);
+   ObjectSetInteger(cid, name, OBJPROP_SELECTABLE, false);
+}
+
+void DrawPlan(string sym, string obj)
+{
+   bool buy = GetStr(obj, "side") == "BUY";
+   int tfSecs = (int)GetNum(obj, "tf");
+   long cid = ChartOf(sym, tfSecs);
+   if(cid <= 0) return;
+   string pre = "EPMC|" + sym + "|";
+   ObjectsDeleteAll(cid, pre);                                 // only the newest plan is shown
+   long now = (long)TimeCurrent();
+   long sig = now - (long)GetNum(obj, "ageSeconds");           // when the signal came
+   long end = now + 6 * 3600;                                  // lines run a little into the future
+   double entry = GetNum(obj, "entry"), stop = GetNum(obj, "stop"), target = GetNum(obj, "target");
+   double zTop = GetNum(obj, "zoneTop"), zBot = GetNum(obj, "zoneBottom"), bosLv = GetNum(obj, "bosLevel"), liq = GetNum(obj, "liq"), swp = GetNum(obj, "sweep");
+   long zStart = (long)GetNum(obj, "zoneStart"), bosFrom = (long)GetNum(obj, "bosFrom"), bosTo = (long)GetNum(obj, "bosTo"), swpT = (long)GetNum(obj, "sweepTime");
+   color zoneClr = buy ? C'20,70,45' : C'85,30,35';
+   color sideClr = buy ? clrLimeGreen : clrTomato;
+
+   if(zTop > 0 && zBot > 0)
+   {
+      long zt = zStart > 0 ? ServerFromGmt(zStart) : sig;
+      string zn = pre + "zone";
+      ObjectCreate(cid, zn, OBJ_RECTANGLE, 0, (datetime)zt, zTop, (datetime)end, zBot);
+      ObjectSetInteger(cid, zn, OBJPROP_COLOR, zoneClr);
+      ObjectSetInteger(cid, zn, OBJPROP_FILL, true);
+      ObjectSetInteger(cid, zn, OBJPROP_BACK, true);
+      ObjectSetInteger(cid, zn, OBJPROP_SELECTABLE, false);
+      PutText(cid, pre + "zonetext", sig, zTop, (buy ? "BUY" : "SELL") + " ENTRY AREA", sideClr, ANCHOR_LEFT_LOWER);
+   }
+   if(bosLv > 0 && bosFrom > 0 && bosTo > 0)
+   {
+      long b1 = ServerFromGmt(bosFrom), b2 = ServerFromGmt(bosTo);
+      PutLine(cid, pre + "bos", b1, bosLv, b2, bosLv, clrAqua, STYLE_SOLID, 1, false);
+      PutText(cid, pre + "bostext", (b1 + b2) / 2, bosLv, "BOS", clrAqua, ANCHOR_LOWER);
+   }
+   if(swp > 0 && swpT > 0) PutText(cid, pre + "sweep", ServerFromGmt(swpT), swp, "SWEEP", clrOrange, buy ? ANCHOR_UPPER : ANCHOR_LOWER);
+   if(liq > 0)
+   {
+      PutLine(cid, pre + "liq", sig, liq, end, liq, clrGold, STYLE_DASH, 1, false);
+      PutText(cid, pre + "liqtext", end, liq, buy ? "BSL" : "SSL", clrGold, ANCHOR_RIGHT_LOWER);
+   }
+   if(entry > 0) { PutLine(cid, pre + "entry", sig, entry, end, entry, clrSilver, STYLE_SOLID, 1, false); PutText(cid, pre + "entrytext", end, entry, "ENTRY", clrSilver, ANCHOR_RIGHT_LOWER); }
+   if(stop > 0)  { PutLine(cid, pre + "stop", sig, stop, end, stop, clrRed, STYLE_SOLID, 1, false); PutText(cid, pre + "stoptext", end, stop, "STOP", clrRed, ANCHOR_RIGHT_LOWER); }
+   if(target > 0)
+   {
+      PutLine(cid, pre + "target", sig, target, end, target, clrLimeGreen, STYLE_SOLID, 1, false);
+      PutText(cid, pre + "targettext", end, target, "TARGET", clrLimeGreen, ANCHOR_RIGHT_LOWER);
+      if(entry > 0) PutLine(cid, pre + "move", sig, entry, sig + 12 * MathMax(tfSecs, 300), target, clrDodgerBlue, STYLE_SOLID, 2, true);   // where price is expected to go
+   }
+   ChartRedraw(cid);
 }
 
 void ReadSignals()
@@ -232,7 +322,7 @@ void ReadSignals()
       if(GetNum(obj, "ageSeconds") > MaxAgeSeconds) { GlobalVariableSet(SeenKey(id), 1); continue; }
       int k = MarketIndex(GetStr(obj, "name"));
       if(k < 0) { GlobalVariableSet(SeenKey(id), 1); continue; }   // not a market in MarketMap
-      OpenSymbol(id, g_symbols[k], g_lots[k], GetStr(obj, "side"));
+      if(OpenSymbol(id, g_symbols[k], g_lots[k], GetStr(obj, "side")) && DrawSetups) DrawPlan(g_symbols[k], obj);
    }
 }
 

@@ -34,6 +34,16 @@ async function ensureTables(sql) {
             created_at  BIGINT NOT NULL
         )
     `;
+    // the plan the client bot draws on the chart (older tables get these columns automatically)
+    await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS zone_top DOUBLE PRECISION`;
+    await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS zone_bottom DOUBLE PRECISION`;
+    await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS zone_start BIGINT`;
+    await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS bos_level DOUBLE PRECISION`;
+    await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS bos_from BIGINT`;
+    await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS bos_to BIGINT`;
+    await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS liq DOUBLE PRECISION`;
+    await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS sweep DOUBLE PRECISION`;
+    await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS sweep_time BIGINT`;
     prepared.add(sql);
 }
 
@@ -53,10 +63,19 @@ async function saveSignal(sql, body, now) {
     if (![entry, stop, target].every(v => Number.isFinite(v) && v > 0)) return { ok: false, error: 'entry, stop and target must be numbers' };
     if (!Number.isFinite(tf) || tf < 60 || tf > 86400) return { ok: false, error: 'tf must be the candle length in seconds' };
     if (idea !== null && !Number.isFinite(idea)) return { ok: false, error: 'ideaFails must be a number' };
+    // the plan to draw (all optional; 0 = not sent)
+    const opt = v => (v == null || v === '' || !Number.isFinite(num(v)) || num(v) <= 0 ? 0 : num(v));
+    const plan = {
+        zoneTop: opt(b.zoneTop), zoneBottom: opt(b.zoneBottom), zoneStart: Math.round(opt(b.zoneStart)),
+        bosLevel: opt(b.bosLevel), bosFrom: Math.round(opt(b.bosFrom)), bosTo: Math.round(opt(b.bosTo)),
+        liq: opt(b.liq), sweep: opt(b.sweep), sweepTime: Math.round(opt(b.sweepTime)),
+    };
     await ensureTables(sql);
     await sql`
-        INSERT INTO client_signals (id, name, side, entry, stop_loss, target, tf, idea_fails, created_at)
-        VALUES (${id}, ${name}, ${side}, ${entry}, ${stop}, ${target}, ${tf}, ${idea}, ${now})
+        INSERT INTO client_signals (id, name, side, entry, stop_loss, target, tf, idea_fails, created_at,
+            zone_top, zone_bottom, zone_start, bos_level, bos_from, bos_to, liq, sweep, sweep_time)
+        VALUES (${id}, ${name}, ${side}, ${entry}, ${stop}, ${target}, ${tf}, ${idea}, ${now},
+            ${plan.zoneTop}, ${plan.zoneBottom}, ${plan.zoneStart}, ${plan.bosLevel}, ${plan.bosFrom}, ${plan.bosTo}, ${plan.liq}, ${plan.sweep}, ${plan.sweepTime})
         ON CONFLICT (id) DO NOTHING
     `;
     await sql`DELETE FROM client_signals WHERE created_at < ${now - KEEP_SECONDS}`;
@@ -67,7 +86,8 @@ async function saveSignal(sql, body, now) {
 async function listSignals(sql, now) {
     await ensureTables(sql);
     const rows = await sql`
-        SELECT id, name, side, entry, stop_loss, target, tf, idea_fails, created_at
+        SELECT id, name, side, entry, stop_loss, target, tf, idea_fails, created_at,
+            zone_top, zone_bottom, zone_start, bos_level, bos_from, bos_to, liq, sweep, sweep_time
         FROM client_signals WHERE created_at >= ${now - SHOW_SECONDS} ORDER BY created_at, id
     `;
     return rows.map(r => ({
@@ -81,6 +101,16 @@ async function listSignals(sql, now) {
         tf: Number(r.tf),
         ideaFails: r.idea_fails == null ? 0 : Number(r.idea_fails),
         ageSeconds: Math.max(0, now - Number(r.created_at)),
+        // the plan to draw on the chart (times are GMT seconds; 0 = not sent)
+        zoneTop: Number(r.zone_top || 0),
+        zoneBottom: Number(r.zone_bottom || 0),
+        zoneStart: Number(r.zone_start || 0),
+        bosLevel: Number(r.bos_level || 0),
+        bosFrom: Number(r.bos_from || 0),
+        bosTo: Number(r.bos_to || 0),
+        liq: Number(r.liq || 0),
+        sweep: Number(r.sweep || 0),
+        sweepTime: Number(r.sweep_time || 0),
     }));
 }
 
