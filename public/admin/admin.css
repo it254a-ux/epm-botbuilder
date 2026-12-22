@@ -357,7 +357,7 @@ body.adm{overflow:hidden}
 .adm-body .adm-list:not(.adm-widget .adm-list)>*:not(.adm-item){grid-column:1/-1!important}
 .adm-body .adm-list:not(.adm-widget .adm-list)>.adm-item:nth-child(3n+1):last-child{grid-column:span 6!important}
 .adm-body .adm-list:not(.adm-widget .adm-list)>.adm-item:nth-child(3n+1):nth-last-child(2),.adm-body .adm-list:not(.adm-widget .adm-list)>.adm-item:nth-child(3n+2):last-child{grid-column:span 3!important}
-@media (max-width:1450px){
+@media (max-width:1100px){
   .adm-body .adm-list:not(.adm-widget .adm-list)>.adm-item{grid-column:span 3!important}
   .adm-body .adm-list:not(.adm-widget .adm-list)>.adm-item:nth-child(odd):last-child{grid-column:span 6!important}
 }
