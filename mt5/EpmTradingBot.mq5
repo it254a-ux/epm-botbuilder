@@ -130,6 +130,21 @@ int OurPositions()
    return c;
 }
 
+// is this bot already in a trade on this market? (one trade per market at a time)
+bool OurPositionOn(string sym)
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) == MagicNumber && PositionGetString(POSITION_SYMBOL) == sym) return true;
+   }
+   // a trade this bot opened a moment ago may not show in the list yet
+   string lk = "EPMLAST|" + sym;
+   if(GlobalVariableCheck(lk) && (long)TimeCurrent() - (long)GlobalVariableGet(lk) < 15) return true;
+   return false;
+}
+
 //--- ask the site ----------------------------------------------------
 string Fetch()
 {
@@ -160,6 +175,7 @@ void OpenSymbol(string id, string sym, double lots, string side)
    double ideaLevel = g_pendLevel; int ideaTf = g_pendTf;
    g_pendLevel = 0;
    if(!SymbolSelect(sym, true)) { Print("Symbol not found on this account: ", sym); GlobalVariableSet(SeenKey(id), 1); return; }
+   if(OurPositionOn(sym)) { Print(sym, ": already in a trade, the new signal is skipped (one trade per market)."); GlobalVariableSet(SeenKey(id), 1); return; }
    if(OurPositions() >= MaxOpen) return;
    // netting account: only one position per market, a second signal would merge into it or close it, so skip it
    if(AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING && PositionSelect(sym))
@@ -188,6 +204,7 @@ void OpenSymbol(string id, string sym, double lots, string side)
    if(ok)
    {
       GlobalVariableSet(SeenKey(id), 1);
+      GlobalVariableSet("EPMLAST|" + sym, (double)TimeCurrent());
       Print("Opened ", side, " ", sym, " for signal ", id);
       if(ideaLevel > 0)
       {
