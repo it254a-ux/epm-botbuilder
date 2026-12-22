@@ -189,7 +189,7 @@
     }
     var RES = { hit_tp: ['active', 'won'], stopped: ['disabled', 'stopped'], open: ['pending', 'open'], expired: ['plan', 'expired'] };
     function resPill(s) { var l = RES[s] || ['plan', s || '?']; return h('span', 'pill ' + l[0], l[1]); }
-    function n4(v) { var x = Number(v); return v == null || v === '' || !isFinite(x) ? (v == null ? '' : v) : String(Math.round(x * 10000) / 10000); }
+    function n4(v) { var x = Number(v); return v == null || v === '' || !isFinite(x) ? (v == null ? '' : v) : String(Math.round(x * 10) / 10); }
     function money(v) { return (v > 0 ? '+' : '') + (Math.round(v * 100) / 100); }
 
     // ---------- Signals: the watchlist ----------
