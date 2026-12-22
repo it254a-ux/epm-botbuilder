@@ -41,14 +41,15 @@
 
     // ================= panel shell: menu on the left, one section at a time =================
     var SECTIONS = [
-        ['dashboard', '🏠', 'Dashboard', 'Everything at a glance.'],
-        ['signals', '📡', 'Signals', 'Choose which markets the signal machine watches.'],
-        ['results', '📊', 'Signal results', 'Download how every signal ended.'],
-        ['clients', '🔑', 'Client codes', 'Access codes for the client trading bot.'],
-        ['sites', '🌐', 'Sites', 'Approve, pause or remove a site, and set your share.'],
-        ['accounts', '👥', 'Accounts', 'Everyone who can sign in.'],
-        ['settings', '⚙️', 'Settings', 'Account labels and this browser.'],
-        ['security', '🔒', 'Security', 'Protect this admin page.']
+        ['dashboard', '🏠', 'Dashboard', 'How the whole business is doing today.', 'Overview'],
+        ['signals', '📡', 'Signals', 'Choose which markets the signal machine watches.', 'Signals'],
+        ['results', '📊', 'Signal results', 'See and download how every signal ended.', null],
+        ['clients', '🔑', 'Client codes', 'Access codes for the client trading bot.', null],
+        ['sites', '🌐', 'Sites', 'Approve, pause or remove a site, and set your share.', 'Platform'],
+        ['accounts', '👥', 'Accounts', 'Everyone who can sign in.', null],
+        ['activity', '🕘', 'Activity log', 'Who changed what, and when.', 'Admin'],
+        ['settings', '⚙️', 'Settings', 'Account labels, downloads and this browser.', null],
+        ['security', '🔒', 'Security', 'Protect this admin page.', null]
     ];
     var showSection = null;
     function sectionFromHash() {
@@ -86,62 +87,174 @@
         box.appendChild(secretCard(function () { go(sectionFromHash()); showSection(sectionFromHash()); }));
     }
     function when(t) { return t ? new Date(t * 1000).toLocaleString() : '-'; }
+    function dateOnly(t) { return t ? new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '-'; }
+    function ago(t) { if (!t) return 'never'; var s = Math.max(0, Math.floor(Date.now() / 1000 - t)); if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; if (s < 86400) return Math.floor(s / 3600) + ' h ago'; return Math.floor(s / 86400) + ' d ago'; }
+    function h(tag, cls, text, kids) { var a = {}; if (cls) a['class'] = cls; if (text != null) a.text = String(text); return el(tag, a, kids); }
+    function empty(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+    var NS = 'http://www.w3.org/2000/svg';
+    function svg(tag, attrs, kids) { var e = document.createElementNS(NS, tag); Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); }); (kids || []).forEach(function (c) { if (c) e.appendChild(c); }); return e; }
+    function saveFile(name, text, type) {
+        var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/csv' })); a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+    }
+    function toCsv(head, rows) {
+        var q = function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; };
+        return [head.map(q).join(',')].concat(rows.map(function (r) { return r.map(q).join(','); })).join('\n');
+    }
+    function copyText(t, done) { if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { if (done) done(); }); }
+    function pref(k, v) { try { if (v === undefined) return localStorage.getItem('adm.' + k); localStorage.setItem('adm.' + k, v); } catch (e) {} return null; }
+    function select(options, value, onchange) {
+        var s = el('select', {}, options.map(function (o) { var op = el('option', { value: o[0], text: o[1] }); if (o[0] === value) op.selected = true; return op; }));
+        s.addEventListener('change', function () { onchange(s.value); }); return s;
+    }
+    // A row of filter buttons: opts = [[value, label, count?]]
+    function chips(opts, cur, onpick) {
+        var box = h('div', 'adm-chips'), val = cur;
+        function draw() {
+            empty(box);
+            opts.forEach(function (o) {
+                box.appendChild(el('button', { class: 'adm-chip' + (o[0] === val ? ' on' : ''), onclick: function () { val = o[0]; draw(); onpick(val); } },
+                    [document.createTextNode(o[1]), o[2] != null ? h('b', null, o[2]) : null]));
+            });
+        }
+        draw(); return box;
+    }
+    // Sortable, paged table. cols = [{h, get(row) -> text or node, sort(row) -> value, num}]
+    function dataTable(cols, pageSize) {
+        var st = { rows: [], sort: -1, dir: 1, page: 0 }, wrap = h('div', 'adm-tablewrap'), pager = h('div', 'adm-pager'), root = h('div', null, null, [wrap, pager]);
+        function draw() {
+            empty(wrap); empty(pager);
+            var rows = st.rows.slice();
+            if (st.sort >= 0) {
+                var c = cols[st.sort];
+                rows.sort(function (a, b) { var x = c.sort(a), y = c.sort(b); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * st.dir; });
+            }
+            var pages = Math.max(1, Math.ceil(rows.length / pageSize)); if (st.page >= pages) st.page = pages - 1;
+            var tr = h('tr');
+            cols.forEach(function (c, i) {
+                tr.appendChild(el('th', { class: (c.num ? 'num ' : '') + (c.sort ? 'sortable' : ''), onclick: function () { if (!c.sort) return; if (st.sort === i) st.dir = -st.dir; else { st.sort = i; st.dir = 1; } draw(); } },
+                    [document.createTextNode(c.h + (st.sort === i ? (st.dir > 0 ? ' ▲' : ' ▼') : ''))]));
+            });
+            var body = h('tbody');
+            if (!rows.length) body.appendChild(h('tr', null, null, [el('td', { colspan: String(cols.length), class: 'adm-empty', text: 'Nothing to show for this filter.' })]));
+            rows.slice(st.page * pageSize, st.page * pageSize + pageSize).forEach(function (r) {
+                var row = h('tr');
+                cols.forEach(function (c) { var v = c.get(r), td = h('td', c.num ? 'num' : null); if (v && v.nodeType) td.appendChild(v); else td.textContent = v == null ? '' : String(v); row.appendChild(td); });
+                body.appendChild(row);
+            });
+            wrap.appendChild(h('table', 'adm-table', null, [h('thead', null, null, [tr]), body]));
+            if (rows.length > pageSize) {
+                pager.appendChild(btn('‹ Back', 'b-ghost', function () { if (st.page > 0) { st.page--; draw(); } }));
+                pager.appendChild(h('span', 'muted', 'Page ' + (st.page + 1) + ' of ' + pages + ' · ' + rows.length + ' rows'));
+                pager.appendChild(btn('Next ›', 'b-ghost', function () { if (st.page < pages - 1) { st.page++; draw(); } }));
+            } else pager.appendChild(h('span', 'muted', rows.length + (rows.length === 1 ? ' row' : ' rows')));
+        }
+        root.set = function (rows) { st.rows = rows; st.page = 0; draw(); };
+        draw(); return root;
+    }
+
+    // ---------- signal results data (shared by the dashboard and the Signal results page) ----------
+    var tradesCache = null;
+    function getTrades(force) {
+        if (!force && tradesCache && Date.now() - tradesCache.t < 60000) return tradesCache.p;
+        var p = api('/api/admin?resource=smc_trades').then(function (r) { return r.trades || []; });
+        tradesCache = { t: Date.now(), p: p }; p.catch(function () { tradesCache = null; }); return p;
+    }
+    // result in "stakes": a take profit wins its multiple, a stop loses one stake, the rest is not decided
+    function resX(x) { return x.status === 'hit_tp' ? (Number(x.tp_multiple) || 0) : x.status === 'stopped' ? -1 : null; }
+    function summarise(t) {
+        var won = 0, lost = 0, open = 0, expired = 0, net = 0;
+        t.forEach(function (x) { if (x.status === 'hit_tp') { won++; net += resX(x); } else if (x.status === 'stopped') { lost++; net -= 1; } else if (x.status === 'open') open++; else expired++; });
+        return { n: t.length, won: won, lost: lost, open: open, expired: expired, net: net, rate: won + lost ? Math.round(won * 100 / (won + lost)) : null };
+    }
+    var RES = { hit_tp: ['active', 'won'], stopped: ['disabled', 'stopped'], open: ['pending', 'open'], expired: ['plan', 'expired'] };
+    function resPill(s) { var l = RES[s] || ['plan', s || '?']; return h('span', 'pill ' + l[0], l[1]); }
+    function money(v) { return (v > 0 ? '+' : '') + (Math.round(v * 100) / 100); }
 
     // ---------- Signals: the watchlist ----------
     function buildSignals(box) {
         if (!getKey()) { box.appendChild(secretCard(function () { showSection('signals'); })); return; }
-        var markets = [], mainList = [], checks = {};
+        var markets = [], mainList = [], checks = {}, saved = {}, view = 'all', groupInfo = {};
         var msg = el('span', { class: 'adm-msg' });
         function say(t, k) { msg.textContent = t || ''; msg.className = 'adm-msg ' + (k || ''); }
-        var list = el('div', { class: 'adm-wl' }, [el('p', { class: 'muted', text: 'Loading markets…' })]);
+        var list = h('div', 'adm-wl', null, [h('p', 'muted', 'Loading markets…')]);
+        var tiles = h('div', 'adm-stats'), dirtyPill = h('span', 'pill pending', 'unsaved changes'); dirtyPill.style.display = 'none';
         var search = el('input', { type: 'search', placeholder: 'Search markets, e.g. EUR or Bitcoin' });
-        function count() { var n = 0; Object.keys(checks).forEach(function (k) { if (checks[k].checked) n++; }); return n; }
-        function updateCount() { say(count() + ' of ' + markets.length + ' markets ticked'); }
+        function ticked() { var n = 0; Object.keys(checks).forEach(function (k) { if (checks[k].checked) n++; }); return n; }
+        function dirtyCount() { var n = 0; Object.keys(checks).forEach(function (k) { if (!!checks[k].checked !== !!saved[k]) n++; }); return n; }
+        function refresh() {
+            var on = ticked(), d = dirtyCount(), openOn = markets.filter(function (m) { return m.open && checks[m.symbol] && checks[m.symbol].checked; }).length;
+            empty(tiles);
+            tiles.appendChild(stat(on, 'Watching', '#22d39a')); tiles.appendChild(stat(markets.length, 'Markets available', '#38bdf8'));
+            tiles.appendChild(stat(openOn, 'Watched and open now', '#f5c451')); tiles.appendChild(stat(markets.filter(function (m) { return !m.open; }).length, 'Closed right now', '#ff9f43'));
+            dirtyPill.style.display = d ? '' : 'none'; dirtyPill.textContent = d + ' unsaved change' + (d === 1 ? '' : 's');
+            Object.keys(groupInfo).forEach(function (g) { var n = 0; groupInfo[g].items.forEach(function (m) { if (checks[m.symbol].checked) n++; }); groupInfo[g].small.textContent = n + ' of ' + groupInfo[g].items.length + ' watched'; });
+        }
+        function applyFilter() {
+            var t = search.value.trim().toLowerCase();
+            Array.prototype.forEach.call(list.querySelectorAll('label.adm-mrow'), function (r) {
+                var cb = checks[r.dataset.symbol], m = r._m;
+                var ok = (!t || r.dataset.text.indexOf(t) !== -1) && (view === 'all' || (view === 'on' && cb.checked) || (view === 'off' && !cb.checked) || (view === 'open' && m.open));
+                r.style.display = ok ? '' : 'none';
+            });
+            Array.prototype.forEach.call(list.querySelectorAll('details'), function (d) {
+                var any = Array.prototype.some.call(d.querySelectorAll('label.adm-mrow'), function (r) { return r.style.display !== 'none'; });
+                d.style.display = any ? '' : 'none'; if (t && any) d.open = true;
+            });
+        }
         function draw() {
-            while (list.firstChild) list.removeChild(list.firstChild);
-            checks = {};
+            empty(list); checks = {}; groupInfo = {};
             var groups = {};
             markets.forEach(function (m) { (groups[m.marketName] = groups[m.marketName] || []).push(m); });
             Object.keys(groups).sort().forEach(function (g) {
-                var d = el('details', { class: 'adm-grp' });
-                d.appendChild(el('summary', {}, [el('span', { text: g }), el('small', { text: groups[g].length + ' markets' })]));
+                var d = el('details', { class: 'adm-grp' }), small = h('small', null, '');
+                groupInfo[g] = { items: groups[g], small: small };
+                d.appendChild(el('summary', {}, [h('span', null, g), small]));
                 d.appendChild(el('div', { class: 'adm-row adm-grp-tools' }, [
-                    btn('Tick this group', 'b-ghost', function () { groups[g].forEach(function (m) { if (checks[m.symbol].parentNode.style.display !== 'none') checks[m.symbol].checked = true; }); updateCount(); }),
-                    btn('Untick this group', 'b-ghost', function () { groups[g].forEach(function (m) { checks[m.symbol].checked = false; }); updateCount(); })]));
+                    btn('Watch this group', 'b-ghost', function () { groups[g].forEach(function (m) { checks[m.symbol].checked = true; }); refresh(); applyFilter(); }),
+                    btn('Stop watching this group', 'b-ghost', function () { groups[g].forEach(function (m) { checks[m.symbol].checked = false; }); refresh(); applyFilter(); })]));
                 groups[g].sort(function (x, y) { return x.name.localeCompare(y.name); }).forEach(function (m) {
-                    var cb = el('input', { type: 'checkbox' }); cb.checked = !!m.enabled; cb.addEventListener('change', updateCount);
+                    var cb = el('input', { type: 'checkbox' }); cb.checked = !!m.enabled; cb.addEventListener('change', refresh);
                     checks[m.symbol] = cb;
                     var row = el('label', { class: 'adm-mrow' }, [cb,
-                        el('span', { class: 'adm-mname' }, [el('span', { text: (mainList.indexOf(m.symbol) !== -1 ? '⭐ ' : '') + m.name }), el('small', { text: m.symbol })]),
-                        el('span', { class: 'pill ' + (m.open ? 'active' : 'pending'), text: m.open ? 'open' : 'closed' })]);
-                    row.dataset.text = (m.name + ' ' + m.symbol + ' ' + g).toLowerCase();
+                        el('span', { class: 'adm-mname' }, [h('span', null, (mainList.indexOf(m.symbol) !== -1 ? '⭐ ' : '') + m.name), h('small', null, m.symbol)]),
+                        h('span', 'pill ' + (m.open ? 'active' : 'pending'), m.open ? 'open' : 'closed')]);
+                    row.dataset.text = (m.name + ' ' + m.symbol + ' ' + g).toLowerCase(); row.dataset.symbol = m.symbol; row._m = m;
                     d.appendChild(row);
                 });
                 list.appendChild(d);
             });
-            updateCount();
+            refresh(); applyFilter();
         }
-        search.addEventListener('input', function () {
-            var t = search.value.trim().toLowerCase();
-            Array.prototype.forEach.call(list.querySelectorAll('label.adm-mrow'), function (r) { r.style.display = !t || r.dataset.text.indexOf(t) !== -1 ? '' : 'none'; });
-            if (t) Array.prototype.forEach.call(list.querySelectorAll('details'), function (d) { d.open = true; });
+        function setAll(fn) { Object.keys(checks).forEach(function (k) { checks[k].checked = fn(k); }); refresh(); applyFilter(); }
+        search.addEventListener('input', applyFilter);
+        var quick = select([['', 'Quick pick…'], ['focus', '⭐ Focus markets only'], ['open', 'Only markets open now'], ['all', 'Everything'], ['none', 'Nothing']], '', function (v) {
+            if (v === 'focus') setAll(function (k) { return mainList.indexOf(k) !== -1; });
+            else if (v === 'open') setAll(function (k) { return checks[k].parentNode && !!markets.filter(function (m) { return m.symbol === k; })[0].open; });
+            else if (v === 'all') setAll(function () { return true; }); else if (v === 'none') setAll(function () { return false; });
+            else if (v.indexOf('g:') === 0) setAll(function (k) { return markets.filter(function (m) { return m.symbol === k; })[0].marketName === v.slice(2); });
+            if (v) say('Press Save to keep this choice.'); quick.value = '';
         });
         var save = btn('Save watchlist', 'b-ok', function () {
             var map = {}; markets.forEach(function (m) { map[m.symbol] = checks[m.symbol].checked; });
             say('Saving…');
-            keyApi('/api/signal-admin', 'POST', { symbols: map }).then(function (d) { say('Saved. Now watching ' + d.enabled + ' markets.', 'ok'); }).catch(function (e) { say(e.message, 'bad'); });
+            keyApi('/api/signal-admin', 'POST', { symbols: map }).then(function (d) { saved = map; refresh(); say('Saved. Now watching ' + d.enabled + ' markets. ' + new Date().toLocaleTimeString(), 'ok'); }).catch(function (e) { say(e.message, 'bad'); });
         });
-        var card = el('div', { class: 'card' }, [el('h2', { text: 'Markets to watch' }),
-            el('p', { class: 'sub', text: 'Tick the markets you want the signal machine to watch, then press Save. Closed markets are skipped automatically.' }),
-            el('div', { class: 'adm-row' }, [search,
-                btn('⭐ Focus markets only', 'b-ghost', function () { var n = 0; Object.keys(checks).forEach(function (k) { var on = mainList.indexOf(k) !== -1; checks[k].checked = on; if (on) n++; }); say(n + ' focus markets ticked. Press Save to keep them.'); }),
-                btn('Tick all', 'b-ghost', function () { Object.keys(checks).forEach(function (k) { if (checks[k].parentNode.style.display !== 'none') checks[k].checked = true; }); updateCount(); }),
-                btn('Untick all', 'b-ghost', function () { Object.keys(checks).forEach(function (k) { checks[k].checked = false; }); updateCount(); })]),
-            list, el('div', { class: 'adm-row adm-savebar' }, [msg, el('span', { class: 'adm-grow' }), save])]);
-        box.appendChild(card);
+        var viewChips = chips([['all', 'All'], ['on', 'Watched'], ['off', 'Not watched'], ['open', 'Open now']], 'all', function (v) { view = v; applyFilter(); });
+        box.appendChild(tiles);
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Markets to watch'),
+            h('p', 'sub', 'Tick the markets you want the signal machine to watch, then press Save. Closed markets are skipped automatically.'),
+            h('div', 'adm-row', null, [search, quick]),
+            h('div', 'adm-row', null, [viewChips, h('span', 'adm-grow'), dirtyPill,
+                btn('Undo changes', 'b-ghost', function () { setAll(function (k) { return !!saved[k]; }); say('Back to the last saved list.'); }),
+                btn('Copy watched list', 'b-ghost', function () { var names = markets.filter(function (m) { return checks[m.symbol].checked; }).map(function (m) { return m.name; }); copyText(names.join(', '), function () { say('Copied ' + names.length + ' names.', 'ok'); }); })]),
+            list, h('div', 'adm-row adm-savebar', null, [msg, h('span', 'adm-grow'), save])]));
         keyApi('/api/signal-admin', 'GET').then(function (d) {
             markets = d.markets || []; mainList = d.main || [];
-            if (!markets.length) { while (list.firstChild) list.removeChild(list.firstChild); list.appendChild(el('p', { class: 'muted', text: d.derivError ? 'Could not reach Deriv: ' + d.derivError : 'No markets returned.' })); return; }
+            markets.forEach(function (m) { saved[m.symbol] = !!m.enabled; });
+            if (!markets.length) { empty(list); list.appendChild(h('p', 'muted', d.derivError ? 'Could not reach Deriv: ' + d.derivError : 'No markets returned.')); return; }
+            var seen = {}; markets.forEach(function (m) { seen[m.marketName] = 1; });
+            Object.keys(seen).sort().forEach(function (g) { quick.appendChild(el('option', { value: 'g:' + g, text: 'Only ' + g })); });
             draw();
             if (d.source === 'environment') say('Nothing saved yet: the ticks shown come from WATCH_SYMBOLS. Press Save to store them.');
         }).catch(function (e) { wrongSecret(box, e); });
@@ -153,94 +266,344 @@
         var cmsg = el('p', { class: 'adm-msg' });
         function say(t, k) { cmsg.textContent = t || ''; cmsg.className = 'adm-msg ' + (k || ''); }
         var name = el('input', { type: 'text', maxlength: '60', placeholder: 'Client name, e.g. Canada tester' });
-        var days = el('input', { type: 'text', inputmode: 'numeric', value: '7', style: 'max-width:110px' });
-        var listBox = el('div', { class: 'adm-list adm-list--one' });
-        var sumBox = el('div', { class: 'adm-stats' });
+        var days = el('input', { type: 'text', inputmode: 'numeric', value: '7', style: 'max-width:90px' });
+        var howMany = el('input', { type: 'text', inputmode: 'numeric', value: '1', style: 'max-width:70px' });
+        var listBox = h('div', 'adm-list adm-list--one'), sumBox = h('div', 'adm-stats adm-stats--6'), toolBox = h('div', 'adm-row');
+        var all = [], nowT = 0, filt = 'all', q = '', sortBy = 'new';
+        var search = el('input', { type: 'search', placeholder: 'Search by name or code' });
+        search.addEventListener('input', function () { q = search.value.trim().toLowerCase(); drawList(); });
+        function state(c) { return !c.active ? 'off' : (c.expiresAt && nowT >= c.expiresAt) ? 'ended' : !c.startedAt ? 'unused' : 'working'; }
         function load(keepMsg) {
             if (!keepMsg) say('Loading…');
-            return keyApi('/api/client-signals', 'POST', { action: 'list' }).then(function (r) { if (!keepMsg) say(''); drawCodes(r.codes || [], r.now); }).catch(function (e) { wrongSecret(box, e); });
+            return keyApi('/api/client-signals', 'POST', { action: 'list' }).then(function (r) { if (!keepMsg) say(''); all = r.codes || []; nowT = r.now || Math.floor(Date.now() / 1000); drawAll(); }).catch(function (e) { wrongSecret(box, e); });
         }
-        function act(action, code) { keyApi('/api/client-signals', 'POST', { action: action, code: code }).then(function () { return load(); }).catch(function (e) { say(e.message, 'bad'); }); }
-        function drawCodes(codes, now) {
-            while (listBox.firstChild) listBox.removeChild(listBox.firstChild);
-            while (sumBox.firstChild) sumBox.removeChild(sumBox.firstChild);
-            var live = codes.filter(function (c) { return c.active && !(c.expiresAt && now >= c.expiresAt); });
-            sumBox.appendChild(stat(codes.length, 'Codes', '#f5c451')); sumBox.appendChild(stat(live.length, 'Working now', '#22d39a')); sumBox.appendChild(stat(codes.length - live.length, 'Off or ended', '#ff7a90'));
-            if (!codes.length) { listBox.appendChild(el('p', { class: 'muted', text: 'No codes yet. Make the first one above.' })); return; }
-            codes.forEach(function (c, i) {
-                var ended = c.expiresAt && now >= c.expiresAt;
-                var pill = !c.active ? ['disabled', 'off'] : ended ? ['disabled', 'ended'] : ['active', 'working'];
+        function act(action, code) { return keyApi('/api/client-signals', 'POST', { action: action, code: code }).then(function () { return load(); }).catch(function (e) { say(e.message, 'bad'); }); }
+        function drawAll() {
+            var live = all.filter(function (c) { return state(c) === 'working' || state(c) === 'unused'; });
+            var online = all.filter(function (c) { return c.lastSeen && nowT - c.lastSeen < 600; });
+            var soon = all.filter(function (c) { return c.active && c.expiresAt && c.expiresAt > nowT && c.expiresAt - nowT < 3 * 86400; });
+            empty(sumBox);
+            [[all.length, 'Codes', '#f5c451'], [live.length, 'Working', '#22d39a'], [online.length, 'Online now', '#38bdf8'], [soon.length, 'Ending in 3 days', '#ffb020'],
+             [all.filter(function (c) { return state(c) === 'unused'; }).length, 'Not used yet', '#8b7bff'], [all.filter(function (c) { var s = state(c); return s === 'off' || s === 'ended'; }).length, 'Off or ended', '#ff7a90']]
+                .forEach(function (t) { sumBox.appendChild(stat(t[0], t[1], t[2])); });
+            empty(toolBox);
+            var cnt = function (s) { return all.filter(function (c) { return state(c) === s; }).length; };
+            toolBox.appendChild(chips([['all', 'All', all.length], ['working', 'Working', cnt('working')], ['unused', 'Not used yet', cnt('unused')], ['off', 'Off', cnt('off')], ['ended', 'Ended', cnt('ended')]], filt, function (v) { filt = v; drawList(); }));
+            drawList();
+        }
+        function drawList() {
+            empty(listBox);
+            var rows = all.filter(function (c) { return (filt === 'all' || state(c) === filt) && (!q || (c.name + ' ' + c.code).toLowerCase().indexOf(q) !== -1); });
+            if (sortBy === 'name') rows.sort(function (a, b) { return a.name.localeCompare(b.name); });
+            else if (sortBy === 'ending') rows.sort(function (a, b) { return (a.expiresAt || 9e12) - (b.expiresAt || 9e12); });
+            else if (sortBy === 'seen') rows.sort(function (a, b) { return (b.lastSeen || 0) - (a.lastSeen || 0); });
+            if (!all.length) { listBox.appendChild(h('p', 'muted', 'No codes yet. Make the first one above.')); return; }
+            if (!rows.length) { listBox.appendChild(h('p', 'muted', 'No codes match this filter.')); return; }
+            rows.forEach(function (c, i) {
+                var s = state(c), pill = s === 'off' ? ['disabled', 'off'] : s === 'ended' ? ['disabled', 'ended'] : ['active', 'working'];
+                var left = c.expiresAt && s !== 'ended' && s !== 'off' ? c.expiresAt - nowT : null;
+                var bar = left != null && c.days ? h('div', 'adm-meter', null, [el('i', { style: 'width:' + Math.max(2, Math.min(100, left * 100 / (c.days * 86400))) + '%' })]) : null;
+                var online = c.lastSeen && nowT - c.lastSeen < 600;
                 listBox.appendChild(el('div', { class: 'adm-item' }, [avatar(c.name, i), el('div', { class: 'adm-main' }, [
-                    el('div', { class: 'adm-name' }, [el('span', { class: 'adm-code', text: c.code }), el('span', { class: 'pill ' + pill[0], text: pill[1] }), !c.startedAt && c.active ? el('span', { class: 'pill pending', text: 'not used yet' }) : null]),
-                    el('div', { class: 'adm-meta', text: c.name + ' · ' + (c.days ? c.days + ' days' : 'no end') + (c.startedAt ? ' · started ' + when(c.startedAt) + (c.expiresAt ? ' · ends ' + when(c.expiresAt) : '') : '') + (c.lastSeen ? ' · last seen ' + when(c.lastSeen) : '') })]),
+                    el('div', { class: 'adm-name' }, [h('span', 'adm-code', c.code), h('span', 'pill ' + pill[0], pill[1]), s === 'unused' ? h('span', 'pill pending', 'not used yet') : null, online ? h('span', 'pill ok', 'online') : null,
+                        left != null && left < 3 * 86400 ? h('span', 'pill pending', 'ends in ' + (left < 86400 ? Math.max(1, Math.round(left / 3600)) + ' h' : Math.round(left / 86400) + ' d')) : null]),
+                    h('div', 'adm-meta', c.name + ' · ' + (c.days ? c.days + ' days' : 'no end') + (c.startedAt ? ' · started ' + dateOnly(c.startedAt) + (c.expiresAt ? ' · ends ' + dateOnly(c.expiresAt) : '') : '') + (c.lastSeen ? ' · last seen ' + ago(c.lastSeen) : ' · never seen')),
+                    bar]),
                     el('div', { class: 'adm-actions' }, [
-                        btn('Copy code', 'b-info', function () { if (navigator.clipboard) navigator.clipboard.writeText(c.code).then(function () { say('Copied ' + c.code, 'ok'); }); }),
+                        btn('Copy code', 'b-info', function () { copyText(c.code, function () { say('Copied ' + c.code, 'ok'); }); }),
+                        btn('Copy invite', 'b-ghost', function () { copyText('Your Executive Prime access code: ' + c.code + (c.days ? '\nIt works for ' + c.days + ' days from the first time you use it.' : ''), function () { say('Invite text copied.', 'ok'); }); }),
                         btn(c.active ? 'Switch off' : 'Switch on', c.active ? 'b-warn' : 'b-ok', function () { act(c.active ? 'off' : 'on', c.code); }),
                         btn('Delete', 'b-bad', function () { if (confirm('Delete ' + c.code + ' (' + c.name + ')?')) act('remove', c.code); })])]));
             });
         }
-        var make = btn('Make a code', 'b-ok', function () {
-            keyApi('/api/client-signals', 'POST', { action: 'add', name: name.value, days: days.value }).then(function (r) {
-                name.value = ''; return load(true).then(function () { say('New code for ' + r.name + ': ' + r.code, 'ok'); });
-            }).catch(function (e) { say(e.message, 'bad'); });
-        });
+        function make() {
+            var n = Math.max(1, Math.min(10, parseInt(howMany.value, 10) || 1)), base = name.value.trim(), made = [], chain = Promise.resolve();
+            for (var i = 1; i <= n; i++) (function (i) { chain = chain.then(function () { return keyApi('/api/client-signals', 'POST', { action: 'add', name: n > 1 ? base + ' ' + i : base, days: days.value }).then(function (r) { made.push(r.code); }); }); })(i);
+            chain.then(function () { name.value = ''; return load(true).then(function () { say((made.length > 1 ? made.length + ' new codes: ' : 'New code: ') + made.join(', '), 'ok'); }); }).catch(function (e) { say(e.message, 'bad'); });
+        }
+        var sortSel = select([['new', 'Newest first'], ['name', 'Name A–Z'], ['ending', 'Ending soonest'], ['seen', 'Seen most recently']], 'new', function (v) { sortBy = v; drawList(); });
+        var dayChips = chips([['7', '7 days'], ['14', '14 days'], ['30', '30 days'], ['90', '90 days'], ['0', 'No end']], '7', function (v) { days.value = v; });
         box.appendChild(sumBox);
-        box.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'Make a code' }),
-            el('p', { class: 'sub', text: 'Each client bot needs its own code. The days start counting the first time the client bot uses it. Switch a code off to stop that client at once.' }),
-            el('div', { class: 'adm-row' }, [name, el('span', { class: 'muted', text: 'Days (0 = no end)' }), days, make]), cmsg]));
-        box.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'All codes' }), listBox]));
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Make a code'),
+            h('p', 'sub', 'Each client bot needs its own code. The days start counting the first time the client bot uses it. Switch a code off to stop that client at once.'),
+            h('div', 'adm-row', null, [name, h('span', 'muted', 'Days (0 = no end)'), days, h('span', 'muted', 'How many'), howMany, btn('Make a code', 'b-ok', make)]),
+            h('div', 'adm-row', null, [h('span', 'muted', 'Quick days:'), dayChips]), cmsg]));
+        box.appendChild(h('div', 'card', null, [h('div', 'adm-head', null, [h('h2', null, 'All codes'),
+                btn('Download list', 'b-ghost', function () { saveFile('client-codes.csv', toCsv(['code', 'name', 'status', 'days', 'started', 'ends', 'last_seen'], all.map(function (c) { return [c.code, c.name, state(c), c.days || 'no end', c.startedAt ? new Date(c.startedAt * 1000).toISOString() : '', c.expiresAt ? new Date(c.expiresAt * 1000).toISOString() : '', c.lastSeen ? new Date(c.lastSeen * 1000).toISOString() : '']; }))); }),
+                btn('Delete ended codes', 'b-bad', function () { var e = all.filter(function (c) { return state(c) === 'ended'; }); if (!e.length) { say('No ended codes.'); return; } if (!confirm('Delete ' + e.length + ' ended code(s)?')) return; e.reduce(function (p, c) { return p.then(function () { return keyApi('/api/client-signals', 'POST', { action: 'remove', code: c.code }); }); }, Promise.resolve()).then(function () { return load(); }).catch(function (er) { say(er.message, 'bad'); }); })]),
+            h('div', 'adm-row', null, [search, sortSel]), toolBox, listBox]));
         load();
+    }
+
+    // ---------- small charts ----------
+    function equityChart(trades) {
+        var t = trades.filter(function (x) { return resX(x) != null && Number(x.entry_time); }).sort(function (a, b) { return Number(a.entry_time) - Number(b.entry_time); });
+        if (t.length < 2) return h('p', 'muted', 'Not enough finished signals yet to draw a curve.');
+        var cum = 0, pts = [0].concat(t.map(function (x) { cum += resX(x); return cum; }));
+        var W = 600, H = 150, mn = Math.min.apply(null, pts), mx = Math.max.apply(null, pts); if (mx === mn) mx = mn + 1;
+        var X = function (i) { return (i / (pts.length - 1)) * W; }, Y = function (v) { return H - 8 - ((v - mn) / (mx - mn)) * (H - 16); };
+        var line = pts.map(function (v, i) { return X(i).toFixed(1) + ',' + Y(v).toFixed(1); }).join(' ');
+        var up = pts[pts.length - 1] >= 0, col = up ? '#22d39a' : '#ff5d73';
+        var s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', class: 'adm-svg', role: 'img', 'aria-label': 'Running total of signal results' }, [
+            svg('line', { x1: 0, x2: W, y1: Y(0), y2: Y(0), stroke: 'rgba(255,255,255,.18)', 'stroke-dasharray': '4 4', 'vector-effect': 'non-scaling-stroke' }),
+            svg('polygon', { points: '0,' + H + ' ' + line + ' ' + W + ',' + H, fill: col, opacity: '.14' }),
+            svg('polyline', { points: line, fill: 'none', stroke: col, 'stroke-width': '2', 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' })]);
+        return h('div', null, null, [s, h('div', 'adm-axis', null, [h('span', null, dateOnly(Number(t[0].entry_time))), h('b', up ? 'ok' : 'bad', money(pts[pts.length - 1]) + ' stakes in total'), h('span', null, dateOnly(Number(t[t.length - 1].entry_time)))])]);
+    }
+    function dailyBars(trades) {
+        var days = [], now = new Date(); now.setHours(0, 0, 0, 0);
+        for (var i = 13; i >= 0; i--) { var d = new Date(now); d.setDate(d.getDate() - i); days.push({ d: d, t0: d.getTime() / 1000, won: 0, lost: 0, other: 0 }); }
+        trades.forEach(function (x) { var e = Number(x.entry_time); if (!e) return; for (var i = days.length - 1; i >= 0; i--) if (e >= days[i].t0) { if (x.status === 'hit_tp') days[i].won++; else if (x.status === 'stopped') days[i].lost++; else days[i].other++; break; } });
+        var mx = Math.max(1, Math.max.apply(null, days.map(function (x) { return x.won + x.lost + x.other; })));
+        return h('div', 'adm-bars', null, days.map(function (x) {
+            var tot = x.won + x.lost + x.other, seg = function (n, c) { return n ? el('i', { class: c, style: 'height:' + (n * 100 / mx) + '%' }) : null; };
+            return el('div', { class: 'adm-bar', title: x.d.toLocaleDateString() + ': ' + tot + ' signals (' + x.won + ' won, ' + x.lost + ' stopped)' }, [h('div', 'adm-bar-col', null, [seg(x.other, 'o'), seg(x.lost, 'l'), seg(x.won, 'w')]), h('span', null, String(x.d.getDate()))]);
+        }));
+    }
+    function marketBars(trades) {
+        var m = {};
+        trades.forEach(function (x) { var s = (m[x.symbol_name] = m[x.symbol_name] || { name: x.symbol_name, won: 0, lost: 0 }); if (x.status === 'hit_tp') s.won++; else if (x.status === 'stopped') s.lost++; });
+        var rows = Object.keys(m).map(function (k) { var s = m[k]; s.n = s.won + s.lost; s.rate = s.n ? s.won * 100 / s.n : 0; return s; }).filter(function (s) { return s.n >= 3; }).sort(function (a, b) { return b.rate - a.rate || b.n - a.n; });
+        if (!rows.length) return h('p', 'muted', 'Markets show here after they have 3 finished signals.');
+        return h('div', 'adm-hbars', null, rows.slice(0, 10).map(function (s) {
+            return h('div', 'adm-hbar', null, [h('span', 'adm-hbar-n', s.name), h('div', 'adm-hbar-t', null, [el('i', { class: s.rate >= 50 ? 'g' : 'r', style: 'width:' + Math.max(3, s.rate) + '%' })]), h('b', null, Math.round(s.rate) + '%'), h('small', null, s.n)]);
+        }));
     }
 
     // ---------- Dashboard ----------
     function buildDashboard(box, statsRow, sites, owners) {
-        var pending = sites.filter(function (x) { return x.status === 'pending'; }).length;
+        var greet = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening';
+        box.appendChild(h('div', 'adm-hello', null, [h('b', null, greet), h('span', 'muted', new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))]));
         box.appendChild(statsRow);
-        // second row: filled in while the numbers arrive
         var tSig = stat('…', 'Signals so far', '#38bdf8'), tWin = stat('…', 'Won', '#22d39a'), tLoss = stat('…', 'Stopped', '#ff5d73'), tRate = stat('…', 'Win rate', '#f5c451');
-        var tCodes = stat('…', 'Client codes working', '#8b7bff'), tMk = stat('…', 'Markets watched', '#ff9f43');
-        box.appendChild(el('div', { class: 'adm-stats adm-stats--6' }, [tSig, tWin, tLoss, tRate, tCodes, tMk]));
+        var tNet = stat('…', 'Net result (stakes)', '#8b7bff'), tOpen = stat('…', 'Open now', '#ff9f43');
+        box.appendChild(h('div', 'adm-stats adm-stats--6', null, [tSig, tWin, tLoss, tRate, tNet, tOpen]));
         function setTile(t, v) { t.firstChild.textContent = String(v); }
 
-        var recent = el('div', { class: 'adm-list adm-list--one' }, [el('p', { class: 'muted', text: 'Loading…' })]);
-        api('/api/admin?resource=smc_trades').then(function (r) {
-            var t = r.trades || [];
-            var won = t.filter(function (x) { return x.status === 'hit_tp'; }).length, lost = t.filter(function (x) { return x.status === 'stopped'; }).length;
-            setTile(tSig, t.length); setTile(tWin, won); setTile(tLoss, lost); setTile(tRate, won + lost ? Math.round(won * 100 / (won + lost)) + '%' : '-');
-            while (recent.firstChild) recent.removeChild(recent.firstChild);
-            if (!t.length) { recent.appendChild(el('p', { class: 'muted', text: 'No signals recorded yet.' })); return; }
-            var LAB = { hit_tp: ['active', 'won'], stopped: ['disabled', 'stopped'], open: ['pending', 'open'], expired: ['plan', 'expired'] };
+        // needs your attention
+        var items = [], attn = h('div', 'adm-attn');
+        function drawAttn() {
+            empty(attn);
+            if (!items.length) { attn.appendChild(h('div', 'adm-attn-row ok', null, [h('span', null, '✓'), h('span', null, 'All clear. Nothing needs you right now.')])); return; }
+            items.forEach(function (i) { attn.appendChild(h('div', 'adm-attn-row ' + i.k, null, [h('span', null, i.k === 'warn' ? '⚠' : 'ℹ'), h('span', null, i.t), i.go ? btn(i.b || 'Open', 'b-ghost', function () { go(i.go); }) : null])); });
+        }
+        function addAttn(k, t, g, b) { items.push({ k: k, t: t, go: g, b: b }); items.sort(function (a, b) { return (a.k === 'warn' ? 0 : 1) - (b.k === 'warn' ? 0 : 1); }); drawAttn(); }
+        var pending = sites.filter(function (x) { return x.status === 'pending'; }).length, cd = sites.filter(function (x) { return x.custom_domain_requested; }).length, dis = owners.filter(function (o) { return o.disabled; }).length;
+        if (pending) addAttn('warn', pending + (pending === 1 ? ' site is' : ' sites are') + ' waiting for your approval.', 'sites', 'Review');
+        if (cd) addAttn('warn', cd + (cd === 1 ? ' site has' : ' sites have') + ' asked for its own web address.', 'sites', 'Review');
+        if (dis) addAttn('info', dis + (dis === 1 ? ' account is' : ' accounts are') + ' switched off.', 'accounts', 'See');
+        drawAttn();
+        api('/api/admin?resource=twofa').then(function (r) { if (r && r.enabled === false) addAttn('warn', 'Two-step login is off for this admin account.', 'security', 'Turn on'); });
+
+        var curve = h('div', null, null, [h('p', 'muted', 'Loading…')]), bars = h('div', null, null, [h('p', 'muted', 'Loading…')]), mk = h('div', null, null, [h('p', 'muted', 'Loading…')]);
+        var recent = h('div', 'adm-list adm-list--one', null, [h('p', 'muted', 'Loading…')]);
+        getTrades().then(function (t) {
+            var sm = summarise(t);
+            setTile(tSig, sm.n); setTile(tWin, sm.won); setTile(tLoss, sm.lost); setTile(tRate, sm.rate == null ? '-' : sm.rate + '%'); setTile(tNet, money(sm.net)); setTile(tOpen, sm.open);
+            empty(curve); curve.appendChild(equityChart(t)); empty(bars); bars.appendChild(dailyBars(t)); empty(mk); mk.appendChild(marketBars(t));
+            empty(recent);
+            if (!t.length) { recent.appendChild(h('p', 'muted', 'No signals recorded yet.')); return; }
+            var last = Number(t[0].entry_time), age = Date.now() / 1000 - last, wd = new Date().getDay();
+            if (age > 36 * 3600 && wd !== 0 && wd !== 1 && wd !== 6) addAttn('warn', 'No new signal for ' + Math.round(age / 3600) + ' hours. Check that the signal machine is running.', 'signals', 'Open');
             t.slice(0, 8).forEach(function (x) {
-                var l = LAB[x.status] || ['plan', x.status || '?'];
-                recent.appendChild(el('div', { class: 'adm-item adm-item--row' }, [el('div', { class: 'adm-main' }, [
-                    el('div', { class: 'adm-name' }, [el('span', { text: x.symbol_name }), el('span', { class: 'pill plan', text: String(x.side || '').toUpperCase() }), el('span', { class: 'pill ' + l[0], text: l[1] })]),
-                    el('div', { class: 'adm-meta', text: when(Number(x.entry_time)) })])]));
+                recent.appendChild(h('div', 'adm-item adm-item--row', null, [h('div', 'adm-main', null, [
+                    h('div', 'adm-name', null, [h('span', null, x.symbol_name), h('span', 'pill plan', String(x.side || '').toUpperCase()), resPill(x.status)]),
+                    h('div', 'adm-meta', ago(Number(x.entry_time)) + ' · ' + when(Number(x.entry_time)))])]));
             });
-        }).catch(function () { setTile(tSig, '-'); setTile(tWin, '-'); setTile(tLoss, '-'); setTile(tRate, '-'); while (recent.firstChild) recent.removeChild(recent.firstChild); });
+        }).catch(function () { [tSig, tWin, tLoss, tRate, tNet, tOpen].forEach(function (t) { setTile(t, '-'); }); empty(recent); empty(curve); empty(bars); empty(mk); });
 
         if (getKey()) {
             keyApi('/api/client-signals', 'POST', { action: 'list' }).then(function (r) {
-                var now = r.now; setTile(tCodes, (r.codes || []).filter(function (c) { return c.active && !(c.expiresAt && now >= c.expiresAt); }).length);
-            }).catch(function () { setTile(tCodes, '-'); });
-            keyApi('/api/signal-admin', 'GET').then(function (d) { setTile(tMk, (d.markets || []).filter(function (m) { return m.enabled; }).length); }).catch(function () { setTile(tMk, '-'); });
-        } else { setTile(tCodes, '🔒'); setTile(tMk, '🔒'); tCodes.title = tMk.title = 'Unlock Signals to see this'; }
+                var now = r.now, codes = r.codes || [];
+                var soon = codes.filter(function (c) { return c.active && c.expiresAt && c.expiresAt > now && c.expiresAt - now < 3 * 86400; }).length;
+                if (soon) addAttn('info', soon + (soon === 1 ? ' client code ends' : ' client codes end') + ' within 3 days.', 'clients', 'See');
+            }).catch(function () {});
+        } else addAttn('info', 'Signals secret not entered in this tab, so client codes and markets are hidden from checks.', 'signals', 'Unlock');
 
-        var cards = SECTIONS.filter(function (x) { return x[0] !== 'dashboard'; }).map(function (x) {
-            var extra = x[0] === 'sites' && pending ? pending + ' waiting for approval' : x[0] === 'accounts' ? owners.length + (owners.length === 1 ? ' account' : ' accounts') : x[0] === 'sites' ? sites.length + (sites.length === 1 ? ' site' : ' sites') : '';
-            return el('button', { class: 'adm-navcard', onclick: function () { go(x[0]); } }, [el('span', { class: 'adm-ico', text: x[1] }), el('b', { text: x[2] }), el('span', { class: 'muted', text: x[3] }), extra ? el('span', { class: 'pill ' + (pending && x[0] === 'sites' ? 'pending' : 'plan'), text: extra }) : null]);
-        });
-        box.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'Go to' }), el('div', { class: 'adm-cards' }, cards)]));
-        box.appendChild(el('div', { class: 'card' }, [el('h2', { text: 'Latest site signals' }), el('p', { class: 'sub', text: 'The last 8 signals and how they ended.' }), recent,
-            el('div', { style: 'margin-top:10px' }, [btn('See all results', 'b-ghost', function () { go('results'); })])]));
+        var grid = function (a, b) { return h('div', 'adm-grid2', null, [a, b]); };
+        var wid = function (title, sub, body) { return h('div', 'card adm-widget', null, [h('h2', null, title), sub ? h('p', 'sub', sub) : null, body]); };
+        box.appendChild(grid(wid('Needs your attention', 'Things worth a look today.', attn), wid('Results so far', 'Running total of every finished signal, in stakes.', curve)));
+        box.appendChild(grid(wid('Signals per day', 'Last 14 days. Green won, red stopped, grey still open or expired.', bars), wid('Best markets', 'Win rate of markets with at least 3 finished signals.', mk)));
+        var act = h('div', 'adm-list adm-list--one', null, [h('p', 'muted', 'Loading…')]);
+        api('/api/admin?resource=audit').then(function (r) {
+            empty(act); var a = r.audit || []; if (!a.length) { act.appendChild(h('p', 'muted', 'Nothing has been changed yet.')); return; }
+            a.slice(0, 8).forEach(function (x) { act.appendChild(h('div', 'adm-item adm-item--row', null, [h('div', 'adm-main', null, [h('div', 'adm-name', null, [h('span', null, niceAction(x.action)), h('span', 'pill plan', String(x.target))]), h('div', 'adm-meta', when(Math.floor(new Date(x.created_at).getTime() / 1000)))])])); });
+        }).catch(function () { empty(act); });
+        box.appendChild(grid(wid('Latest signals', 'The last 8 signals and how they ended.', recent), wid('Recent changes', 'The latest things done in this admin panel.', act)));
+    }
+    function niceAction(a) { var s = String(a || '').replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); }
+
+    // ---------- Signal results ----------
+    function buildResults(box) {
+        var f = { market: '', res: 'all', period: 'all', side: 'all' }, all = [], cur = [];
+        var sumBox = h('div', 'adm-stats adm-stats--6'), perMarket, table;
+        var info = h('p', 'muted', 'Loading signals…');
+        var mkSel = h('span');
+        function inPeriod(x) {
+            var e = Number(x.entry_time); if (f.period === 'all') return true;
+            var d = new Date(); d.setHours(0, 0, 0, 0); var from = d.getTime() / 1000 - (f.period === 'today' ? 0 : (Number(f.period) - 1) * 86400); return e >= from;
+        }
+        function apply() {
+            cur = all.filter(function (x) { return (!f.market || x.symbol_name === f.market) && (f.res === 'all' || x.status === f.res) && (f.side === 'all' || String(x.side).toLowerCase() === f.side) && inPeriod(x); });
+            var sm = summarise(cur); empty(sumBox);
+            [[sm.n, 'Signals', '#38bdf8'], [sm.won, 'Won', '#22d39a'], [sm.lost, 'Stopped', '#ff5d73'], [sm.rate == null ? '-' : sm.rate + '%', 'Win rate', '#f5c451'], [money(sm.net), 'Net (stakes)', '#8b7bff'], [sm.open, 'Open', '#ff9f43']].forEach(function (t) { sumBox.appendChild(stat(t[0], t[1], t[2])); });
+            var m = {}; cur.forEach(function (x) { (m[x.symbol_name] = m[x.symbol_name] || []).push(x); });
+            perMarket.set(Object.keys(m).map(function (k) { var s = summarise(m[k]); s.name = k; return s; }));
+            table.set(cur.slice().sort(function (a, b) { return Number(b.entry_time) - Number(a.entry_time); }));
+            info.textContent = cur.length + ' of ' + all.length + ' signals match.';
+        }
+        perMarket = dataTable([
+            { h: 'Market', get: function (r) { return r.name; }, sort: function (r) { return r.name; } },
+            { h: 'Signals', num: 1, get: function (r) { return r.n; }, sort: function (r) { return r.n; } },
+            { h: 'Won', num: 1, get: function (r) { return r.won; }, sort: function (r) { return r.won; } },
+            { h: 'Stopped', num: 1, get: function (r) { return r.lost; }, sort: function (r) { return r.lost; } },
+            { h: 'Win rate', num: 1, get: function (r) { return r.rate == null ? '-' : r.rate + '%'; }, sort: function (r) { return r.rate; } },
+            { h: 'Net (stakes)', num: 1, get: function (r) { return h('span', r.net >= 0 ? 'ok' : 'bad', money(r.net)); }, sort: function (r) { return r.net; } }], 12);
+        table = dataTable([
+            { h: 'Time', get: function (r) { return when(Number(r.entry_time)); }, sort: function (r) { return Number(r.entry_time); } },
+            { h: 'Market', get: function (r) { return r.symbol_name; }, sort: function (r) { return r.symbol_name; } },
+            { h: 'Side', get: function (r) { return String(r.side || '').toUpperCase(); }, sort: function (r) { return r.side; } },
+            { h: 'Entry', num: 1, get: function (r) { return r.entry; }, sort: function (r) { return Number(r.entry); } },
+            { h: 'Take profit', num: 1, get: function (r) { return r.take_profit; }, sort: function (r) { return Number(r.take_profit); } },
+            { h: 'Result', get: function (r) { return resPill(r.status); }, sort: function (r) { return r.status; } },
+            { h: 'Stakes', num: 1, get: function (r) { var v = resX(r); return v == null ? '' : h('span', v >= 0 ? 'ok' : 'bad', money(v)); }, sort: function (r) { return resX(r); } },
+            { h: 'Best reached', num: 1, get: function (r) { return r.best_x != null ? r.best_x + 'x' : ''; }, sort: function (r) { return r.best_x == null ? null : Number(r.best_x); } }], 20);
+        var resChips = chips([['all', 'All results'], ['hit_tp', 'Won'], ['stopped', 'Stopped'], ['open', 'Open'], ['expired', 'Expired']], 'all', function (v) { f.res = v; apply(); });
+        var perChips = chips([['today', 'Today'], ['7', '7 days'], ['30', '30 days'], ['all', 'All time']], 'all', function (v) { f.period = v; apply(); });
+        var sideChips = chips([['all', 'Buy and sell'], ['buy', 'Buy'], ['sell', 'Sell']], 'all', function (v) { f.side = v; apply(); });
+        box.appendChild(sumBox);
+        box.appendChild(h('div', 'card', null, [h('div', 'adm-head', null, [h('h2', null, 'Look through the signals'),
+                btn('Download these (CSV)', 'b-gold', function () { saveFile('signals-filtered.csv', toCsv(['time', 'market', 'side', 'entry', 'take_profit', 'result', 'stakes'], cur.map(function (x) { return [new Date(Number(x.entry_time) * 1000).toISOString(), x.symbol_name, x.side, x.entry, x.take_profit, x.status, resX(x) == null ? '' : resX(x)]; }))); }),
+                btn('Refresh', 'b-ghost', function () { getTrades(true).then(function (t) { all = t; apply(); }); })]),
+            h('p', 'sub', 'Choose a period, a result or a market. The numbers, the market table and the list all follow your choice.'),
+            h('div', 'adm-row', null, [perChips, resChips, sideChips, mkSel]), info]));
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'By market'), h('p', 'sub', 'Click a heading to sort.'), perMarket]));
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Every signal'), table]));
+        getTrades().then(function (t) {
+            all = t; var names = {}; t.forEach(function (x) { names[x.symbol_name] = 1; });
+            mkSel.appendChild(select([['', 'All markets']].concat(Object.keys(names).sort().map(function (n) { return [n, n]; })), '', function (v) { f.market = v; apply(); }));
+            apply();
+        }).catch(function () { info.textContent = 'Could not load the signals.'; });
+    }
+
+    // ---------- Sites ----------
+    function buildSites(box, sites) {
+        var st = 'all', q = '', sortBy = 'new';
+        var cnt = function (s) { return sites.filter(function (x) { return x.status === s; }).length; };
+        var avg = sites.length ? Math.round(sites.reduce(function (a, s) { return a + Number(s.platform_share || 0); }, 0) / sites.length) : 0;
+        box.appendChild(h('div', 'adm-stats adm-stats--6', null, [stat(sites.length, 'Sites', '#f5c451'), stat(cnt('active'), 'Active', '#22d39a'), stat(cnt('pending'), 'Waiting', '#ffb020'), stat(cnt('suspended'), 'Paused', '#ff5d73'),
+            stat(sites.filter(function (s) { return s.custom_domain_requested; }).length, 'Own address asked', '#8b7bff'), stat(avg + '%', 'Your average share', '#38bdf8')]));
+        var list = h('div', 'adm-list');
+        function item(s, i) {
+            var acts = h('div', 'adm-actions');
+            if (s.status !== 'active') acts.appendChild(btn('✓ Approve', 'b-ok', function () { act({ action: 'set_status', site_id: s.id, status: 'active' }); }));
+            if (s.status !== 'suspended') acts.appendChild(btn('⏸ Suspend', 'b-warn', function () { act({ action: 'set_status', site_id: s.id, status: 'suspended' }); }));
+            if (s.custom_domain_requested) acts.appendChild(btn('🌐 Approve ' + s.custom_domain_requested, 'b-gold', function () {
+                if (confirm('Add ' + s.custom_domain_requested + ' to Vercel and your Deriv redirect list first. Switch the site now?')) act({ action: 'approve_custom', site_id: s.id }); }));
+            acts.appendChild(btn('％ Set rate', 'b-info', function () {
+                var v = prompt('Platform share % for ' + s.name + ' (blank = plan default)', String(s.platform_share));
+                if (v === null) return; act({ action: 'set_rate', site_id: s.id, platform_share: v.trim() === '' ? null : Number(v) }); }));
+            if (/^[a-z0-9.-]+$/i.test(s.domain || '')) acts.appendChild(el('a', { class: 'adm-linkbtn', href: 'https://' + s.domain, target: '_blank', rel: 'noopener', text: '↗ Open site' }));
+            acts.appendChild(btn('Copy address', 'b-ghost', function () { copyText(s.domain || ''); }));
+            if (s.owner_email) acts.appendChild(el('a', { class: 'adm-linkbtn', href: 'mailto:' + encodeURIComponent(s.owner_email).replace('%40', '@'), text: '✉ Email owner' }));
+            acts.appendChild(btn('🗑 Delete', 'b-bad', function () {
+                if (confirm('Permanently delete the site "' + s.name + '" (' + s.domain + ')? This cannot be undone.')) act({ action: 'delete_site', site_id: s.id }); }));
+            var created = s.created_at ? Math.floor(new Date(s.created_at).getTime() / 1000) : 0;
+            return el('div', { class: 'adm-item' }, [avatar(s.name, i), h('div', 'adm-main', null, [
+                h('div', 'adm-name', null, [h('span', null, s.name), h('span', 'pill ' + s.status, s.status), h('span', 'pill plan', s.plan), h('span', 'pill share', 'You keep ' + s.platform_share + '%'), s.custom_domain_requested ? h('span', 'pill pending', 'wants ' + s.custom_domain_requested) : null]),
+                h('div', 'adm-meta', s.domain + (s.owner_email ? ' · ' + s.owner_email : '') + (created ? ' · created ' + dateOnly(created) : ''))]), acts]);
+        }
+        function draw() {
+            empty(list);
+            var rows = sites.filter(function (s) { return (st === 'all' || s.status === st) && (!q || ((s.name || '') + ' ' + (s.domain || '') + ' ' + (s.owner_email || '')).toLowerCase().indexOf(q) !== -1); });
+            if (sortBy === 'name') rows.sort(function (a, b) { return (a.name || '').localeCompare(b.name || ''); });
+            else if (sortBy === 'share') rows.sort(function (a, b) { return Number(b.platform_share) - Number(a.platform_share); });
+            else if (sortBy === 'attention') rows.sort(function (a, b) { var r = function (s) { return s.status === 'pending' ? 0 : s.custom_domain_requested ? 1 : 2; }; return r(a) - r(b); });
+            if (!rows.length) { list.appendChild(h('p', 'muted', sites.length ? 'No sites match this filter.' : 'No sites yet.')); return; }
+            rows.forEach(function (s, i) { list.appendChild(item(s, i)); });
+        }
+        var search = el('input', { type: 'search', placeholder: 'Search name, address or owner email' });
+        search.addEventListener('input', function () { q = search.value.trim().toLowerCase(); draw(); });
+        box.appendChild(h('div', 'card', null, [h('div', 'adm-head', null, [h('h2', null, 'All sites'),
+                btn('Download list', 'b-ghost', function () { saveFile('sites.csv', toCsv(['name', 'address', 'owner', 'plan', 'status', 'your_share_percent', 'created'], sites.map(function (s) { return [s.name, s.domain, s.owner_email, s.plan, s.status, s.platform_share, s.created_at]; }))); })]),
+            h('div', 'adm-row', null, [search, select([['new', 'Newest first'], ['attention', 'Needs attention first'], ['name', 'Name A–Z'], ['share', 'Highest share']], 'new', function (v) { sortBy = v; draw(); })]),
+            chips([['all', 'All', sites.length], ['active', 'Active', cnt('active')], ['pending', 'Waiting', cnt('pending')], ['suspended', 'Paused', cnt('suspended')]], 'all', function (v) { st = v; draw(); }), list]));
+        draw();
+    }
+
+    // ---------- Accounts ----------
+    function buildAccounts(box, owners, sites) {
+        var role = 'all', q = '';
+        var roles = {}; owners.forEach(function (o) { roles[o.role] = (roles[o.role] || 0) + 1; });
+        var off = owners.filter(function (o) { return o.disabled; }).length;
+        box.appendChild(h('div', 'adm-stats', null, [stat(owners.length, 'Accounts', '#8b7bff'), stat(owners.length - off, 'Active', '#22d39a'), stat(off, 'Switched off', '#ff5d73'), stat(roles.admin || 0, 'Admins', '#f5c451')]));
+        var list = h('div', 'adm-list');
+        function draw() {
+            empty(list);
+            var rows = owners.filter(function (o) { return (role === 'all' || o.role === role) && (!q || ((o.name || '') + ' ' + o.email).toLowerCase().indexOf(q) !== -1); });
+            if (!rows.length) { list.appendChild(h('p', 'muted', 'No accounts match.')); return; }
+            rows.forEach(function (o, i) {
+                var acts = h('div', 'adm-actions'), mine = sites.filter(function (s) { return s.owner_email === o.email; }).length;
+                acts.appendChild(btn('Copy email', 'b-ghost', function () { copyText(o.email); }));
+                if (o.role === 'operator') {
+                    acts.appendChild(btn(o.disabled ? '▶ Enable' : '⏸ Disable', o.disabled ? 'b-ok' : 'b-warn', function () { act({ action: 'disable_owner', owner_id: o.id, disabled: !o.disabled }); }));
+                    acts.appendChild(btn('🗑 Delete', 'b-bad', function () { if (confirm('Permanently delete the account ' + o.email + ' AND its site? This cannot be undone.')) act({ action: 'delete_owner', owner_id: o.id }); }));
+                }
+                var created = o.created_at ? Math.floor(new Date(o.created_at).getTime() / 1000) : 0;
+                list.appendChild(h('div', 'adm-item', null, [avatar(o.name || o.email, i + 2), h('div', 'adm-main', null, [
+                    h('div', 'adm-name', null, [h('span', null, o.name || o.email), h('span', 'pill plan', o.role), h('span', 'pill ' + (o.disabled ? 'disabled' : 'active'), o.disabled ? 'disabled' : 'active'), mine ? h('span', 'pill share', mine + (mine === 1 ? ' site' : ' sites')) : null]),
+                    h('div', 'adm-meta', o.email + (created ? ' · joined ' + dateOnly(created) : ''))]), acts]));
+            });
+        }
+        var search = el('input', { type: 'search', placeholder: 'Search name or email' });
+        search.addEventListener('input', function () { q = search.value.trim().toLowerCase(); draw(); });
+        var ropts = [['all', 'All', owners.length]].concat(Object.keys(roles).sort().map(function (r) { return [r, r.charAt(0).toUpperCase() + r.slice(1), roles[r]]; }));
+        box.appendChild(h('div', 'card', null, [h('div', 'adm-head', null, [h('h2', null, 'Everyone who can sign in'),
+                btn('Download list', 'b-ghost', function () { saveFile('accounts.csv', toCsv(['name', 'email', 'role', 'status', 'joined'], owners.map(function (o) { return [o.name, o.email, o.role, o.disabled ? 'disabled' : 'active', o.created_at]; }))); })]),
+            h('div', 'adm-row', null, [search]), chips(ropts, 'all', function (v) { role = v; draw(); }), list]));
+        draw();
+    }
+
+    // ---------- Activity log ----------
+    function buildActivity(box, owners) {
+        var who = {}; owners.forEach(function (o) { who[o.id] = o.email; });
+        var rows = [], q = '', kind = '';
+        var holder = h('div', null, null, [h('p', 'muted', 'Loading…')]);
+        var table = dataTable([
+            { h: 'When', get: function (r) { return when(r.t); }, sort: function (r) { return r.t; } },
+            { h: 'Who', get: function (r) { return r.who; }, sort: function (r) { return r.who; } },
+            { h: 'What', get: function (r) { return niceAction(r.action); }, sort: function (r) { return r.action; } },
+            { h: 'On', get: function (r) { return r.target; }, sort: function (r) { return r.target; } },
+            { h: 'Details', get: function (r) { return r.detail; } }], 20);
+        var kindBox = h('span');
+        function apply() { table.set(rows.filter(function (r) { return (!kind || r.action === kind) && (!q || (r.who + ' ' + r.action + ' ' + r.target + ' ' + r.detail).toLowerCase().indexOf(q) !== -1); }).sort(function (a, b) { return b.t - a.t; })); }
+        var search = el('input', { type: 'search', placeholder: 'Search the log' });
+        search.addEventListener('input', function () { q = search.value.trim().toLowerCase(); apply(); });
+        box.appendChild(h('div', 'card', null, [h('div', 'adm-head', null, [h('h2', null, 'Everything done in this panel'),
+                btn('Download log', 'b-ghost', function () { saveFile('activity-log.csv', toCsv(['when', 'who', 'what', 'on', 'details'], rows.map(function (r) { return [new Date(r.t * 1000).toISOString(), r.who, r.action, r.target, r.detail]; }))); })]),
+            h('p', 'sub', 'The last 200 changes: who did what, and when. Nothing here can be edited.'), h('div', 'adm-row', null, [search, kindBox]), holder, table]));
+        api('/api/admin?resource=audit').then(function (r) {
+            empty(holder);
+            rows = (r.audit || []).map(function (x) {
+                var d = x.detail; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) {} }
+                var det = d && typeof d === 'object' ? Object.keys(d).slice(0, 4).map(function (k) { return k + ': ' + (typeof d[k] === 'object' ? JSON.stringify(d[k]) : d[k]); }).join(', ') : String(d || '');
+                return { t: Math.floor(new Date(x.created_at).getTime() / 1000), who: who[x.owner_id] || ('#' + x.owner_id), action: x.action, target: String(x.target), detail: det.slice(0, 140) };
+            });
+            var kinds = {}; rows.forEach(function (x) { kinds[x.action] = 1; });
+            kindBox.appendChild(select([['', 'Every kind of change']].concat(Object.keys(kinds).sort().map(function (k) { return [k, niceAction(k)]; })), '', function (v) { kind = v; apply(); }));
+            if (!rows.length) holder.appendChild(h('p', 'muted', 'Nothing has been changed yet.'));
+            apply();
+        }).catch(function () { empty(holder); holder.appendChild(h('p', 'err', 'Could not load the log.')); });
     }
 
     function buildShell(pages, statsRow, sites, owners) {
         clear();
         var pending = sites.filter(function (x) { return x.status === 'pending'; }).length;
         var content = el('div', { class: 'adm-page' });
-        var navBtns = {};
+        var navBtns = {}, timer = null;
         var side = el('nav', { class: 'adm-side' }, [el('div', { class: 'adm-brand' }, [el('div', { class: 'adm-mark', text: 'EP' }), el('div', { class: 'adm-title' }, [el('b', { text: 'Executive Prime' }), el('span', { text: 'Admin panel' })])])]);
         SECTIONS.forEach(function (x) {
+            if (x[4]) side.appendChild(h('div', 'adm-navgrp', x[4]));
             var b = el('button', { class: 'adm-navbtn', onclick: function () { go(x[0]); } }, [el('span', { class: 'adm-ico', text: x[1] }), el('span', { text: x[2] })]);
             if (x[0] === 'sites' && pending) b.appendChild(el('span', { class: 'adm-badge', text: String(pending) }));
             navBtns[x[0]] = b; side.appendChild(b);
@@ -251,18 +614,34 @@
         (pages.settings = pages.settings || []).push(el('div', { class: 'card' }, [el('h2', { text: 'This browser' }),
             el('p', { class: 'sub', text: 'The signals secret is kept only in this browser tab. Forget it here when you finish.' }),
             btn('Forget signals secret', 'b-ghost', function () { setKey(''); alert('Forgotten.'); showSection(sectionFromHash()); })]));
+        var auto = el('input', { type: 'checkbox' }); auto.checked = pref('auto') === '1';
+        auto.addEventListener('change', function () { pref('auto', auto.checked ? '1' : '0'); showSection(sectionFromHash(), true); });
+        pages.settings.push(el('div', { class: 'card' }, [el('h2', { text: 'Dashboard' }),
+            el('label', { class: 'adm-mrow adm-plain' }, [auto, el('span', { class: 'adm-mname' }, [h('span', null, 'Refresh the dashboard by itself'), h('small', null, 'Every minute while the dashboard is open.')])])]));
+        pages.settings.push(el('div', { class: 'card' }, [el('h2', { text: 'Download your data' }), el('p', { class: 'sub', text: 'Spreadsheet files you can open in Excel or Google Sheets.' }),
+            el('div', { class: 'adm-row' }, [
+                btn('Sites', 'b-info', function () { saveFile('sites.csv', toCsv(['name', 'address', 'owner', 'plan', 'status', 'your_share_percent', 'created'], sites.map(function (s) { return [s.name, s.domain, s.owner_email, s.plan, s.status, s.platform_share, s.created_at]; }))); }),
+                btn('Accounts', 'b-info', function () { saveFile('accounts.csv', toCsv(['name', 'email', 'role', 'status', 'joined'], owners.map(function (o) { return [o.name, o.email, o.role, o.disabled ? 'disabled' : 'active', o.created_at]; }))); }),
+                btn('All signals', 'b-gold', function () { getTrades().then(function (t) { saveFile('signals.csv', toCsv(['time', 'market', 'side', 'entry', 'take_profit', 'result', 'stakes'], t.map(function (x) { return [new Date(Number(x.entry_time) * 1000).toISOString(), x.symbol_name, x.side, x.entry, x.take_profit, x.status, resX(x) == null ? '' : resX(x)]; }))); }); })])]));
 
-        showSection = function (name) {
+        var stamp = h('span', 'muted adm-stamp', '');
+        showSection = function (name, silent) {
+            if (timer) { clearInterval(timer); timer = null; }
             while (content.firstChild) content.removeChild(content.firstChild);
             var info = SECTIONS.filter(function (x) { return x[0] === name; })[0];
             Object.keys(navBtns).forEach(function (k) { navBtns[k].className = 'adm-navbtn' + (k === name ? ' on' : ''); });
-            content.appendChild(el('h1', { class: 'adm-h1', text: info[1] + ' ' + info[2] }));
-            content.appendChild(el('p', { class: 'sub', text: info[3] }));
-            if (name === 'dashboard') buildDashboard(content, statsRow, sites, owners);
+            stamp.textContent = 'Updated ' + new Date().toLocaleTimeString();
+            content.appendChild(h('div', 'adm-pagehead', null, [h('div', null, null, [h('h1', 'adm-h1', info[1] + ' ' + info[2]), h('p', 'sub', info[3])]), h('span', 'adm-grow'), stamp,
+                btn('⟳ Refresh', 'b-ghost', function () { tradesCache = null; load(); })]));
+            if (name === 'dashboard') { buildDashboard(content, statsRow, sites, owners); if (pref('auto') === '1') timer = setInterval(function () { tradesCache = null; showSection('dashboard', true); }, 60000); }
             else if (name === 'signals') buildSignals(content);
             else if (name === 'clients') buildClients(content);
+            else if (name === 'results') { buildResults(content); (pages.results || []).forEach(function (n) { content.appendChild(n); }); }
+            else if (name === 'sites') buildSites(content, sites);
+            else if (name === 'accounts') buildAccounts(content, owners, sites);
+            else if (name === 'activity') buildActivity(content, owners);
             else (pages[name] || []).forEach(function (n) { content.appendChild(n); });
-            try { window.scrollTo(0, 0); } catch (e) {}
+            if (!silent) { try { window.scrollTo(0, 0); } catch (e) {} }
         };
         app.appendChild(el('div', { class: 'adm-shell' }, [side, content]));
         showSection(sectionFromHash());
@@ -429,7 +808,7 @@
             }
             api('/api/admin?resource=twofa').then(function (r) { draw(!!r.enabled); });
         })();
-        place('results', el('div', { class: 'card' }, [el('h2', { text: 'Signal results' }),
+        place('results', el('div', { class: 'card' }, [el('h2', { text: 'Download by market group' }),
             el('p', { class: 'sub', text: 'Download the signals with how each one ended: take profit hit, stopped (the stake would have been lost), expired or still open. Pick a group, or all of them.' }),
             el('div', { class: 'adm-btn-grid' }, [
                 btn('Respecting it (' + GROUPS.respecting.length + ' markets)', 'b-ok', function () { downloadResults('Respecting it', 'signal-results-respecting.csv', GROUPS.respecting); }),
@@ -441,40 +820,6 @@
                 btn('All signals', 'b-gold', function () { downloadResults('All signals', 'signal-results.csv', null); })]),
             el('div', { style: 'margin-top:10px' }, [btn('Fill in the ladder data now', 'b-info', fillLadder)]),
             el('p', { class: 'muted', style: 'margin-top:8px', text: 'Respecting: Wall Street 30, US Tech 100, US 500, USD/CHF, NZD/USD, USD/JPY. Partly: AUD/USD, GBP/USD, EUR/USD. Not: Gold, BTC, ETH, USD/CAD.' }), dlMsg]));
-
-        var siteItems = sites.map(function (s, i) {
-            var acts = el('div', { class: 'adm-actions' });
-            if (s.status !== 'active') acts.appendChild(btn('✓ Approve', 'b-ok', function () { act({ action: 'set_status', site_id: s.id, status: 'active' }); }));
-            if (s.status !== 'suspended') acts.appendChild(btn('⏸ Suspend', 'b-warn', function () { act({ action: 'set_status', site_id: s.id, status: 'suspended' }); }));
-            if (s.custom_domain_requested) acts.appendChild(btn('🌐 Approve ' + s.custom_domain_requested, 'b-gold', function () {
-                if (confirm('Add ' + s.custom_domain_requested + ' to Vercel and your Deriv redirect list first. Switch the site now?')) act({ action: 'approve_custom', site_id: s.id }); }));
-            acts.appendChild(btn('％ Set rate', 'b-info', function () {
-                var v = prompt('Platform share % for ' + s.name + ' (blank = plan default)', String(s.platform_share));
-                if (v === null) return; act({ action: 'set_rate', site_id: s.id, platform_share: v.trim() === '' ? null : Number(v) }); }));
-            acts.appendChild(btn('🗑 Delete', 'b-bad', function () {
-                if (confirm('Permanently delete the site "' + s.name + '" (' + s.domain + ')? This cannot be undone.')) act({ action: 'delete_site', site_id: s.id }); }));
-            return el('div', { class: 'adm-item' }, [avatar(s.name, i), el('div', { class: 'adm-main' }, [
-                el('div', { class: 'adm-name' }, [el('span', { text: s.name }), el('span', { class: 'pill ' + s.status, text: s.status }), el('span', { class: 'pill plan', text: s.plan }), el('span', { class: 'pill share', text: 'You keep ' + s.platform_share + '%' })]),
-                el('div', { class: 'adm-meta', text: s.domain + (s.owner_email ? ' · ' + s.owner_email : '') })]), acts]);
-        });
-        place('sites', el('div', { class: 'card' }, [el('h2', { text: 'Sites' }), el('p', { class: 'sub', text: 'Approve, pause or remove a site, and set your share.' }),
-            siteItems.length ? el('div', { class: 'adm-list' }, siteItems) : el('p', { class: 'muted', text: 'No sites yet.' })]));
-
-        var ownerItems = owners.map(function (o, i) {
-            var acts = el('div', { class: 'adm-actions' });
-            if (o.role === 'operator') {
-                acts.appendChild(btn(o.disabled ? '▶ Enable' : '⏸ Disable', o.disabled ? 'b-ok' : 'b-warn', function () { act({ action: 'disable_owner', owner_id: o.id, disabled: !o.disabled }); }));
-                acts.appendChild(btn('🗑 Delete', 'b-bad', function () {
-                    if (confirm('Permanently delete the account ' + o.email + ' AND its site? This cannot be undone.')) act({ action: 'delete_owner', owner_id: o.id }); }));
-            }
-            var kids = [avatar(o.name || o.email, i + 2), el('div', { class: 'adm-main' }, [
-                el('div', { class: 'adm-name' }, [el('span', { text: o.name || o.email }), el('span', { class: 'pill plan', text: o.role }), el('span', { class: 'pill ' + (o.disabled ? 'disabled' : 'active'), text: o.disabled ? 'disabled' : 'active' })]),
-                el('div', { class: 'adm-meta', text: o.email })])];
-            if (acts.childNodes.length) kids.push(acts);
-            return el('div', { class: 'adm-item' }, kids);
-        });
-        place('accounts', el('div', { class: 'card' }, [el('h2', { text: 'Accounts' }), el('p', { class: 'sub', text: 'Everyone who can sign in.' }),
-            ownerItems.length ? el('div', { class: 'adm-list' }, ownerItems) : el('p', { class: 'muted', text: 'No accounts yet.' })]));
 
         buildShell(pages, statsRow, sites, owners);
     }
