@@ -2220,6 +2220,61 @@ struct Trk
 };
 Trk g_trk[];
 
+//--- the signals still being followed are kept in a file, so a restart (new inputs, recompiling, a new template, MT5 closing) does not lose them ---
+string PendFile() { return "EpmPending_" + _Symbol + (StudyMarkets ? "_study" : "") + (WatchAllMarkets ? "_all" : "") + ".txt"; }
+
+void PendingSave()
+{
+   if(ArraySize(g_trk) == 0) { if(FileIsExist(PendFile(), FILE_COMMON)) FileDelete(PendFile(), FILE_COMMON); return; }
+   int h = FileOpen(PendFile(), FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON);
+   if(h == INVALID_HANDLE) return;
+   for(int i = 0; i < ArraySize(g_trk); i++)
+      FileWriteString(h, g_trk[i].name + "|" + g_trk[i].sym + "|" + g_trk[i].tf + "|" + (g_trk[i].buy ? "1" : "0") + "|" + DoubleToString(g_trk[i].entry, 8) + "|" + DoubleToString(g_trk[i].stop, 8) + "|" +
+                       DoubleToString(g_trk[i].target, 8) + "|" + IntegerToString(g_trk[i].digits) + "|" + IntegerToString(g_trk[i].start) + "|" + IntegerToString(g_trk[i].scanned) + "|" +
+                       DoubleToString(g_trk[i].maxFav, 8) + "|" + DoubleToString(g_trk[i].lockPct, 8) + "|" + (g_trk[i].fixedDone ? "1" : "0") + "|" + g_trk[i].fixedRes + "|" + IntegerToString(g_trk[i].fixedAt) + "|" +
+                       (g_trk[i].ladDone ? "1" : "0") + "|" + DoubleToString(g_trk[i].ladRes, 8) + "|" + IntegerToString(g_trk[i].ladAt) + "|" + g_trk[i].shadow + "\r\n");
+   FileClose(h);
+}
+
+void PendingLoad()
+{
+   if(!FileIsExist(PendFile(), FILE_COMMON)) return;
+   int h = FileOpen(PendFile(), FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE);
+   if(h == INVALID_HANDLE) return;
+   string lines[];
+   int n = 0;
+   while(!FileIsEnding(h))
+   {
+      string s = FileReadString(h);
+      if(StringLen(s) < 20) continue;
+      ArrayResize(lines, n + 1);
+      lines[n++] = s;
+   }
+   FileClose(h);
+   FileDelete(PendFile(), FILE_COMMON);                      // taken over: a second copy on this chart starts clean
+   int got = 0;
+   for(int i = 0; i < n; i++)
+   {
+      string p[];
+      if(StringSplit(lines[i], '|', p) < 18) continue;
+      int k = ArraySize(g_trk);
+      ArrayResize(g_trk, k + 1);
+      g_trk[k].name = p[0]; g_trk[k].sym = p[1]; g_trk[k].tf = p[2]; g_trk[k].buy = (p[3] == "1");
+      g_trk[k].entry = StringToDouble(p[4]); g_trk[k].stop = StringToDouble(p[5]); g_trk[k].target = StringToDouble(p[6]);
+      g_trk[k].digits = (int)StringToInteger(p[7]); g_trk[k].start = StringToInteger(p[8]); g_trk[k].scanned = StringToInteger(p[9]);
+      g_trk[k].maxFav = StringToDouble(p[10]); g_trk[k].lockPct = StringToDouble(p[11]);
+      g_trk[k].fixedDone = (p[12] == "1"); g_trk[k].fixedRes = p[13]; g_trk[k].fixedAt = StringToInteger(p[14]);
+      g_trk[k].ladDone = (p[15] == "1"); g_trk[k].ladRes = StringToDouble(p[16]); g_trk[k].ladAt = StringToInteger(p[17]);
+      string sh = (ArraySize(p) > 18) ? p[18] : "";
+      StringTrimRight(sh);
+      g_trk[k].shadow = sh;
+      SymbolSelect(g_trk[k].sym, true);
+      got++;
+   }
+   PendingSave();
+   if(got > 0) Print("Result tracker: ", got, " signal(s) still being followed were restored after the restart.");
+}
+
 double LadderLevelFor(double fav)
 {
    double lv = 0;
@@ -2244,6 +2299,7 @@ void TrackAdd(string tfName, bool buy, double entry, double stop, double target,
    g_trk[k].fixedDone = false; g_trk[k].fixedRes = ""; g_trk[k].fixedAt = 0;
    g_trk[k].ladDone = false; g_trk[k].ladRes = 0; g_trk[k].ladAt = 0;
    g_trk[k].shadow = shadow;
+   PendingSave();
 }
 
 void TrackWrite(int i, bool unsettled)
@@ -2270,8 +2326,11 @@ void TrackWrite(int i, bool unsettled)
 
 void TrackUpdate()
 {
+   bool dirty = false;                                      // something changed: save the list
    for(int i = ArraySize(g_trk) - 1; i >= 0; i--)
    {
+      bool wasF = g_trk[i].fixedDone, wasL = g_trk[i].ladDone;
+      double wasLock = g_trk[i].lockPct;
       MqlRates rt[];
       int n = CopyRates(g_trk[i].sym, PERIOD_M1, (datetime)(g_trk[i].scanned + 60), TimeCurrent(), rt);
       for(int b = 0; b < n; b++)
@@ -2302,6 +2361,7 @@ void TrackUpdate()
          }
          if(g_trk[i].fixedDone && g_trk[i].ladDone) break;
       }
+      if(wasF != g_trk[i].fixedDone || wasL != g_trk[i].ladDone || wasLock != g_trk[i].lockPct) dirty = true;
       bool both = g_trk[i].fixedDone && g_trk[i].ladDone;
       bool old  = ((long)TimeCurrent() - g_trk[i].start) > 2 * 86400;
       if(both || old)
@@ -2309,8 +2369,10 @@ void TrackUpdate()
          TrackWrite(i, old && !both);
          for(int k = i; k < ArraySize(g_trk) - 1; k++) g_trk[k] = g_trk[k + 1];
          ArrayResize(g_trk, ArraySize(g_trk) - 1);
+         dirty = true;
       }
    }
+   if(dirty) PendingSave();
 }
 
 //--- the site's setups: downloaded every few seconds; with UseSiteMatch a signal is sent only if the site has the same setup ---
@@ -2761,6 +2823,7 @@ int OnInit()
    EventSetMillisecondTimer(250);
    string lst = "";
    for(int i = 0; i < g_nMarkets; i++) lst += (i > 0 ? ", " : "") + g_mName[i] + " (" + g_mSym[i] + ")" + (g_mBin[i] != "" ? " Binance volume" : (g_mYahoo[i] != "" ? " futures volume " + g_mYahoo[i] : " tick volume"));
+   PendingLoad();                                           // signals that were being followed before a restart
    Print("EPM Smart Money robot started. Watching ", g_nMarkets, " market(s): ", lst, ". ", TradeEnabled ? "TRADING IS ON." : "Signals only (handed to EpmTradingBot if SendToTradingBot).");
    return INIT_SUCCEEDED;
 }
@@ -2768,6 +2831,7 @@ int OnInit()
 void OnDeinit(const int reason)
 {
    EventKillTimer();
+   PendingSave();
    ObjectsDeleteAll(0, "EPM_");
    Comment("");
 }
