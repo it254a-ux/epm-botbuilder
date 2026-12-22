@@ -350,3 +350,19 @@ body.adm{overflow:hidden}
 .adm-fld select,.adm-fld input,.adm-fld textarea{width:100%}
 .adm-hbar b{white-space:nowrap}
 .adm-hbar:has(b:last-of-type){}
+
+/* ---- lists: as many cards per row as fit (3 wide, 2 medium, 1 phone); leftover cards stretch so no row has a gap ---- */
+.adm-body .adm-list:not(.adm-widget .adm-list){display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:12px!important}
+.adm-body .adm-list:not(.adm-widget .adm-list)>*{grid-column:span 2!important}
+.adm-body .adm-list:not(.adm-widget .adm-list)>*:not(.adm-item){grid-column:1/-1!important}
+.adm-body .adm-list:not(.adm-widget .adm-list)>.adm-item:nth-child(3n+1):last-child{grid-column:span 6!important}
+.adm-body .adm-list:not(.adm-widget .adm-list)>.adm-item:nth-child(3n+1):nth-last-child(2),.adm-body .adm-list:not(.adm-widget .adm-list)>.adm-item:nth-child(3n+2):last-child{grid-column:span 3!important}
+@media (max-width:1450px){
+  .adm-body .adm-list:not(.adm-widget .adm-list)>.adm-item{grid-column:span 3!important}
+  .adm-body .adm-list:not(.adm-widget .adm-list)>.adm-item:nth-child(odd):last-child{grid-column:span 6!important}
+}
+@media (max-width:760px){
+  .adm-body .adm-list:not(.adm-widget .adm-list)>*{grid-column:1/-1!important}
+}
+.adm-item--row{grid-template-columns:1fr!important}
+.adm-actions{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))!important}
