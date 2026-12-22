@@ -54,7 +54,7 @@
     var showSection = null;
     function sectionFromHash() {
         var h = (location.hash || '').replace('#', '');
-        return SECTIONS.some(function (x) { return x[0] === h; }) ? h : 'dashboard';
+        var home = pref('home'); return SECTIONS.some(function (x) { return x[0] === h; }) ? h : (SECTIONS.some(function (x) { return x[0] === home; }) ? home : 'dashboard');
     }
     function go(name) { if (location.hash === '#' + name) { if (showSection) showSection(name); } else location.hash = '#' + name; }
     window.addEventListener('hashchange', function () { if (showSection) showSection(sectionFromHash()); });
@@ -91,6 +91,14 @@
     function ago(t) { if (!t) return 'never'; var s = Math.max(0, Math.floor(Date.now() / 1000 - t)); if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; if (s < 86400) return Math.floor(s / 3600) + ' h ago'; return Math.floor(s / 86400) + ' d ago'; }
     function h(tag, cls, text, kids) { var a = {}; if (cls) a['class'] = cls; if (text != null) a.text = String(text); return el(tag, a, kids); }
     function empty(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+    function fit(box) { box.style.setProperty('--n', String(box.children.length || 1)); return box; }
+    function statRow(kids) { return fit(h('div', 'adm-stats', null, kids)); }
+    // List / table switch: returns {node, mode}
+    function viewSwitch(cur, onpick) { return chips([['cards', 'Cards'], ['table', 'Table']], cur, onpick); }
+    function barRows(rows, cls) {
+        var mx = Math.max(1, Math.max.apply(null, rows.map(function (r) { return r.v; })));
+        return h('div', 'adm-hbars', null, rows.map(function (r) { return h('div', 'adm-hbar', null, [h('span', 'adm-hbar-n', r.n), h('div', 'adm-hbar-t', null, [el('i', { class: r.c || cls || 'g', style: 'width:' + Math.max(2, r.v * 100 / mx) + '%' })]), h('b', null, r.t != null ? r.t : r.v), h('small', null, r.s != null ? r.s : '')]); }));
+    }
     var NS = 'http://www.w3.org/2000/svg';
     function svg(tag, attrs, kids) { var e = document.createElementNS(NS, tag); Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); }); (kids || []).forEach(function (c) { if (c) e.appendChild(c); }); return e; }
     function saveFile(name, text, type) {
@@ -186,7 +194,7 @@
             var on = ticked(), d = dirtyCount(), openOn = markets.filter(function (m) { return m.open && checks[m.symbol] && checks[m.symbol].checked; }).length;
             empty(tiles);
             tiles.appendChild(stat(on, 'Watching', '#22d39a')); tiles.appendChild(stat(markets.length, 'Markets available', '#38bdf8'));
-            tiles.appendChild(stat(openOn, 'Watched and open now', '#f5c451')); tiles.appendChild(stat(markets.filter(function (m) { return !m.open; }).length, 'Closed right now', '#ff9f43'));
+            tiles.appendChild(stat(openOn, 'Watched and open now', '#f5c451')); tiles.appendChild(stat(markets.filter(function (m) { return !m.open; }).length, 'Closed right now', '#ff9f43')); fit(tiles);
             dirtyPill.style.display = d ? '' : 'none'; dirtyPill.textContent = d + ' unsaved change' + (d === 1 ? '' : 's');
             Object.keys(groupInfo).forEach(function (g) { var n = 0; groupInfo[g].items.forEach(function (m) { if (checks[m.symbol].checked) n++; }); groupInfo[g].small.textContent = n + ' of ' + groupInfo[g].items.length + ' watched'; });
         }
@@ -249,13 +257,29 @@
                 btn('Undo changes', 'b-ghost', function () { setAll(function (k) { return !!saved[k]; }); say('Back to the last saved list.'); }),
                 btn('Copy watched list', 'b-ghost', function () { var names = markets.filter(function (m) { return checks[m.symbol].checked; }).map(function (m) { return m.name; }); copyText(names.join(', '), function () { say('Copied ' + names.length + ' names.', 'ok'); }); })]),
             list, h('div', 'adm-row adm-savebar', null, [msg, h('span', 'adm-grow'), save])]));
+        var perf = dataTable([
+            { h: 'Market', get: function (r) { return r.name; }, sort: function (r) { return r.name; } },
+            { h: 'Watched', get: function (r) { return h('span', 'pill ' + (r.watch ? 'active' : 'pending'), r.watch ? 'yes' : 'no'); }, sort: function (r) { return r.watch ? 1 : 0; } },
+            { h: 'Signals', num: 1, get: function (r) { return r.n; }, sort: function (r) { return r.n; } },
+            { h: 'Won', num: 1, get: function (r) { return r.won; }, sort: function (r) { return r.won; } },
+            { h: 'Stopped', num: 1, get: function (r) { return r.lost; }, sort: function (r) { return r.lost; } },
+            { h: 'Win rate', num: 1, get: function (r) { return r.rate == null ? '-' : r.rate + '%'; }, sort: function (r) { return r.rate; } },
+            { h: 'Net (stakes)', num: 1, get: function (r) { return h('span', r.net >= 0 ? 'ok' : 'bad', money(r.net)); }, sort: function (r) { return r.net; } },
+            { h: 'Last signal', get: function (r) { return ago(r.last); }, sort: function (r) { return r.last; } }], 12);
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'How each market has done'), h('p', 'sub', 'Past signals per market, next to whether you are watching it now. Click a heading to sort.'), perf]));
+        function drawPerf() {
+            getTrades().then(function (t) {
+                var m = {}; t.forEach(function (x) { (m[x.symbol_name] = m[x.symbol_name] || []).push(x); });
+                perf.set(Object.keys(m).map(function (k) { var r = summarise(m[k]); r.name = k; r.last = Math.max.apply(null, m[k].map(function (x) { return Number(x.entry_time) || 0; })); r.watch = markets.some(function (mk) { return mk.name === k && checks[mk.symbol] && checks[mk.symbol].checked; }); return r; }));
+            }).catch(function () {});
+        }
         keyApi('/api/signal-admin', 'GET').then(function (d) {
             markets = d.markets || []; mainList = d.main || [];
             markets.forEach(function (m) { saved[m.symbol] = !!m.enabled; });
             if (!markets.length) { empty(list); list.appendChild(h('p', 'muted', d.derivError ? 'Could not reach Deriv: ' + d.derivError : 'No markets returned.')); return; }
             var seen = {}; markets.forEach(function (m) { seen[m.marketName] = 1; });
             Object.keys(seen).sort().forEach(function (g) { quick.appendChild(el('option', { value: 'g:' + g, text: 'Only ' + g })); });
-            draw();
+            draw(); drawPerf();
             if (d.source === 'environment') say('Nothing saved yet: the ticks shown come from WATCH_SYMBOLS. Press Save to store them.');
         }).catch(function (e) { wrongSecret(box, e); });
     }
@@ -272,6 +296,7 @@
         var all = [], nowT = 0, filt = 'all', q = '', sortBy = 'new';
         var search = el('input', { type: 'search', placeholder: 'Search by name or code' });
         search.addEventListener('input', function () { q = search.value.trim().toLowerCase(); drawList(); });
+        function isSoon(c) { return c.active && c.expiresAt && c.expiresAt > nowT && c.expiresAt - nowT < 3 * 86400; }
         function state(c) { return !c.active ? 'off' : (c.expiresAt && nowT >= c.expiresAt) ? 'ended' : !c.startedAt ? 'unused' : 'working'; }
         function load(keepMsg) {
             if (!keepMsg) say('Loading…');
@@ -285,15 +310,15 @@
             empty(sumBox);
             [[all.length, 'Codes', '#f5c451'], [live.length, 'Working', '#22d39a'], [online.length, 'Online now', '#38bdf8'], [soon.length, 'Ending in 3 days', '#ffb020'],
              [all.filter(function (c) { return state(c) === 'unused'; }).length, 'Not used yet', '#8b7bff'], [all.filter(function (c) { var s = state(c); return s === 'off' || s === 'ended'; }).length, 'Off or ended', '#ff7a90']]
-                .forEach(function (t) { sumBox.appendChild(stat(t[0], t[1], t[2])); });
+                .forEach(function (t) { sumBox.appendChild(stat(t[0], t[1], t[2])); }); fit(sumBox);
             empty(toolBox);
             var cnt = function (s) { return all.filter(function (c) { return state(c) === s; }).length; };
-            toolBox.appendChild(chips([['all', 'All', all.length], ['working', 'Working', cnt('working')], ['unused', 'Not used yet', cnt('unused')], ['off', 'Off', cnt('off')], ['ended', 'Ended', cnt('ended')]], filt, function (v) { filt = v; drawList(); }));
+            toolBox.appendChild(chips([['all', 'All', all.length], ['working', 'Working', cnt('working')], ['unused', 'Not used yet', cnt('unused')], ['off', 'Off', cnt('off')], ['ended', 'Ended', cnt('ended')], ['soon', 'Ending soon', all.filter(function (c) { return isSoon(c); }).length]], filt, function (v) { filt = v; drawList(); }));
             drawList();
         }
         function drawList() {
             empty(listBox);
-            var rows = all.filter(function (c) { return (filt === 'all' || state(c) === filt) && (!q || (c.name + ' ' + c.code).toLowerCase().indexOf(q) !== -1); });
+            var rows = all.filter(function (c) { return (filt === 'all' || (filt === 'soon' ? isSoon(c) : state(c) === filt)) && (!q || (c.name + ' ' + c.code).toLowerCase().indexOf(q) !== -1); });
             if (sortBy === 'name') rows.sort(function (a, b) { return a.name.localeCompare(b.name); });
             else if (sortBy === 'ending') rows.sort(function (a, b) { return (a.expiresAt || 9e12) - (b.expiresAt || 9e12); });
             else if (sortBy === 'seen') rows.sort(function (a, b) { return (b.lastSeen || 0) - (a.lastSeen || 0); });
@@ -396,10 +421,11 @@
     function buildDashboard(box, statsRow, sites, owners) {
         var greet = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening';
         box.appendChild(h('div', 'adm-hello', null, [h('b', null, greet), h('span', 'muted', new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))]));
-        box.appendChild(statsRow);
         var tSig = stat('…', 'Signals so far', '#38bdf8'), tWin = stat('…', 'Won', '#22d39a'), tLoss = stat('…', 'Stopped', '#ff5d73'), tRate = stat('…', 'Win rate', '#f5c451');
-        var tNet = stat('…', 'Net result (stakes)', '#8b7bff'), tOpen = stat('…', 'Open now', '#ff9f43');
-        box.appendChild(h('div', 'adm-stats adm-stats--6', null, [tSig, tWin, tLoss, tRate, tNet, tOpen]));
+        var tNet = stat('…', 'Net result (stakes)', '#8b7bff'), tOpen = stat('…', 'Signals open now', '#ff9f43');
+        var cntS = function (st) { return sites.filter(function (x) { return x.status === st; }).length; };
+        var tiles10 = statRow([stat(sites.length, 'Sites', '#f5c451'), stat(cntS('active'), 'Active sites', '#22d39a'), stat(cntS('pending'), 'Waiting for approval', '#ffb020'), stat(owners.length, 'Accounts', '#8b7bff'), tOpen, tSig, tWin, tLoss, tRate, tNet]);
+        tiles10.style.setProperty('--n', '5'); box.appendChild(tiles10);
         function setTile(t, v) { t.firstChild.textContent = String(v); }
 
         // needs your attention
@@ -471,10 +497,14 @@
         function apply() {
             cur = all.filter(function (x) { return (!f.market || x.symbol_name === f.market) && (f.res === 'all' || x.status === f.res) && (f.side === 'all' || String(x.side).toLowerCase() === f.side) && inPeriod(x); });
             var sm = summarise(cur); empty(sumBox);
-            [[sm.n, 'Signals', '#38bdf8'], [sm.won, 'Won', '#22d39a'], [sm.lost, 'Stopped', '#ff5d73'], [sm.rate == null ? '-' : sm.rate + '%', 'Win rate', '#f5c451'], [money(sm.net), 'Net (stakes)', '#8b7bff'], [sm.open, 'Open', '#ff9f43']].forEach(function (t) { sumBox.appendChild(stat(t[0], t[1], t[2])); });
+            [[sm.n, 'Signals', '#38bdf8'], [sm.won, 'Won', '#22d39a'], [sm.lost, 'Stopped', '#ff5d73'], [sm.rate == null ? '-' : sm.rate + '%', 'Win rate', '#f5c451'], [money(sm.net), 'Net (stakes)', '#8b7bff'], [sm.open, 'Open', '#ff9f43']].forEach(function (t) { sumBox.appendChild(stat(t[0], t[1], t[2])); }); fit(sumBox);
             var m = {}; cur.forEach(function (x) { (m[x.symbol_name] = m[x.symbol_name] || []).push(x); });
             perMarket.set(Object.keys(m).map(function (k) { var s = summarise(m[k]); s.name = k; return s; }));
             table.set(cur.slice().sort(function (a, b) { return Number(b.entry_time) - Number(a.entry_time); }));
+            empty(cCurve); cCurve.appendChild(equityChart(cur));
+            var wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(function (l) { return { label: l, won: 0, lost: 0 }; }), hr = []; for (var i = 0; i < 24; i++) hr.push({ label: (i < 10 ? '0' : '') + i, won: 0, lost: 0 });
+            cur.forEach(function (x) { var d = new Date(Number(x.entry_time) * 1000), k = x.status === 'hit_tp' ? 'won' : x.status === 'stopped' ? 'lost' : null; if (k) { wd[d.getUTCDay()][k]++; hr[d.getUTCHours()][k]++; } });
+            empty(cDay); cDay.appendChild(colChart(wd)); empty(cHour); cHour.appendChild(colChart(hr));
             info.textContent = cur.length + ' of ' + all.length + ' signals match.';
         }
         perMarket = dataTable([
@@ -496,7 +526,10 @@
         var resChips = chips([['all', 'All results'], ['hit_tp', 'Won'], ['stopped', 'Stopped'], ['open', 'Open'], ['expired', 'Expired']], 'all', function (v) { f.res = v; apply(); });
         var perChips = chips([['today', 'Today'], ['7', '7 days'], ['30', '30 days'], ['all', 'All time']], 'all', function (v) { f.period = v; apply(); });
         var sideChips = chips([['all', 'Buy and sell'], ['buy', 'Buy'], ['sell', 'Sell']], 'all', function (v) { f.side = v; apply(); });
+        var cCurve = h('div'), cDay = h('div'), cHour = h('div');
+        var wid = function (t, sub, b) { return h('div', 'card adm-widget', null, [h('h2', null, t), h('p', 'sub', sub), b]); };
         box.appendChild(sumBox);
+        box.appendChild(h('div', 'adm-grid2 adm-g3', null, [wid('Running total', 'Result of the signals you chose, in stakes.', cCurve), wid('By weekday', 'Green won, red stopped (GMT).', cDay), wid('By hour of day', 'When signals were taken (GMT).', cHour)]));
         box.appendChild(h('div', 'card', null, [h('div', 'adm-head', null, [h('h2', null, 'Look through the signals'),
                 btn('Download these (CSV)', 'b-gold', function () { saveFile('signals-filtered.csv', toCsv(['time', 'market', 'side', 'entry', 'take_profit', 'result', 'stakes'], cur.map(function (x) { return [new Date(Number(x.entry_time) * 1000).toISOString(), x.symbol_name, x.side, x.entry, x.take_profit, x.status, resX(x) == null ? '' : resX(x)]; }))); }),
                 btn('Refresh', 'b-ghost', function () { getTrades(true).then(function (t) { all = t; apply(); }); })]),
@@ -516,9 +549,25 @@
         var st = 'all', q = '', sortBy = 'new';
         var cnt = function (s) { return sites.filter(function (x) { return x.status === s; }).length; };
         var avg = sites.length ? Math.round(sites.reduce(function (a, s) { return a + Number(s.platform_share || 0); }, 0) / sites.length) : 0;
-        box.appendChild(h('div', 'adm-stats adm-stats--6', null, [stat(sites.length, 'Sites', '#f5c451'), stat(cnt('active'), 'Active', '#22d39a'), stat(cnt('pending'), 'Waiting', '#ffb020'), stat(cnt('suspended'), 'Paused', '#ff5d73'),
-            stat(sites.filter(function (s) { return s.custom_domain_requested; }).length, 'Own address asked', '#8b7bff'), stat(avg + '%', 'Your average share', '#38bdf8')]));
-        var list = h('div', 'adm-list');
+        box.appendChild(statRow([stat(sites.length, 'Sites', '#f5c451'), stat(cnt('active'), 'Active', '#22d39a'), stat(cnt('pending'), 'Waiting', '#ffb020'), stat(cnt('suspended'), 'Paused', '#ff5d73'),
+            stat(sites.filter(function (s) { return s.custom_domain_requested; }).length, 'Own address asked', '#8b7bff'), stat(avg + '%', 'Avg. share', '#38bdf8')]));
+        var plans = {}, share = [];
+        sites.forEach(function (s) { plans[s.plan] = (plans[s.plan] || 0) + 1; share.push({ n: s.name, v: Number(s.platform_share) || 0, t: (s.platform_share || 0) + '%', s: '' }); });
+        var wid = function (t, sub, b) { return h('div', 'card adm-widget', null, [h('h2', null, t), h('p', 'sub', sub), b]); };
+        box.appendChild(h('div', 'adm-grid2 adm-g3', null, [
+            wid('By status', 'How many sites in each state.', barRows([{ n: 'Active', v: cnt('active'), c: 'g' }, { n: 'Waiting', v: cnt('pending'), c: 'a' }, { n: 'Paused', v: cnt('suspended'), c: 'r' }])),
+            wid('By plan', 'Sites on each plan.', barRows(Object.keys(plans).sort().map(function (k) { return { n: k, v: plans[k], c: 'g' }; }))),
+            wid('Your share per site', 'The percent you keep from each site.', barRows(share.sort(function (a, b) { return b.v - a.v; }).slice(0, 6)))]));
+        var mode = 'cards', list = h('div', 'adm-list'), tab = dataTable([
+            { h: 'Site', get: function (s) { return s.name; }, sort: function (s) { return s.name; } },
+            { h: 'Address', get: function (s) { return s.domain; }, sort: function (s) { return s.domain; } },
+            { h: 'Owner', get: function (s) { return s.owner_email || ''; }, sort: function (s) { return s.owner_email || ''; } },
+            { h: 'Plan', get: function (s) { return h('span', 'pill plan', s.plan); }, sort: function (s) { return s.plan; } },
+            { h: 'Status', get: function (s) { return h('span', 'pill ' + s.status, s.status); }, sort: function (s) { return s.status; } },
+            { h: 'You keep', num: 1, get: function (s) { return s.platform_share + '%'; }, sort: function (s) { return Number(s.platform_share); } },
+            { h: 'Created', get: function (s) { return s.created_at ? dateOnly(Math.floor(new Date(s.created_at).getTime() / 1000)) : ''; }, sort: function (s) { return s.created_at || ''; } },
+            { h: 'Actions', get: function (s) { return h('div', 'adm-rowbtns', null, [s.status !== 'active' ? btn('Approve', 'b-ok', function () { act({ action: 'set_status', site_id: s.id, status: 'active' }); }) : null, s.status !== 'suspended' ? btn('Suspend', 'b-warn', function () { act({ action: 'set_status', site_id: s.id, status: 'suspended' }); }) : null]); } }], 15);
+        tab.style.display = 'none';
         function item(s, i) {
             var acts = h('div', 'adm-actions');
             if (s.status !== 'active') acts.appendChild(btn('✓ Approve', 'b-ok', function () { act({ action: 'set_status', site_id: s.id, status: 'active' }); }));
@@ -540,19 +589,22 @@
         }
         function draw() {
             empty(list);
+            list.style.display = mode === 'cards' ? '' : 'none'; tab.style.display = mode === 'cards' ? 'none' : '';
             var rows = sites.filter(function (s) { return (st === 'all' || s.status === st) && (!q || ((s.name || '') + ' ' + (s.domain || '') + ' ' + (s.owner_email || '')).toLowerCase().indexOf(q) !== -1); });
             if (sortBy === 'name') rows.sort(function (a, b) { return (a.name || '').localeCompare(b.name || ''); });
             else if (sortBy === 'share') rows.sort(function (a, b) { return Number(b.platform_share) - Number(a.platform_share); });
             else if (sortBy === 'attention') rows.sort(function (a, b) { var r = function (s) { return s.status === 'pending' ? 0 : s.custom_domain_requested ? 1 : 2; }; return r(a) - r(b); });
+            tab.set(rows);
             if (!rows.length) { list.appendChild(h('p', 'muted', sites.length ? 'No sites match this filter.' : 'No sites yet.')); return; }
             rows.forEach(function (s, i) { list.appendChild(item(s, i)); });
         }
         var search = el('input', { type: 'search', placeholder: 'Search name, address or owner email' });
         search.addEventListener('input', function () { q = search.value.trim().toLowerCase(); draw(); });
         box.appendChild(h('div', 'card', null, [h('div', 'adm-head', null, [h('h2', null, 'All sites'),
+                cnt('pending') ? btn('Approve all waiting (' + cnt('pending') + ')', 'b-ok', function () { if (!confirm('Approve all ' + cnt('pending') + ' waiting sites?')) return; sites.filter(function (x) { return x.status === 'pending'; }).reduce(function (p, x) { return p.then(function () { return api('/api/admin', 'POST', { action: 'set_status', site_id: x.id, status: 'active' }); }); }, Promise.resolve()).then(function () { load(); }); }) : null,
                 btn('Download list', 'b-ghost', function () { saveFile('sites.csv', toCsv(['name', 'address', 'owner', 'plan', 'status', 'your_share_percent', 'created'], sites.map(function (s) { return [s.name, s.domain, s.owner_email, s.plan, s.status, s.platform_share, s.created_at]; }))); })]),
-            h('div', 'adm-row', null, [search, select([['new', 'Newest first'], ['attention', 'Needs attention first'], ['name', 'Name A–Z'], ['share', 'Highest share']], 'new', function (v) { sortBy = v; draw(); })]),
-            chips([['all', 'All', sites.length], ['active', 'Active', cnt('active')], ['pending', 'Waiting', cnt('pending')], ['suspended', 'Paused', cnt('suspended')]], 'all', function (v) { st = v; draw(); }), list]));
+            h('div', 'adm-row', null, [search, select([['new', 'Newest first'], ['attention', 'Needs attention first'], ['name', 'Name A–Z'], ['share', 'Highest share']], 'new', function (v) { sortBy = v; draw(); }), viewSwitch('cards', function (v) { mode = v; draw(); })]),
+            chips([['all', 'All', sites.length], ['active', 'Active', cnt('active')], ['pending', 'Waiting', cnt('pending')], ['suspended', 'Paused', cnt('suspended')]], 'all', function (v) { st = v; draw(); }), list, tab]));
         draw();
     }
 
@@ -561,11 +613,26 @@
         var role = 'all', q = '';
         var roles = {}; owners.forEach(function (o) { roles[o.role] = (roles[o.role] || 0) + 1; });
         var off = owners.filter(function (o) { return o.disabled; }).length;
-        box.appendChild(h('div', 'adm-stats', null, [stat(owners.length, 'Accounts', '#8b7bff'), stat(owners.length - off, 'Active', '#22d39a'), stat(off, 'Switched off', '#ff5d73'), stat(roles.admin || 0, 'Admins', '#f5c451')]));
-        var list = h('div', 'adm-list');
+        box.appendChild(statRow([stat(owners.length, 'Accounts', '#8b7bff'), stat(owners.length - off, 'Active', '#22d39a'), stat(off, 'Switched off', '#ff5d73'), stat(roles.admin || 0, 'Admins', '#f5c451'), stat(owners.filter(function (o) { var d = new Date(o.created_at), n = new Date(); return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth(); }).length, 'Joined this month', '#38bdf8')]));
+        var months = [], nowD = new Date();
+        for (var mi = 5; mi >= 0; mi--) { var md = new Date(nowD.getFullYear(), nowD.getMonth() - mi, 1); months.push({ y: md.getFullYear(), m: md.getMonth(), n: md.toLocaleDateString(undefined, { month: 'short' }), v: 0 }); }
+        owners.forEach(function (o) { var d = new Date(o.created_at); months.forEach(function (x) { if (x.y === d.getFullYear() && x.m === d.getMonth()) x.v++; }); });
+        var wid = function (t, sub, b) { return h('div', 'card adm-widget', null, [h('h2', null, t), h('p', 'sub', sub), b]); };
+        box.appendChild(h('div', 'adm-grid2', null, [wid('By role', 'Who has which kind of access.', barRows(Object.keys(roles).sort().map(function (r) { return { n: r, v: roles[r], c: 'g' }; }))),
+            wid('Joined per month', 'New accounts in the last 6 months.', barRows(months.map(function (x) { return { n: x.n, v: x.v, c: 'g' }; })))]));
+        var mode = 'cards', list = h('div', 'adm-list'), tab = dataTable([
+            { h: 'Name', get: function (o) { return o.name || ''; }, sort: function (o) { return o.name || ''; } },
+            { h: 'Email', get: function (o) { return o.email; }, sort: function (o) { return o.email; } },
+            { h: 'Role', get: function (o) { return h('span', 'pill plan', o.role); }, sort: function (o) { return o.role; } },
+            { h: 'Status', get: function (o) { return h('span', 'pill ' + (o.disabled ? 'disabled' : 'active'), o.disabled ? 'disabled' : 'active'); }, sort: function (o) { return o.disabled ? 1 : 0; } },
+            { h: 'Sites', num: 1, get: function (o) { return sites.filter(function (s) { return s.owner_email === o.email; }).length; }, sort: function (o) { return sites.filter(function (s) { return s.owner_email === o.email; }).length; } },
+            { h: 'Joined', get: function (o) { return o.created_at ? dateOnly(Math.floor(new Date(o.created_at).getTime() / 1000)) : ''; }, sort: function (o) { return o.created_at || ''; } }], 15);
+        tab.style.display = 'none';
         function draw() {
             empty(list);
+            list.style.display = mode === 'cards' ? '' : 'none'; tab.style.display = mode === 'cards' ? 'none' : '';
             var rows = owners.filter(function (o) { return (role === 'all' || o.role === role) && (!q || ((o.name || '') + ' ' + o.email).toLowerCase().indexOf(q) !== -1); });
+            tab.set(rows);
             if (!rows.length) { list.appendChild(h('p', 'muted', 'No accounts match.')); return; }
             rows.forEach(function (o, i) {
                 var acts = h('div', 'adm-actions'), mine = sites.filter(function (s) { return s.owner_email === o.email; }).length;
@@ -585,8 +652,88 @@
         var ropts = [['all', 'All', owners.length]].concat(Object.keys(roles).sort().map(function (r) { return [r, r.charAt(0).toUpperCase() + r.slice(1), roles[r]]; }));
         box.appendChild(h('div', 'card', null, [h('div', 'adm-head', null, [h('h2', null, 'Everyone who can sign in'),
                 btn('Download list', 'b-ghost', function () { saveFile('accounts.csv', toCsv(['name', 'email', 'role', 'status', 'joined'], owners.map(function (o) { return [o.name, o.email, o.role, o.disabled ? 'disabled' : 'active', o.created_at]; }))); })]),
-            h('div', 'adm-row', null, [search]), chips(ropts, 'all', function (v) { role = v; draw(); }), list]));
+            h('div', 'adm-row', null, [search, viewSwitch('cards', function (v) { mode = v; draw(); })]), chips(ropts, 'all', function (v) { role = v; draw(); }), list, tab]));
         draw();
+    }
+
+    // ---------- Security ----------
+    var idleTimer = null;
+    function armIdle() {
+        if (idleTimer) clearTimeout(idleTimer); idleTimer = null;
+        var m = parseInt(pref('idle') || '0', 10); if (!m) return;
+        idleTimer = setTimeout(function () { setKey(''); api('/api/auth?action=logout', 'POST').then(login); }, m * 60000);
+    }
+    function buildSecurity(box, owners, sites) {
+        var checks = h('div', 'adm-attn'), score = h('span', 'pill plan', '…');
+        var admins = owners.filter(function (o) { return o.role === 'admin'; }), off = owners.filter(function (o) { return o.disabled; });
+        var rows = [];
+        function add(ok, text, note) { rows.push([ok, text, note]); draw(); }
+        function draw() {
+            empty(checks); var good = rows.filter(function (r) { return r[0]; }).length; score.textContent = good + ' of ' + rows.length + ' checks passed';
+            rows.forEach(function (r) { checks.appendChild(h('div', 'adm-attn-row ' + (r[0] ? 'ok' : 'warn'), null, [h('span', null, r[0] ? '✓' : '⚠'), h('span', null, r[1] + (r[2] ? ' — ' + r[2] : ''))])); });
+        }
+        add(admins.length <= 3, admins.length + (admins.length === 1 ? ' admin account' : ' admin accounts'), admins.length <= 3 ? '' : 'keep this list short');
+        add(!off.length, off.length ? off.length + ' switched-off account(s)' : 'No switched-off accounts', off.length ? 'delete them if no longer needed' : '');
+        add(!getKey(), getKey() ? 'The signals secret is entered in this tab' : 'The signals secret is not stored in this tab', getKey() ? 'forget it below when you finish' : '');
+        api('/api/admin?resource=twofa').then(function (r) { add(!!(r && r.enabled), r && r.enabled ? 'Two-step login is on' : 'Two-step login is off', r && r.enabled ? '' : 'turn it on below'); });
+        box.appendChild(h('div', 'card', null, [h('div', 'adm-head', null, [h('h2', null, 'Security check'), score]), h('p', 'sub', 'A quick health check of who can get into this panel.'), checks]));
+
+        var idle = select([['0', 'Never'], ['5', 'After 5 minutes'], ['15', 'After 15 minutes'], ['30', 'After 30 minutes'], ['60', 'After 1 hour']], pref('idle') || '0', function (v) { pref('idle', v); armIdle(); });
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Sign out when idle'), h('p', 'sub', 'Signs you out and forgets the signals secret when nobody touches this page for a while.'), h('div', 'adm-row', null, [idle])]));
+
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Who can open this panel'), h('p', 'sub', 'Admin accounts.'),
+            admins.length ? h('div', 'adm-list', null, admins.map(function (o, i) { return h('div', 'adm-item', null, [avatar(o.name || o.email, i), h('div', 'adm-main', null, [h('div', 'adm-name', null, [h('span', null, o.name || o.email), h('span', 'pill ' + (o.disabled ? 'disabled' : 'active'), o.disabled ? 'off' : 'active')]), h('div', 'adm-meta', o.email + ' · joined ' + dateOnly(o.created_at ? Math.floor(new Date(o.created_at).getTime() / 1000) : 0))])]); })) : h('p', 'muted', 'No admin accounts found.')]));
+
+        var holder = h('div', null, null, [h('p', 'muted', 'Loading…')]), tbl = dataTable([
+            { h: 'When', get: function (r) { return when(r.t); }, sort: function (r) { return r.t; } },
+            { h: 'Account', get: function (r) { return r.target; }, sort: function (r) { return r.target; } },
+            { h: 'What', get: function (r) { return h('span', 'pill ' + (/ok/.test(r.action) ? 'active' : 'pending'), niceAction(r.action)); }, sort: function (r) { return r.action; } }], 10);
+        var statBox = h('div');
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Sign-in history'), h('p', 'sub', 'The latest sign-ins to this panel.'), statBox, holder, tbl]));
+        api('/api/admin?resource=audit').then(function (r) {
+            empty(holder);
+            var rows2 = (r.audit || []).filter(function (x) { return /login|logout|twofa/.test(x.action); }).map(function (x) { return { t: Math.floor(new Date(x.created_at).getTime() / 1000), target: String(x.target), action: x.action }; });
+            var wk = rows2.filter(function (x) { return x.t > Date.now() / 1000 - 7 * 86400; });
+            statBox.appendChild(statRow([stat(wk.filter(function (x) { return /ok/.test(x.action); }).length, 'Sign-ins in 7 days', '#22d39a'), stat(wk.filter(function (x) { return !/ok|logout|twofa/.test(x.action); }).length, 'Other login events', '#ffb020'), stat(rows2.length ? ago(rows2[0].t) : '-', 'Latest sign-in', '#38bdf8')]));
+            tbl.set(rows2);
+        }).catch(function () { empty(holder); });
+
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'This browser'), h('p', 'sub', 'The signals secret lives only in this browser tab.'), h('div', 'adm-row', null, [
+            btn('Forget signals secret', 'b-ghost', function () { setKey(''); alert('Forgotten.'); showSection(sectionFromHash()); }),
+            btn('Sign out now', 'b-bad', function () { setKey(''); api('/api/auth?action=logout', 'POST').then(login); })])]));
+    }
+
+    // ---------- Settings: look, status ----------
+    function applyLook() {
+        var z = pref('size') || 'normal'; document.body.style.fontSize = z === 'small' ? '11.5px' : z === 'large' ? '14px' : '12.5px';
+    }
+    function buildStatus(box, sites, owners) {
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Look and feel'), h('p', 'sub', 'Saved in this browser only.'), h('div', 'adm-row', null, [
+            h('span', 'muted', 'Text size'), select([['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], pref('size') || 'normal', function (v) { pref('size', v); applyLook(); }),
+            h('span', 'muted', 'Open the panel on'), select(SECTIONS.map(function (x) { return [x[0], x[2]]; }), pref('home') || 'dashboard', function (v) { pref('home', v); })])]));
+        var out = h('div', 'adm-attn');
+        function run() {
+            empty(out); var t0 = Date.now();
+            function row(ok, t) { out.appendChild(h('div', 'adm-attn-row ' + (ok ? 'ok' : 'warn'), null, [h('span', null, ok ? '✓' : '⚠'), h('span', null, t)])); }
+            api('/api/admin?resource=flags').then(function (r) { row(r.__status === 200, 'Admin service answers in ' + (Date.now() - t0) + ' ms'); });
+            getTrades(true).then(function (t) { row(true, t.length + ' signals stored' + (t.length ? '; the latest was ' + ago(Number(t[0].entry_time)) : '')); }).catch(function () { row(false, 'Signal results could not be read'); });
+            if (getKey()) {
+                keyApi('/api/signal-admin', 'GET').then(function (d) { var m = d.markets || []; row(m.length > 0, m.length ? m.filter(function (x) { return x.enabled; }).length + ' of ' + m.length + ' markets watched' : 'No markets returned' + (d.derivError ? ': ' + d.derivError : '')); }).catch(function (e) { row(false, 'Signals: ' + e.message); });
+                keyApi('/api/client-signals', 'POST', { action: 'list' }).then(function (r) { row(true, (r.codes || []).length + ' client codes stored'); }).catch(function (e) { row(false, 'Client codes: ' + e.message); });
+            } else row(false, 'Signals secret not entered, so markets and client codes were not checked');
+        }
+        box.appendChild(h('div', 'card', null, [h('div', 'adm-head', null, [h('h2', null, 'System status'), btn('Run checks again', 'b-ghost', run)]), h('p', 'sub', 'Checks that everything this panel depends on is answering.'), out]));
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'About this panel'), h('p', 'sub', 'For when you need to tell someone what you are looking at.'), statRow([stat(sites.length, 'Sites', '#f5c451'), stat(owners.length, 'Accounts', '#8b7bff'), stat(Intl.DateTimeFormat().resolvedOptions().timeZone || '-', 'Time zone', '#38bdf8'), stat(location.host, 'Address', '#22d39a')])]));
+        run();
+    }
+
+    // ---------- chart for hours and weekdays ----------
+    function colChart(items) {
+        var mx = Math.max(1, Math.max.apply(null, items.map(function (x) { return x.won + x.lost; })));
+        return h('div', 'adm-bars', null, items.map(function (x, i) {
+            var n = x.won + x.lost, r = n ? Math.round(x.won * 100 / n) : null;
+            return el('div', { class: 'adm-bar', title: x.label + ': ' + n + ' finished, ' + (r == null ? 'no data' : r + '% won') }, [h('div', 'adm-bar-col', null, [x.lost ? el('i', { class: 'l', style: 'height:' + (x.lost * 100 / mx) + '%' }) : null, x.won ? el('i', { class: 'w', style: 'height:' + (x.won * 100 / mx) + '%' }) : null]), h('span', null, items.length > 12 && i % 3 ? '' : x.label)]);
+        }));
     }
 
     // ---------- Activity log ----------
@@ -624,7 +771,7 @@
     function buildShell(pages, statsRow, sites, owners) {
         clear();
         var pending = sites.filter(function (x) { return x.status === 'pending'; }).length;
-        var content = el('div', { class: 'adm-page' });
+        var content = el('div', { class: 'adm-page' }), body = null;
         var navBtns = {}, timer = null;
         var side = el('nav', { class: 'adm-side' }, [el('div', { class: 'adm-brand' }, [el('div', { class: 'adm-mark', text: 'EP' }), el('div', { class: 'adm-title' }, [el('b', { text: 'Executive Prime' }), el('span', { text: 'Admin panel' })])])]);
         SECTIONS.forEach(function (x) {
@@ -636,9 +783,7 @@
         side.appendChild(el('div', { class: 'adm-grow' }));
         side.appendChild(btn('Sign out', 'b-ghost', function () { api('/api/auth?action=logout', 'POST').then(login); }));
 
-        (pages.settings = pages.settings || []).push(el('div', { class: 'card' }, [el('h2', { text: 'This browser' }),
-            el('p', { class: 'sub', text: 'The signals secret is kept only in this browser tab. Forget it here when you finish.' }),
-            btn('Forget signals secret', 'b-ghost', function () { setKey(''); alert('Forgotten.'); showSection(sectionFromHash()); })]));
+        pages.settings = pages.settings || [];
         var auto = el('input', { type: 'checkbox' }); auto.checked = pref('auto') === '1';
         auto.addEventListener('change', function () { pref('auto', auto.checked ? '1' : '0'); showSection(sectionFromHash(), true); });
         pages.settings.push(el('div', { class: 'card' }, [el('h2', { text: 'Dashboard' }),
@@ -653,20 +798,24 @@
         showSection = function (name, silent) {
             if (timer) { clearInterval(timer); timer = null; }
             while (content.firstChild) content.removeChild(content.firstChild);
+            var keep = body ? body.scrollTop : 0; body = h('div', 'adm-body'); var box = body;
             var info = SECTIONS.filter(function (x) { return x[0] === name; })[0];
             Object.keys(navBtns).forEach(function (k) { navBtns[k].className = 'adm-navbtn' + (k === name ? ' on' : ''); });
             stamp.textContent = 'Updated ' + new Date().toLocaleTimeString();
             content.appendChild(h('div', 'adm-pagehead', null, [h('div', null, null, [h('h1', 'adm-h1', info[1] + ' ' + info[2]), h('p', 'sub', info[3])]), h('span', 'adm-grow'), stamp,
                 btn('⟳ Refresh', 'b-ghost', function () { tradesCache = null; load(); })]));
-            if (name === 'dashboard') { buildDashboard(content, statsRow, sites, owners); if (pref('auto') === '1') timer = setInterval(function () { tradesCache = null; showSection('dashboard', true); }, 60000); }
-            else if (name === 'signals') buildSignals(content);
-            else if (name === 'clients') buildClients(content);
-            else if (name === 'results') { buildResults(content); (pages.results || []).forEach(function (n) { content.appendChild(n); }); }
-            else if (name === 'sites') buildSites(content, sites);
-            else if (name === 'accounts') buildAccounts(content, owners, sites);
-            else if (name === 'activity') buildActivity(content, owners);
-            else (pages[name] || []).forEach(function (n) { content.appendChild(n); });
-            if (!silent) { try { window.scrollTo(0, 0); } catch (e) {} }
+            if (name === 'dashboard') { buildDashboard(box, null, sites, owners); if (pref('auto') === '1') timer = setInterval(function () { tradesCache = null; showSection('dashboard', true); }, 60000); }
+            else if (name === 'signals') buildSignals(box);
+            else if (name === 'clients') buildClients(box);
+            else if (name === 'results') { buildResults(box); (pages.results || []).forEach(function (n) { box.appendChild(n); }); }
+            else if (name === 'sites') buildSites(box, sites);
+            else if (name === 'security') { buildSecurity(box, owners, sites); (pages.security || []).forEach(function (n) { box.appendChild(n); }); }
+            else if (name === 'settings') { (pages.settings || []).forEach(function (n) { box.appendChild(n); }); buildStatus(box, sites, owners); }
+            else if (name === 'accounts') buildAccounts(box, owners, sites);
+            else if (name === 'activity') buildActivity(box, owners);
+            else (pages[name] || []).forEach(function (n) { box.appendChild(n); });
+            content.appendChild(body);
+            if (silent) body.scrollTop = keep; else body.scrollTop = 0;
         };
         app.appendChild(el('div', { class: 'adm-shell' }, [side, content]));
         showSection(sectionFromHash());
@@ -857,5 +1006,8 @@
             render(r[0].sites || [], r[1].owners || [], r[2]);
         });
     }
+    applyLook();
+    ['mousemove', 'keydown', 'click', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, function () { if (idleTimer) armIdle(); }, { passive: true }); });
+    armIdle();
     load();
 })();
