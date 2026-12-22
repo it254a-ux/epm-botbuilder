@@ -47,14 +47,17 @@
         ['clients', '🔑', 'Client codes', 'Access codes for the client trading bot.', null],
         ['requests', '📥', 'Requests', 'New sites and address requests waiting for you.', 'Platform'],
         ['sites', '🌐', 'Sites', 'Approve, pause or remove a site, and set your share.', null],
+        ['support', '🎧', 'Support', 'Questions and problems from your sites, so none is forgotten.', null],
+        ['payouts', '💵', 'Payouts', 'What each site is owed and what you have paid.', null],
         ['look', '🎨', 'Site look', 'Logo, colour, font and contacts of every site.', null],
         ['accounts', '👥', 'Accounts', 'Everyone who can sign in.', null],
         ['frozen', '🧊', 'Frozen', 'Paused sites and switched-off accounts.', null],
         ['rates', '💰', 'Rates', 'What you keep from each site, and how it changed.', null],
         ['siteact', '📈', 'Site activity', 'Everything that happened on the sites.', null],
         ['bots', '🤖', 'Free bots', 'The free bots visitors can load.', 'Services'],
-        ['usage', '🧠', 'AI usage', 'How much visitors use the Forex Trader AI.', null],
+        ['usage', '🧠', 'Master AI usage', 'How much visitors use the Forex Trader AI.', null],
         ['realdemo', '🔁', 'Real ↔ Demo', 'Which accounts are shown as Real Account.', 'Admin'],
+        ['keys', '🔐', 'API keys', 'Which keys and settings the site is running with.', null],
         ['activity', '🕘', 'Activity log', 'Who changed what, and when.', null],
         ['dustbin', '🗑️', 'Dustbin', 'A record of what was deleted for good.', null],
         ['settings', '⚙️', 'Settings', 'Look, status, downloads and installing the app.', null],
@@ -938,6 +941,111 @@
         });
     }
 
+    // ---------- Support ----------
+    function siteSelect(sites, value, onchange) { return select([['', 'No site']].concat(sites.map(function (s) { return [String(s.id), s.name + ' (' + s.domain + ')']; })), value || '', onchange || function () {}); }
+    function buildSupport(box, sites) {
+        var all = [], st = 'open', q = '';
+        var tiles = h('div'), list = h('div', 'adm-list adm-list--one'), chipBox = h('div');
+        function post(body) { return api('/api/admin', 'POST', body).then(function (r) { if (r.error) { alert(r.error); return; } resCache = {}; return refresh(); }); }
+        var f = { site: '', name: el('input', { type: 'text', placeholder: 'Who asked? (name)' }), contact: el('input', { type: 'text', placeholder: 'Their phone, WhatsApp or email' }), subject: el('input', { type: 'text', placeholder: 'What is it about?', maxlength: '140' }), message: el('textarea', { rows: '3', placeholder: 'What did they say?' }), prio: 'normal' };
+        var fmsg = h('p', 'adm-msg');
+        var siteSel = siteSelect(sites, '', function (v) { f.site = v; });
+        var add = btn('Add ticket', 'b-ok', function () {
+            api('/api/admin', 'POST', { action: 'ticket_add', site_id: f.site, name: f.name.value, contact: f.contact.value, subject: f.subject.value, message: f.message.value, priority: f.prio }).then(function (r) {
+                if (r.error) { fmsg.textContent = r.error; fmsg.className = 'adm-msg bad'; return; } f.subject.value = f.message.value = f.name.value = f.contact.value = ''; fmsg.textContent = 'Ticket added.'; fmsg.className = 'adm-msg ok'; resCache = {}; refresh(); });
+        });
+        box.appendChild(tiles);
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Log a ticket'), h('p', 'sub', 'Write down a question or problem someone sent you (WhatsApp, email, a call) so it is not forgotten.'),
+            h('div', 'adm-editgrid', null, [h('label', 'adm-fld', null, [h('span', 'muted', 'Site'), siteSel]), h('label', 'adm-fld', null, [h('span', 'muted', 'Name'), f.name]), h('label', 'adm-fld', null, [h('span', 'muted', 'Contact'), f.contact]),
+                h('label', 'adm-fld', null, [h('span', 'muted', 'Priority'), select([['low', 'Low'], ['normal', 'Normal'], ['high', 'High']], 'normal', function (v) { f.prio = v; })]),
+                h('label', 'adm-fld adm-fld-wide', null, [h('span', 'muted', 'Subject'), f.subject]), h('label', 'adm-fld adm-fld-wide', null, [h('span', 'muted', 'Message'), f.message]), h('div', 'adm-row adm-fld-wide', null, [add, fmsg])])]));
+        var search = el('input', { type: 'search', placeholder: 'Search tickets' });
+        search.addEventListener('input', function () { q = search.value.trim().toLowerCase(); draw(); });
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Tickets'), h('div', 'adm-row', null, [search]), chipBox, list]));
+        function draw() {
+            empty(list);
+            var rows = all.filter(function (t) { return (st === 'all' || t.status === st) && (!q || ((t.subject || '') + ' ' + (t.message || '') + ' ' + (t.name || '') + ' ' + (t.site_name || '')).toLowerCase().indexOf(q) !== -1); });
+            if (!rows.length) { list.appendChild(h('p', 'muted', all.length ? 'No tickets match.' : 'No tickets yet.')); return; }
+            rows.forEach(function (t, i) {
+                var site = sites.filter(function (s) { return s.id === t.site_id; })[0] || {}, reply = el('textarea', { rows: '2', placeholder: 'Your reply (kept here as a note)' }); reply.value = t.reply || '';
+                var links = [];
+                var wa = String(t.contact || site.whatsapp || '').replace(/[^0-9]/g, ''); if (wa.length >= 8) links.push(el('a', { class: 'adm-linkbtn', href: 'https://wa.me/' + wa, target: '_blank', rel: 'noopener', text: 'WhatsApp' }));
+                var mail = /@/.test(t.contact || '') ? t.contact : site.support_email; if (mail && /^[^\s@<>]+@[^\s@<>]+$/.test(mail)) links.push(el('a', { class: 'adm-linkbtn', href: 'mailto:' + mail + '?subject=' + encodeURIComponent('Re: ' + t.subject), text: 'Email' }));
+                list.appendChild(h('div', 'adm-item adm-tk', null, [avatar(t.name || t.site_name || '?', i), h('div', 'adm-main', null, [
+                    h('div', 'adm-name', null, [h('span', null, t.subject), h('span', 'pill ' + (t.status === 'open' ? 'pending' : t.status === 'answered' ? 'active' : 'plan'), t.status), t.priority === 'high' ? h('span', 'pill disabled', 'high') : null]),
+                    h('div', 'adm-meta', [t.name, t.site_name, t.contact, ago(tsOf(t.created_at))].filter(Boolean).join(' · ')), t.message ? h('div', 'adm-tkmsg', t.message) : null, reply]),
+                    h('div', 'adm-actions', null, [btn('Save reply and mark answered', 'b-ok', function () { post({ action: 'ticket_update', id: t.id, status: 'answered', reply: reply.value }); }),
+                        t.status === 'closed' ? btn('Reopen', 'b-warn', function () { post({ action: 'ticket_update', id: t.id, status: 'open' }); }) : btn('Close', 'b-info', function () { post({ action: 'ticket_update', id: t.id, status: 'closed', reply: reply.value }); })]
+                        .concat(links).concat([btn('🗑 Delete', 'b-bad', function () { if (confirm('Delete this ticket?')) post({ action: 'ticket_delete', id: t.id }); })]))]));
+            });
+        }
+        function refresh() {
+            return getRes('tickets').then(function (r) {
+                all = r.tickets || []; var c = function (s) { return all.filter(function (t) { return t.status === s; }).length; };
+                empty(tiles); tiles.className = 'adm-stats'; [[c('open'), 'Open', '#ffb020'], [c('answered'), 'Answered', '#22d39a'], [c('closed'), 'Closed', '#8b7bff'], [all.filter(function (t) { return t.status === 'open' && t.priority === 'high'; }).length, 'High priority open', '#ff5d73']].forEach(function (x) { tiles.appendChild(stat(x[0], x[1], x[2])); }); fit(tiles);
+                empty(chipBox); chipBox.appendChild(chips([['open', 'Open', c('open')], ['answered', 'Answered', c('answered')], ['closed', 'Closed', c('closed')], ['all', 'All', all.length]], st, function (v) { st = v; draw(); }));
+                draw();
+            }).catch(function () { empty(list); list.appendChild(h('p', 'err', 'Could not load tickets.')); });
+        }
+        refresh();
+    }
+
+    // ---------- Payouts ----------
+    function buildPayouts(box, sites) {
+        var all = [], st = 'all';
+        var tiles = h('div'), chipBox = h('div'), perSite = h('div'), msg = h('p', 'adm-msg');
+        var f = { site: '', amount: el('input', { type: 'text', inputmode: 'decimal', placeholder: 'Amount, e.g. 120.50' }), currency: el('input', { type: 'text', value: 'USD', maxlength: '6' }), period: el('input', { type: 'text', placeholder: 'For which period, e.g. Dec 2026' }), note: el('input', { type: 'text', placeholder: 'Note (optional)' }), paid: 'pending' };
+        function post(body) { return api('/api/admin', 'POST', body).then(function (r) { if (r.error) { alert(r.error); return; } resCache = {}; return refresh(); }); }
+        var tbl = dataTable([
+            { h: 'Date', get: function (p) { return dateOnly(tsOf(p.created_at)); }, sort: function (p) { return tsOf(p.created_at); } },
+            { h: 'Site', get: function (p) { return p.site_name || (p.site_id ? '#' + p.site_id : '—'); }, sort: function (p) { return p.site_name || ''; } },
+            { h: 'Period', get: function (p) { return p.period || ''; }, sort: function (p) { return p.period || ''; } },
+            { h: 'Amount', num: 1, get: function (p) { return p.amount.toFixed(2) + ' ' + p.currency; }, sort: function (p) { return p.amount; } },
+            { h: 'Status', get: function (p) { return h('span', 'pill ' + (p.status === 'paid' ? 'active' : 'pending'), p.status === 'paid' ? 'paid ' + dateOnly(tsOf(p.paid_at)) : 'to pay'); }, sort: function (p) { return p.status; } },
+            { h: 'Note', get: function (p) { return p.note || ''; } },
+            { h: '', get: function (p) { return h('div', 'adm-rowbtns', null, [btn(p.status === 'paid' ? 'Undo' : 'Mark paid', p.status === 'paid' ? 'b-ghost' : 'b-ok', function () { post({ action: 'payout_set', id: p.id, status: p.status === 'paid' ? 'pending' : 'paid' }); }), btn('🗑', 'b-bad', function () { if (confirm('Delete this payout record?')) post({ action: 'payout_delete', id: p.id }); })]); } }], 12);
+        var add = btn('Add payout', 'b-ok', function () {
+            api('/api/admin', 'POST', { action: 'payout_add', site_id: f.site, amount: f.amount.value.replace(',', '.'), currency: f.currency.value, period: f.period.value, note: f.note.value, status: f.paid }).then(function (r) {
+                if (r.error) { msg.textContent = r.error; msg.className = 'adm-msg bad'; return; } f.amount.value = f.note.value = ''; msg.textContent = 'Payout added.'; msg.className = 'adm-msg ok'; resCache = {}; refresh(); });
+        });
+        box.appendChild(tiles);
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Add a payout'), h('p', 'sub', 'Record what a site is owed (or what you already paid it) so you always know who is settled.'),
+            h('div', 'adm-editgrid', null, [h('label', 'adm-fld', null, [h('span', 'muted', 'Site'), siteSelect(sites, '', function (v) { f.site = v; })]), h('label', 'adm-fld', null, [h('span', 'muted', 'Amount'), f.amount]), h('label', 'adm-fld', null, [h('span', 'muted', 'Currency'), f.currency]), h('label', 'adm-fld', null, [h('span', 'muted', 'Period'), f.period]),
+                h('label', 'adm-fld adm-fld-wide', null, [h('span', 'muted', 'Note'), f.note]), h('div', 'adm-row adm-fld-wide', null, [chips([['pending', 'Still to pay'], ['paid', 'Already paid']], 'pending', function (v) { f.paid = v; }), add, msg])])]));
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'By site'), h('p', 'sub', 'What each site is still owed and what has been paid.'), perSite]));
+        box.appendChild(h('div', 'card', null, [h('div', 'adm-head', null, [h('h2', null, 'All payouts'), btn('Download list', 'b-ghost', function () { saveFile('payouts.csv', toCsv(['date', 'site', 'period', 'amount', 'currency', 'status', 'paid_on', 'note'], all.map(function (p) { return [p.created_at, p.site_name, p.period, p.amount, p.currency, p.status, p.paid_at || '', p.note]; }))); })]), chipBox, tbl]));
+        function sums(rows) { var m = {}; rows.forEach(function (p) { m[p.currency] = (m[p.currency] || 0) + p.amount; }); var k = Object.keys(m); return k.length ? k.map(function (c) { return m[c].toFixed(2) + ' ' + c; }).join(' + ') : '0'; }
+        function draw() { tbl.set(all.filter(function (p) { return st === 'all' || p.status === st; })); }
+        function refresh() {
+            return getRes('payouts').then(function (r) {
+                all = r.payouts || []; var pend = all.filter(function (p) { return p.status !== 'paid'; }), paid = all.filter(function (p) { return p.status === 'paid'; });
+                empty(tiles); tiles.className = 'adm-stats'; [[sums(pend), 'Still to pay', '#ffb020'], [sums(paid), 'Paid so far', '#22d39a'], [pend.length, 'Payouts waiting', '#ff9f43'], [all.length, 'Records', '#8b7bff']].forEach(function (x) { tiles.appendChild(stat(x[0], x[1], x[2])); }); fit(tiles);
+                empty(chipBox); chipBox.appendChild(chips([['all', 'All', all.length], ['pending', 'To pay', pend.length], ['paid', 'Paid', paid.length]], st, function (v) { st = v; draw(); }));
+                var m = {}; all.forEach(function (p) { var k = p.site_name || 'No site'; (m[k] = m[k] || []).push(p); });
+                empty(perSite);
+                var names = Object.keys(m).sort();
+                perSite.appendChild(names.length ? barRows(names.map(function (k) { var pend2 = m[k].filter(function (p) { return p.status !== 'paid'; }); return { n: k, v: pend2.reduce(function (a, p) { return a + p.amount; }, 0) || 0.0001, c: pend2.length ? 'a' : 'g', t: pend2.length ? sums(pend2) : 'settled', s: '' }; })) : h('p', 'muted', 'No payouts recorded yet.'));
+                draw();
+            }).catch(function () { empty(tiles); });
+        }
+        refresh();
+    }
+
+    // ---------- API keys and settings the site runs on ----------
+    function buildKeys(box) {
+        var holder = h('div');
+        box.appendChild(holder);
+        getRes('keys').then(function (r) {
+            var keys = r.keys || [], groups = {}; keys.forEach(function (k) { (groups[k.group] = groups[k.group] || []).push(k); });
+            var set = keys.filter(function (k) { return k.set; }).length;
+            holder.className = 'adm-stats'; [[set, 'Set', '#22d39a'], [keys.length - set, 'Missing', '#ffb020'], [keys.length, 'Checked', '#38bdf8']].forEach(function (x) { holder.appendChild(stat(x[0], x[1], x[2])); }); fit(holder);
+            box.appendChild(h('div', 'card', null, [h('h2', null, 'Where to change these'), h('p', 'sub', 'For safety this page only shows whether each one is set; the secret values are never shown. To change one: Cloudflare → Workers & Pages → your project → Settings → Variables and Secrets, then redeploy.')]));
+            box.appendChild(h('div', 'adm-grid2', null, Object.keys(groups).sort().map(function (g) {
+                return widget(g, null, h('div', 'adm-attn', null, groups[g].map(function (k) { return h('div', 'adm-attn-row ' + (k.set ? 'ok' : 'warn'), null, [h('span', null, k.set ? '✓' : '⚠'), h('span', null, k.label + (k.value ? ' — ' + k.value : '')), h('span', 'pill ' + (k.set ? 'active' : 'pending'), k.set ? 'set' : 'missing')]); })));
+            })));
+        }).catch(function () { box.appendChild(h('p', 'err', 'Could not check the settings.')); });
+    }
+
     // ---------- Activity log ----------
     function buildActivity(box, owners) {
         var who = {}; owners.forEach(function (o) { who[o.id] = o.email; });
@@ -1024,6 +1132,9 @@
             else if (name === 'bots') buildBots(box);
             else if (name === 'usage') buildUsage(box);
             else if (name === 'dustbin') buildDustbin(box);
+            else if (name === 'support') buildSupport(box, sites);
+            else if (name === 'payouts') buildPayouts(box, sites);
+            else if (name === 'keys') buildKeys(box);
             else (pages[name] || []).forEach(function (n) { box.appendChild(n); });
             content.appendChild(body);
             if (silent) body.scrollTop = keep; else body.scrollTop = 0;

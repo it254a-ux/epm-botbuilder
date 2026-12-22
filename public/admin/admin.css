@@ -342,3 +342,11 @@ body.adm{overflow:hidden}
 .adm-fld-wide{grid-column:1/-1}
 @media (max-width:900px){.adm-editgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:560px){.adm-editgrid{grid-template-columns:1fr}}
+.adm textarea{width:100%;box-sizing:border-box;padding:8px 11px;border-radius:9px;border:1px solid var(--edge);background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-size:.82rem;resize:vertical}
+.adm textarea:focus{outline:2px solid var(--gold);border-color:transparent}
+.adm-tk{align-items:start}.adm-tkmsg{margin:6px 0;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.04);font-size:.8rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.adm-tk .adm-actions{grid-column:1/-1}
+.adm input,.adm select,.adm textarea{box-sizing:border-box}
+.adm-fld select,.adm-fld input,.adm-fld textarea{width:100%}
+.adm-hbar b{white-space:nowrap}
+.adm-hbar:has(b:last-of-type){}

@@ -4,6 +4,46 @@ const S = require('./_lib/site-settings');
 const { logEvent } = require('./_lib/events');
 const { getFlag, setFlag, getAccounts, setAccounts, cleanAccounts, getDisplay, setDisplay, cleanDisplay } = require('./_lib/app-flags');
 
+// Tables for support tickets and payouts. Created the first time they are needed (safe to run again).
+let extraReady = false;
+async function ensureExtra(sql) {
+    if (extraReady) return;
+    await sql`CREATE TABLE IF NOT EXISTS support_tickets (
+        id         SERIAL PRIMARY KEY,
+        site_id    INTEGER,
+        name       TEXT,
+        contact    TEXT,
+        subject    TEXT NOT NULL,
+        message    TEXT,
+        status     TEXT NOT NULL DEFAULT 'open',
+        priority   TEXT NOT NULL DEFAULT 'normal',
+        reply      TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS payouts (
+        id         SERIAL PRIMARY KEY,
+        site_id    INTEGER,
+        amount     NUMERIC(14,2) NOT NULL,
+        currency   TEXT NOT NULL DEFAULT 'USD',
+        period     TEXT,
+        status     TEXT NOT NULL DEFAULT 'pending',
+        note       TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        paid_at    TIMESTAMPTZ
+    )`;
+    extraReady = true;
+}
+// Settings the site runs on. Only whether each one is set is ever sent to the browser; the plain (non-secret) ones also show their value.
+const KEY_LIST = [
+    ['TURSO_DATABASE_URL', 'Database address', 'Database', false], ['TURSO_AUTH_TOKEN', 'Database key', 'Database', false],
+    ['SIGNALS_SECRET', 'Signals secret (admin and MT5 robots)', 'Signals', false], ['SIGNALS_ENABLED', 'Signal machine switched on', 'Signals', true], ['WATCH_SYMBOLS', 'Markets watched by default', 'Signals', true],
+    ['TELEGRAM_BOT_TOKEN', 'Telegram bot', 'Telegram', false], ['TELEGRAM_CHAT_ID', 'Telegram chat', 'Telegram', true],
+    ['GEMINI_API_KEY', 'Gemini AI key', 'AI', false], ['OPENAI_API_KEY', 'OpenAI key', 'AI', false], ['KRONOS_URL', 'Kronos forecast address', 'AI', true], ['KRONOS_SECRET', 'Kronos secret', 'AI', false],
+    ['FOREX_AI_DAILY_CAP', 'Forex AI questions per day', 'AI', true], ['FOREX_AI_IP_DAILY', 'Forex AI questions per visitor per day', 'AI', true],
+    ['PLATFORM_HOSTS', 'Your own domains', 'Platform', true], ['PLATFORM_ROOT_DOMAIN', 'Root domain for free sites', 'Platform', true], ['SITE_URL', 'Main site address', 'Platform', true], ['REGISTRATION_CODE', 'Sign-up code for operators', 'Platform', false],
+    ['WA_RELAY_URL', 'WhatsApp relay address', 'WhatsApp', true], ['WA_RELAY_SECRET', 'WhatsApp relay secret', 'WhatsApp', false]
+];
 const send = (res, code, body) => res.status(code).json(body);
 const n = v => (v === undefined ? null : v);
 const STATUSES = ['active', 'pending', 'suspended'];
@@ -90,6 +130,22 @@ module.exports = async function handler(req, res) {
                 let rows = [];
                 try { rows = await sql`SELECT visitor, created_at FROM forex_ai_usage ORDER BY id DESC LIMIT 20000`; } catch (e) { rows = []; }
                 return send(res, 200, { usage: rows.map(r => ({ v: String(r.visitor).slice(0, 8), t: r.created_at })) });
+            }
+            if (resource === 'tickets') {
+                await ensureExtra(sql);
+                const rows = await sql`SELECT t.id, t.site_id, s.name AS site_name, t.name, t.contact, t.subject, t.message, t.status, t.priority, t.reply, t.created_at, t.updated_at FROM support_tickets t LEFT JOIN sites s ON s.id = t.site_id ORDER BY t.id DESC LIMIT 500`;
+                return send(res, 200, { tickets: rows });
+            }
+            if (resource === 'payouts') {
+                await ensureExtra(sql);
+                const rows = await sql`SELECT p.id, p.site_id, s.name AS site_name, s.domain, p.amount, p.currency, p.period, p.status, p.note, p.created_at, p.paid_at FROM payouts p LEFT JOIN sites s ON s.id = p.site_id ORDER BY p.id DESC LIMIT 1000`;
+                return send(res, 200, { payouts: rows.map(r => ({ ...r, amount: Number(r.amount) })) });
+            }
+            if (resource === 'keys') {
+                return send(res, 200, { keys: KEY_LIST.map(([name, label, group, plain]) => {
+                    const v = process.env[name];
+                    return { name, label, group, set: !!(v && String(v).trim()), value: plain && v ? String(v).slice(0, 80) : null };
+                }) });
             }
             return send(res, 400, { error: 'Unknown resource' });
         }
@@ -274,6 +330,59 @@ module.exports = async function handler(req, res) {
                 await sql`DELETE FROM owners WHERE id = ${ownerId}`; // sessions go with it (ON DELETE CASCADE)
                 await audit(sql, me.id, 'delete_owner', ownerId, { email: owner.email, sites_removed: gone.map(g => g.domain) });
                 return send(res, 200, { ok: true, sites_removed: gone.length });
+            }
+
+            case 'ticket_add': {
+                await ensureExtra(sql);
+                const subject = String(body.subject || '').trim().slice(0, 140);
+                if (!subject) return send(res, 400, { error: 'Write a subject.' });
+                const sid = Number(body.site_id) || null;
+                const prio = ['low', 'normal', 'high'].includes(body.priority) ? body.priority : 'normal';
+                const r = await sql`INSERT INTO support_tickets (site_id, name, contact, subject, message, priority) VALUES (${sid}, ${String(body.name || '').slice(0, 80)}, ${String(body.contact || '').slice(0, 120)}, ${subject}, ${String(body.message || '').slice(0, 4000)}, ${prio}) RETURNING id`;
+                await audit(sql, me.id, 'ticket_add', r[0].id, { subject });
+                return send(res, 200, { ok: true, id: r[0].id });
+            }
+            case 'ticket_update': {
+                await ensureExtra(sql);
+                const id = Number(body.id);
+                const st = ['open', 'answered', 'closed'].includes(body.status) ? body.status : null;
+                const reply = body.reply === undefined ? null : String(body.reply).slice(0, 4000);
+                const r = await sql`UPDATE support_tickets SET status = COALESCE(${st}, status), reply = COALESCE(${reply}, reply), updated_at = now() WHERE id = ${id} RETURNING id`;
+                if (!r.length) return send(res, 404, { error: 'Ticket not found.' });
+                await audit(sql, me.id, 'ticket_update', id, { status: st });
+                return send(res, 200, { ok: true });
+            }
+            case 'ticket_delete': {
+                await ensureExtra(sql);
+                const id = Number(body.id);
+                await sql`DELETE FROM support_tickets WHERE id = ${id}`;
+                await audit(sql, me.id, 'ticket_delete', id, {});
+                return send(res, 200, { ok: true });
+            }
+            case 'payout_add': {
+                await ensureExtra(sql);
+                const amount = Number(body.amount);
+                if (!Number.isFinite(amount) || amount <= 0) return send(res, 400, { error: 'Enter an amount above zero.' });
+                const sid = Number(body.site_id) || null;
+                const paid = body.status === 'paid';
+                const r = await sql`INSERT INTO payouts (site_id, amount, currency, period, status, note, paid_at) VALUES (${sid}, ${amount}, ${String(body.currency || 'USD').toUpperCase().slice(0, 6)}, ${String(body.period || '').slice(0, 40)}, ${paid ? 'paid' : 'pending'}, ${String(body.note || '').slice(0, 300)}, ${paid ? new Date().toISOString() : null}) RETURNING id`;
+                await audit(sql, me.id, 'payout_add', r[0].id, { site_id: sid, amount });
+                return send(res, 200, { ok: true, id: r[0].id });
+            }
+            case 'payout_set': {
+                await ensureExtra(sql);
+                const id = Number(body.id), paid = body.status === 'paid';
+                const r = await sql`UPDATE payouts SET status = ${paid ? 'paid' : 'pending'}, paid_at = ${paid ? new Date().toISOString() : null} WHERE id = ${id} RETURNING id`;
+                if (!r.length) return send(res, 404, { error: 'Payout not found.' });
+                await audit(sql, me.id, 'payout_set', id, { status: paid ? 'paid' : 'pending' });
+                return send(res, 200, { ok: true });
+            }
+            case 'payout_delete': {
+                await ensureExtra(sql);
+                const id = Number(body.id);
+                await sql`DELETE FROM payouts WHERE id = ${id}`;
+                await audit(sql, me.id, 'payout_delete', id, {});
+                return send(res, 200, { ok: true });
             }
 
             case 'delete_bot': {
