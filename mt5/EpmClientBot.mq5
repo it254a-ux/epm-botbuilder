@@ -523,7 +523,7 @@ void BuildScore()
    ObjectSetInteger(0, bg, OBJPROP_CORNER, CORNER_LEFT_UPPER);
    ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, 8);
    ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, y0 - 11);
-   ObjectSetInteger(0, bg, OBJPROP_XSIZE, 520);
+   ObjectSetInteger(0, bg, OBJPROP_XSIZE, 560);
    ObjectSetInteger(0, bg, OBJPROP_YSIZE, 16 + rows * 14);
    ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, C'17,21,31');
    ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, C'52,60,78');
@@ -534,7 +534,7 @@ void BuildScore()
    ObjectSetInteger(0, ac, OBJPROP_CORNER, CORNER_LEFT_UPPER);
    ObjectSetInteger(0, ac, OBJPROP_XDISTANCE, 8);
    ObjectSetInteger(0, ac, OBJPROP_YDISTANCE, y0 - 11);
-   ObjectSetInteger(0, ac, OBJPROP_XSIZE, 520);
+   ObjectSetInteger(0, ac, OBJPROP_XSIZE, 560);
    ObjectSetInteger(0, ac, OBJPROP_YSIZE, 2);
    ObjectSetInteger(0, ac, OBJPROP_BGCOLOR, net[1] >= 0 ? C'74,222,128' : C'248,113,113');
    ObjectSetInteger(0, ac, OBJPROP_BORDER_COLOR, net[1] >= 0 ? C'74,222,128' : C'248,113,113');
@@ -542,7 +542,7 @@ void BuildScore()
    ObjectSetInteger(0, ac, OBJPROP_HIDDEN, true);
    color cw = C'226,232,240', cg = C'110,231,160', cr = C'252,140,140', cm = C'125,211,252';
    int i = 0;
-   ScLine(i++, "SIGNAL SCORE  every signal received  win = ladder profit, loss = stopped", cm, y0);
+   ScLine(i++, "SIGNAL SCORE  all signals received  win = profit, loss = stopped", cm, y0);
    ScLine(i++, ScRow("Today", n[0], w[0], l[0], net[0]), net[0] >= 0 ? cg : cr, y0);
    ScLine(i++, ScRow("This week", n[1], w[1], l[1], net[1]), net[1] >= 0 ? cg : cr, y0);
    ScLine(i++, ScRow("All time", n[2], w[2], l[2], net[2]), net[2] >= 0 ? cg : cr, y0);
