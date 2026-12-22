@@ -186,7 +186,16 @@ async function admin(sql, body, now) {
             }),
         };
     }
-    return { ok: false, error: 'action must be add, off, on, remove or list' };
+    if (action === 'signals') {
+        // what your signal robot has posted to the mailbox (newest first), so you can see that signals really arrive
+        const rows = await sql`SELECT id, name, side, entry, tf, created_at FROM client_signals ORDER BY created_at DESC LIMIT 30`;
+        return {
+            ok: true,
+            now,
+            signals: rows.map(r => ({ id: r.id, name: r.name, side: r.side, entry: Number(r.entry), tf: Number(r.tf), createdAt: Number(r.created_at) })),
+        };
+    }
+    return { ok: false, error: 'action must be add, off, on, remove, list or signals' };
 }
 
 module.exports = { ensureTables, saveSignal, listSignals, checkCode, admin, newCode };

@@ -332,6 +332,28 @@
                 btn('Download list', 'b-ghost', function () { saveFile('client-codes.csv', toCsv(['code', 'name', 'status', 'days', 'started', 'ends', 'last_seen'], all.map(function (c) { return [c.code, c.name, state(c), c.days || 'no end', c.startedAt ? new Date(c.startedAt * 1000).toISOString() : '', c.expiresAt ? new Date(c.expiresAt * 1000).toISOString() : '', c.lastSeen ? new Date(c.lastSeen * 1000).toISOString() : '']; }))); }),
                 btn('Delete ended codes', 'b-bad', function () { var e = all.filter(function (c) { return state(c) === 'ended'; }); if (!e.length) { say('No ended codes.'); return; } if (!confirm('Delete ' + e.length + ' ended code(s)?')) return; e.reduce(function (p, c) { return p.then(function () { return keyApi('/api/client-signals', 'POST', { action: 'remove', code: c.code }); }); }, Promise.resolve()).then(function () { return load(); }).catch(function (er) { say(er.message, 'bad'); }); })]),
             h('div', 'adm-row', null, [search, sortSel]), toolBox, listBox]));
+
+        // proof that your signal robot really posts: the latest signals the mailbox holds
+        var sigBox = h('div', 'adm-list adm-list--one'), sigHead = h('p', 'sub', 'Loading…');
+        function loadSignals() {
+            sigHead.textContent = 'Loading…';
+            keyApi('/api/client-signals', 'POST', { action: 'signals' }).then(function (r) {
+                var t = r.signals || [], now = r.now;
+                empty(sigBox);
+                if (!t.length) { sigHead.textContent = 'Nothing has arrived yet. Your signal robot has not posted any signal to the site.'; return; }
+                var mins = Math.max(0, Math.round((now - t[0].createdAt) / 60));
+                sigHead.textContent = 'The last one arrived ' + (mins < 1 ? 'less than a minute' : mins + ' minute' + (mins === 1 ? '' : 's')) + ' ago. Clients get a signal only for 15 minutes.';
+                t.forEach(function (x) {
+                    var age = now - x.createdAt;
+                    sigBox.appendChild(h('div', 'adm-item adm-item--row', null, [h('div', 'adm-main', null, [
+                        h('div', 'adm-name', null, [h('span', null, x.name), h('span', 'pill plan', String(x.side || '').toUpperCase()), h('span', 'pill ' + (age <= 900 ? 'active' : 'plan'), age <= 900 ? 'clients can get it' : 'old')]),
+                        h('div', 'adm-meta', when(x.createdAt) + ' · entry ' + x.entry)])]));
+                });
+            }).catch(function (e) { sigHead.textContent = e.message; });
+        }
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Signals received from your robot'), sigHead, sigBox,
+            h('div', null, null, [btn('Refresh', 'b-ghost', loadSignals)])]));
+        loadSignals();
         load();
     }
 
