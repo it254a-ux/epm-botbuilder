@@ -206,6 +206,297 @@ void OpenSymbol(string id, string sym, double lots, string side)
    else   Print("Could not open ", side, " ", sym, ": ", trade.ResultRetcodeDescription());
 }
 
+//--- SCORE: every signal this bot receives is followed, traded or not ----------
+// win = the ladder made a profit, loss = the stop was hit (same rule as the signal robot's SCORE). Results are kept in EpmBotScore.csv
+struct Trk { string id; string name; string sym; bool buy; double entry; long start; long scanned; double maxFav; double lockPct; bool traded; };
+Trk  g_trk[];
+bool g_scoreOpen = false;
+datetime g_lastTrack = 0, g_lastScore = 0;
+
+string TrackKey(string id) { return SeenKey(id) + "t"; }
+
+double LevelFor(double movePct)
+{
+   double level = 0;
+   for(int k = 0; k < ArraySize(g_levels); k++) if(movePct >= g_levels[k] - 1e-9) level = g_levels[k];
+   int nl = ArraySize(g_levels);
+   if(nl >= 2 && movePct >= g_levels[nl - 1] - 1e-9)
+   {
+      double stepSz = g_levels[nl - 1] - g_levels[nl - 2];
+      if(stepSz > 0) level = g_levels[nl - 1] + MathFloor((movePct - g_levels[nl - 1]) / stepSz + 1e-9) * stepSz;
+   }
+   return level;
+}
+
+void PendingSave()
+{
+   string f = "EpmBotPending.txt";
+   if(ArraySize(g_trk) == 0) { if(FileIsExist(f, FILE_COMMON)) FileDelete(f, FILE_COMMON); return; }
+   int h = FileOpen(f, FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON);
+   if(h == INVALID_HANDLE) return;
+   for(int i = 0; i < ArraySize(g_trk); i++)
+      FileWriteString(h, g_trk[i].id + "|" + g_trk[i].name + "|" + g_trk[i].sym + "|" + (g_trk[i].buy ? "1" : "0") + "|" + DoubleToString(g_trk[i].entry, 8) + "|" +
+                         IntegerToString(g_trk[i].start) + "|" + IntegerToString(g_trk[i].scanned) + "|" + DoubleToString(g_trk[i].maxFav, 8) + "|" +
+                         DoubleToString(g_trk[i].lockPct, 8) + "|" + (g_trk[i].traded ? "1" : "0") + "\r\n");
+   FileClose(h);
+}
+
+void PendingLoad()
+{
+   string f = "EpmBotPending.txt";
+   if(!FileIsExist(f, FILE_COMMON)) return;
+   int h = FileOpen(f, FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ);
+   if(h == INVALID_HANDLE) return;
+   while(!FileIsEnding(h))
+   {
+      string line = FileReadString(h);
+      string p[];
+      if(StringSplit(line, '|', p) < 10) continue;
+      int k = ArraySize(g_trk);
+      ArrayResize(g_trk, k + 1);
+      g_trk[k].id = p[0]; g_trk[k].name = p[1]; g_trk[k].sym = p[2]; g_trk[k].buy = (p[3] == "1");
+      g_trk[k].entry = StringToDouble(p[4]); g_trk[k].start = StringToInteger(p[5]); g_trk[k].scanned = StringToInteger(p[6]);
+      g_trk[k].maxFav = StringToDouble(p[7]); g_trk[k].lockPct = StringToDouble(p[8]); g_trk[k].traded = (p[9] == "1");
+      SymbolSelect(g_trk[k].sym, true);
+   }
+   FileClose(h);
+   if(ArraySize(g_trk) > 0) Print("Score: ", ArraySize(g_trk), " signal(s) still being followed were restored after the restart.");
+}
+
+// start following a signal; returns its place in g_trk (-1 = not followed)
+int TrackAdd(string id, string name, string sym, bool buy, double entry, long startServer)
+{
+   if(entry <= 0) return -1;
+   if(GlobalVariableCheck(TrackKey(id)))
+   {
+      for(int i = 0; i < ArraySize(g_trk); i++) if(g_trk[i].id == id) return i;
+      return -1;                                                  // already followed and finished
+   }
+   GlobalVariableSet(TrackKey(id), 1);
+   int k = ArraySize(g_trk);
+   ArrayResize(g_trk, k + 1);
+   g_trk[k].id = id; g_trk[k].name = name; g_trk[k].sym = sym; g_trk[k].buy = buy; g_trk[k].entry = entry;
+   g_trk[k].start = startServer; g_trk[k].scanned = startServer - 60; g_trk[k].maxFav = 0; g_trk[k].lockPct = 0; g_trk[k].traded = false;
+   SymbolSelect(sym, true);
+   return k;
+}
+
+void ScoreWrite(int i, long closedServer)
+{
+   long off = (long)MathRound(((double)TimeGMT() - (double)TimeCurrent()) / 900.0) * 900;   // server time to GMT
+   int digits = (int)SymbolInfoInteger(g_trk[i].sym, SYMBOL_DIGITS);
+   int h = FileOpen("EpmBotScore.csv", FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, ',');
+   if(h == INVALID_HANDLE) return;
+   if(FileSize(h) == 0) FileWrite(h, "signal_gmt", "market", "side", "entry", "result_percent", "traded", "settled_gmt");
+   FileSeek(h, 0, SEEK_END);
+   double res = g_trk[i].lockPct > 0 ? g_trk[i].lockPct : -StopPercent;
+   FileWrite(h, TimeToString((datetime)(g_trk[i].start + off), TIME_DATE | TIME_MINUTES), g_trk[i].name, g_trk[i].buy ? "BUY" : "SELL",
+             DoubleToString(g_trk[i].entry, digits), DoubleToString(res, 2), g_trk[i].traded ? "YES" : "NO", TimeToString((datetime)(closedServer + off), TIME_DATE | TIME_MINUTES));
+   FileClose(h);
+}
+
+void TrackUpdate()
+{
+   bool dirty = false;
+   for(int i = ArraySize(g_trk) - 1; i >= 0; i--)
+   {
+      double wasLock = g_trk[i].lockPct, wasFav = g_trk[i].maxFav;
+      bool done = false;
+      MqlRates rt[];
+      int n = CopyRates(g_trk[i].sym, PERIOD_M1, (datetime)(g_trk[i].scanned + 60), TimeCurrent(), rt);
+      for(int b = 0; b < n && !done; b++)
+      {
+         if((long)rt[b].time < g_trk[i].start - 59) continue;
+         g_trk[i].scanned = (long)rt[b].time;
+         double e = g_trk[i].entry;
+         double fav = g_trk[i].buy ? (rt[b].high - e) / e * 100.0 : (e - rt[b].low) / e * 100.0;
+         double adv = g_trk[i].buy ? (e - rt[b].low) / e * 100.0 : (rt[b].high - e) / e * 100.0;
+         double curStop = g_trk[i].lockPct > 0 ? g_trk[i].lockPct : -StopPercent;
+         if(-adv <= curStop + 1e-9) { ScoreWrite(i, (long)rt[b].time); done = true; break; }
+         if(fav > g_trk[i].maxFav) g_trk[i].maxFav = fav;
+         g_trk[i].lockPct = LevelFor(g_trk[i].maxFav);
+      }
+      bool old = ((long)TimeCurrent() - g_trk[i].start) > 2 * 86400;
+      if(done || old)
+      {
+         for(int k = i; k < ArraySize(g_trk) - 1; k++) g_trk[k] = g_trk[k + 1];
+         ArrayResize(g_trk, ArraySize(g_trk) - 1);
+         dirty = true;
+      }
+      else if(wasLock != g_trk[i].lockPct || wasFav != g_trk[i].maxFav) dirty = true;
+   }
+   if(dirty) PendingSave();
+}
+
+//--- the SCORE button and panel ---------------------------------------
+void MakeScoreButton()
+{
+   string b = "EPMTS_BTN";
+   if(ObjectFind(0, b) >= 0) return;
+   if(!ObjectCreate(0, b, OBJ_BUTTON, 0, 0, 0)) return;
+   ObjectSetString(0, b, OBJPROP_TEXT, "SCORE");
+   ObjectSetInteger(0, b, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, b, OBJPROP_XDISTANCE, 8);
+   ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 35);
+   ObjectSetInteger(0, b, OBJPROP_XSIZE, 56);
+   ObjectSetInteger(0, b, OBJPROP_YSIZE, 20);
+   ObjectSetInteger(0, b, OBJPROP_SELECTABLE, false);
+   ObjectSetInteger(0, b, OBJPROP_HIDDEN, true);
+}
+
+void StyleScoreButton()
+{
+   string b = "EPMTS_BTN";
+   ObjectSetString(0, b, OBJPROP_FONT, "Segoe UI Semilight");
+   ObjectSetInteger(0, b, OBJPROP_FONTSIZE, 8);
+   ObjectSetInteger(0, b, OBJPROP_COLOR, g_scoreOpen ? C'15,23,42' : C'200,208,222');
+   ObjectSetInteger(0, b, OBJPROP_BGCOLOR, g_scoreOpen ? C'125,211,252' : C'17,21,31');
+   ObjectSetInteger(0, b, OBJPROP_BORDER_COLOR, g_scoreOpen ? C'125,211,252' : C'52,60,78');
+}
+
+string ScPad(string t, int n) { while(StringLen(t) < n) t += " "; return t; }
+
+void ScLine(int idx, string text, color c, int y0)
+{
+   string nm = "EPMTS_L" + IntegerToString(idx);
+   if(ObjectFind(0, nm) < 0)
+   {
+      ObjectCreate(0, nm, OBJ_LABEL, 0, 0, 0);
+      ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, 16);
+      ObjectSetString(0, nm, OBJPROP_FONT, "Consolas");
+      ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 8);
+      ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
+   }
+   ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, y0 + idx * 14);
+   ObjectSetInteger(0, nm, OBJPROP_COLOR, c);
+   ObjectSetString(0, nm, OBJPROP_TEXT, text);
+}
+
+string ScRow(string label, int n, int w, int l, double net)
+{
+   double rate = (w + l) > 0 ? 100.0 * w / (w + l) : 0;
+   return ScPad(label, 14) + StringFormat("%3d sig  %3d W  %3d L  %4.0f%%  %+.2f%%", n, w, l, rate, net);
+}
+
+void BuildScore()
+{
+   ObjectsDeleteAll(0, "EPMTS_L");
+   ObjectDelete(0, "EPMTS_BG");
+   ObjectDelete(0, "EPMTS_AC");
+   if(!g_scoreOpen) { ChartRedraw(0); return; }
+   long gmt = (long)TimeGMT();
+   long day0 = gmt - gmt % 86400;
+   MqlDateTime dt; TimeToStruct((datetime)gmt, dt);
+   long week0 = day0 - (long)((dt.day_of_week + 6) % 7) * 86400;
+   // [0] today  [1] this week  [2] all time   (all signals)   and  [3] traded this week  [4] not traded this week
+   int n[5], w[5], l[5]; double net[5];
+   ArrayInitialize(n, 0); ArrayInitialize(w, 0); ArrayInitialize(l, 0); ArrayInitialize(net, 0.0);
+   string mk[]; int mn[], mw[], ml[]; double mnet[];
+   int total = 0;
+   int h = FileOpen("EpmBotScore.csv", FILE_READ | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, ',');
+   if(h != INVALID_HANDLE)
+   {
+      bool first = true;
+      while(!FileIsEnding(h))
+      {
+         string f[]; int nf = 0;
+         while(!FileIsEnding(h))
+         {
+            string v = FileReadString(h);
+            ArrayResize(f, nf + 1); f[nf++] = v;
+            if(FileIsLineEnding(h)) break;
+         }
+         if(first) { first = false; continue; }
+         if(nf < 6) continue;
+         double r = StringToDouble(f[4]);
+         long t = (long)StringToTime(f[0]);
+         bool win = r > 0;
+         bool traded = (f[5] == "YES");
+         total++;
+         for(int p = 0; p < 3; p++)
+         {
+            long from = p == 0 ? day0 : (p == 1 ? week0 : 0);
+            if(t < from) continue;
+            n[p]++; net[p] += r;
+            if(win) w[p]++; else l[p]++;
+         }
+         if(t >= week0)
+         {
+            int q = traded ? 3 : 4;
+            n[q]++; net[q] += r;
+            if(win) w[q]++; else l[q]++;
+            int k = -1;
+            for(int j = 0; j < ArraySize(mk); j++) if(mk[j] == f[1]) { k = j; break; }
+            if(k < 0)
+            {
+               k = ArraySize(mk);
+               ArrayResize(mk, k + 1); ArrayResize(mn, k + 1); ArrayResize(mw, k + 1); ArrayResize(ml, k + 1); ArrayResize(mnet, k + 1);
+               mk[k] = f[1]; mn[k] = 0; mw[k] = 0; ml[k] = 0; mnet[k] = 0;
+            }
+            mn[k]++; mnet[k] += r;
+            if(win) mw[k]++; else ml[k]++;
+         }
+      }
+      FileClose(h);
+   }
+   int rows = 8 + ArraySize(mk) + (ArraySize(mk) > 0 ? 1 : 0);
+   int y0 = 86;
+   string bg = "EPMTS_BG";
+   ObjectCreate(0, bg, OBJ_RECTANGLE_LABEL, 0, 0, 0);
+   ObjectSetInteger(0, bg, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, 8);
+   ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, y0 - 11);
+   ObjectSetInteger(0, bg, OBJPROP_XSIZE, 520);
+   ObjectSetInteger(0, bg, OBJPROP_YSIZE, 16 + rows * 14);
+   ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, C'17,21,31');
+   ObjectSetInteger(0, bg, OBJPROP_BORDER_COLOR, C'52,60,78');
+   ObjectSetInteger(0, bg, OBJPROP_SELECTABLE, false);
+   ObjectSetInteger(0, bg, OBJPROP_HIDDEN, true);
+   string ac = "EPMTS_AC";
+   ObjectCreate(0, ac, OBJ_RECTANGLE_LABEL, 0, 0, 0);
+   ObjectSetInteger(0, ac, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, ac, OBJPROP_XDISTANCE, 8);
+   ObjectSetInteger(0, ac, OBJPROP_YDISTANCE, y0 - 11);
+   ObjectSetInteger(0, ac, OBJPROP_XSIZE, 520);
+   ObjectSetInteger(0, ac, OBJPROP_YSIZE, 2);
+   ObjectSetInteger(0, ac, OBJPROP_BGCOLOR, net[1] >= 0 ? C'74,222,128' : C'248,113,113');
+   ObjectSetInteger(0, ac, OBJPROP_BORDER_COLOR, net[1] >= 0 ? C'74,222,128' : C'248,113,113');
+   ObjectSetInteger(0, ac, OBJPROP_SELECTABLE, false);
+   ObjectSetInteger(0, ac, OBJPROP_HIDDEN, true);
+   color cw = C'226,232,240', cg = C'110,231,160', cr = C'252,140,140', cm = C'125,211,252';
+   int i = 0;
+   ScLine(i++, "SIGNAL SCORE  every signal received by this bot  win = ladder profit, loss = stopped", cm, y0);
+   ScLine(i++, ScRow("Today", n[0], w[0], l[0], net[0]), net[0] >= 0 ? cg : cr, y0);
+   ScLine(i++, ScRow("This week", n[1], w[1], l[1], net[1]), net[1] >= 0 ? cg : cr, y0);
+   ScLine(i++, ScRow("All time", n[2], w[2], l[2], net[2]), net[2] >= 0 ? cg : cr, y0);
+   ScLine(i++, "This week:  traded by this bot / not traded", cm, y0);
+   ScLine(i++, ScRow("  Traded", n[3], w[3], l[3], net[3]), net[3] >= 0 ? cg : cr, y0);
+   ScLine(i++, ScRow("  Not traded", n[4], w[4], l[4], net[4]), net[4] >= 0 ? cg : cr, y0);
+   ScLine(i++, "Still running: " + IntegerToString(ArraySize(g_trk)) + "   net = % of price" + (total == 0 ? "   (no finished signals yet)" : ""), cm, y0);
+   if(ArraySize(mk) > 0)
+   {
+      ScLine(i++, "This week by market:", cm, y0);
+      for(int j = 0; j < ArraySize(mk); j++)
+         ScLine(i++, ScRow(mk[j], mn[j], mw[j], ml[j], mnet[j]), mnet[j] >= 0 ? cg : cr, y0);
+   }
+   ChartRedraw(0);
+}
+
+// entry price of a handed-over signal: the price now if the signal is fresh, else the open of the minute it came
+double EntryNow(string sym, long created, bool buy)
+{
+   if((long)TimeCurrent() - created <= 30)
+   {
+      double a = SymbolInfoDouble(sym, SYMBOL_ASK), b = SymbolInfoDouble(sym, SYMBOL_BID);
+      if(a > 0 && b > 0) return (a + b) / 2.0;
+   }
+   MqlRates r[];
+   if(CopyRates(sym, PERIOD_M1, (datetime)created, 1, r) == 1) return r[0].open;
+   return 0;
+}
+
 void ReadSignals()
 {
    string body = Fetch();
@@ -234,8 +525,18 @@ void ReadSignals()
       string id = GetStr(obj, "id");
       if(id == "" || GlobalVariableCheck(SeenKey(id))) continue;
       if(GetStr(obj, "status") != "open") { GlobalVariableSet(SeenKey(id), 1); continue; }
+      int ti = -1;
+      string tsym = SymbolFor(GetStr(obj, "name"));
+      if(tsym != "")
+      {
+         int before = ArraySize(g_trk);
+         ti = TrackAdd(id, GetStr(obj, "name"), tsym, GetStr(obj, "side") == "BUY", GetNum(obj, "entry"), (long)TimeCurrent() - (long)GetNum(obj, "ageSeconds"));
+         if(ArraySize(g_trk) != before) PendingSave();
+      }
       if(GetNum(obj, "ageSeconds") > MaxAgeSeconds) { GlobalVariableSet(SeenKey(id), 1); continue; }
+      int open0 = OurPositions();
       OpenSignal(id, GetStr(obj, "name"), GetStr(obj, "side"));
+      if(ti >= 0 && ti < ArraySize(g_trk) && OurPositions() > open0) { g_trk[ti].traded = true; PendingSave(); }
    }
 }
 
@@ -295,13 +596,22 @@ void ReadSmartMoney()
       long age = (long)TimeCurrent() - created;
       if(GlobalVariableCheck(SeenKey(nm)))
       {
-         if(age > 86400) { GlobalVariableDel(nm); GlobalVariableDel(SeenKey(nm)); }   // tidy up old ones
+         if(age > 86400) { GlobalVariableDel(nm); GlobalVariableDel(SeenKey(nm)); GlobalVariableDel(TrackKey(nm)); }   // tidy up old ones
          continue;
       }
-      if(age > MaxAgeSeconds) { GlobalVariableSet(SeenKey(nm), 1); continue; }
       string p[];
       if(StringSplit(nm, '|', p) < 3) continue;
       string sym = p[1];
+      // follow every signal handed over, for the SCORE, whether it gets traded or not
+      int ti = -1;
+      {
+         int before = ArraySize(g_trk);
+         string tname = sym;
+         for(int m = 0; m < ArraySize(g_symbols); m++) if(g_symbols[m] == sym) { tname = g_names[m]; break; }
+         ti = TrackAdd(nm, tname, sym, buy, EntryNow(sym, created, buy), created);
+         if(ArraySize(g_trk) != before) PendingSave();
+      }
+      if(age > MaxAgeSeconds) { GlobalVariableSet(SeenKey(nm), 1); continue; }
       double lots = Lots;
       bool listed = false;
       for(int k = 0; k < ArraySize(g_symbols); k++) if(g_symbols[k] == sym) { lots = g_lots[k]; listed = true; }
@@ -309,8 +619,10 @@ void ReadSmartMoney()
       string ifKey = "EPMIF|" + p[1] + "|" + p[2], itKey = "EPMIT|" + p[1] + "|" + p[2];
       g_pendLevel = GlobalVariableCheck(ifKey) ? GlobalVariableGet(ifKey) : 0;
       g_pendTf    = GlobalVariableCheck(itKey) ? (int)GlobalVariableGet(itKey) : 300;
+      int open0 = OurPositions();
       OpenSymbol(nm, sym, lots, buy ? "BUY" : "SELL");
       g_pendLevel = 0;
+      if(ti >= 0 && ti < ArraySize(g_trk) && OurPositions() > open0) { g_trk[ti].traded = true; PendingSave(); }
    }
 }
 
@@ -354,17 +666,38 @@ int OnInit()
    trade.SetDeviationInPoints(100);
    trade.SetTypeFilling(ORDER_FILLING_FOK);
    EventSetTimer(1);
+   PendingLoad();
+   MakeScoreButton();
+   StyleScoreButton();
    Print("EPM robot started. Markets: ", MarketMap);
    return INIT_SUCCEEDED;
 }
 
-void OnDeinit(const int reason) { EventKillTimer(); }
+void OnDeinit(const int reason)
+{
+   EventKillTimer();
+   PendingSave();
+   ObjectsDeleteAll(0, "EPMTS_");
+}
+
+void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
+{
+   if(id == CHARTEVENT_OBJECT_CLICK && sparam == "EPMTS_BTN")
+   {
+      g_scoreOpen = !g_scoreOpen;
+      ObjectSetInteger(0, "EPMTS_BTN", OBJPROP_STATE, false);
+      StyleScoreButton();
+      BuildScore();
+   }
+}
 
 void OnTimer()
 {
    static datetime last = 0;
    ManageLadder();
    ManageIdea();
+   if(TimeLocal() - g_lastTrack >= 10) { g_lastTrack = TimeLocal(); TrackUpdate(); }
+   if(g_scoreOpen && TimeLocal() - g_lastScore >= 30) { g_lastScore = TimeLocal(); BuildScore(); }
    if(Source != "smartmoney" && TimeLocal() - last >= PollSeconds) { last = TimeLocal(); ReadSignals(); }
    if(Source != "site") ReadSmartMoney();
 }
