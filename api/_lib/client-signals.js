@@ -71,6 +71,7 @@ async function saveSignal(sql, body, now) {
         liq: opt(b.liq), sweep: opt(b.sweep), sweepTime: Math.round(opt(b.sweepTime)),
     };
     await ensureTables(sql);
+    const had = await sql`SELECT id FROM client_signals WHERE id = ${id}`;
     await sql`
         INSERT INTO client_signals (id, name, side, entry, stop_loss, target, tf, idea_fails, created_at,
             zone_top, zone_bottom, zone_start, bos_level, bos_from, bos_to, liq, sweep, sweep_time)
@@ -79,7 +80,8 @@ async function saveSignal(sql, body, now) {
         ON CONFLICT (id) DO NOTHING
     `;
     await sql`DELETE FROM client_signals WHERE created_at < ${now - KEEP_SECONDS}`;
-    return { ok: true };
+    // inserted = false when the robot posts the same signal again (its retry), so Telegram is told only once
+    return { ok: true, inserted: !had.length, signal: { id, name, side, entry, stop, target, tf, createdAt: now } };
 }
 
 /** The signals a client may take (the last 15 minutes), oldest first. */
@@ -198,4 +200,24 @@ async function admin(sql, body, now) {
     return { ok: false, error: 'action must be add, off, on, remove, list or signals' };
 }
 
-module.exports = { ensureTables, saveSignal, listSignals, checkCode, admin, newCode };
+/** The Telegram / WhatsApp text for one signal of the MT5 robot (Telegram HTML). */
+function formatTelegram(sig) {
+    const { escapeHtml, timeframeLabel, gmtStamp } = require('./signals-core');
+    const { px } = require('./engine');
+    const buy = sig.side === 'BUY';
+    return [
+        `${buy ? '🟢' : '🔴'} <b>${sig.side} SIGNAL</b>: ${escapeHtml(sig.name)}`,
+        '',
+        '📊 Strategy: Smart Money',
+        `⏱ Timeframe: ${timeframeLabel(sig.tf)}`,
+        `🎯 Entry: <code>${px(sig.entry)}</code>`,
+        `🛑 Stop loss: <code>${px(sig.stop)}</code>`,
+        `✅ Take profit: <code>${px(sig.target)}</code>`,
+        '⚡ <b>Price has just reached the entry. Enter now.</b>',
+        `🕒 ${gmtStamp(sig.createdAt)}`,
+        '',
+        '⚠️ Signals only, not financial advice.',
+    ].join('\n');
+}
+
+module.exports = { formatTelegram, ensureTables, saveSignal, listSignals, checkCode, admin, newCode };

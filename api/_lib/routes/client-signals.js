@@ -53,7 +53,19 @@ module.exports = async function handler(req, res) {
             return;
         }
         const out = await mailbox.saveSignal(sql, body, now);
-        res.status(out.ok ? 200 : 400).json(out);
+        // a new signal also goes to your Telegram channel (and the WhatsApp relay, if it is on). Never lets a failure here stop the mailbox.
+        // Set MT5_TELEGRAM=off to switch this off.
+        if (out.ok && out.inserted && String(process.env.MT5_TELEGRAM || '').toLowerCase() !== 'off' && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+            try {
+                const { sendTelegram } = require('../telegram');
+                // wait for Telegram, but never so long that your robot's 3 second wait runs out
+                await Promise.race([
+                    sendTelegram(mailbox.formatTelegram(out.signal)).catch(e => console.error('client-signals telegram:', e && e.message)),
+                    new Promise(r => setTimeout(r, 2200)),
+                ]);
+            } catch (e) { console.error('client-signals telegram:', e && e.message); }
+        }
+        res.status(out.ok ? 200 : 400).json({ ok: out.ok, error: out.error });
     } catch (err) {
         console.error('client-signals error:', err);
         res.status(500).json({ error: 'Could not do that' });

@@ -173,3 +173,40 @@ describe('managing codes (the owner only)', () => {
         expect((await call({ method: 'POST', headers: OWNER, body: { action: 'off', code: 'EPM-NOPE-NOPE' } })).status).toBe(400);
     });
 });
+
+describe('Telegram copy of each new signal', () => {
+    const realFetch = global.fetch;
+    afterEach(() => { global.fetch = realFetch; });
+    const withTelegram = () => { process.env.TELEGRAM_BOT_TOKEN = 'tok'; process.env.TELEGRAM_CHAT_ID = '-100'; };
+
+    test('a new signal is sent to Telegram once, a repeat is not', async () => {
+        withTelegram();
+        const calls = [];
+        global.fetch = jest.fn(async (url, opt) => { calls.push({ url, body: JSON.parse(opt.body) }); return { ok: true, json: async () => ({ ok: true, result: { message_id: 1 } }) }; });
+        expect((await call({ method: 'POST', headers: OWNER, body: sig() })).status).toBe(200);
+        expect((await call({ method: 'POST', headers: OWNER, body: sig() })).status).toBe(200);
+        expect(calls).toHaveLength(1);
+        expect(calls[0].url).toContain('api.telegram.org/bottok/sendMessage');
+        expect(calls[0].body.chat_id).toBe('-100');
+        expect(calls[0].body.text).toContain('BUY SIGNAL');
+        expect(calls[0].body.text).toContain('US 500');
+        expect(calls[0].body.text).toContain('7000.5');
+    });
+    test('a Telegram failure never stops the mailbox', async () => {
+        withTelegram();
+        global.fetch = jest.fn(async () => { throw new Error('network down'); });
+        const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const r = await call({ method: 'POST', headers: OWNER, body: sig() });
+        spy.mockRestore();
+        expect(r.status).toBe(200);
+        const code = await newCode();
+        expect((await call({ headers: { authorization: `Bearer ${code}` } })).body.signals).toHaveLength(1);
+    });
+    test('nothing is sent without the Telegram settings, or when MT5_TELEGRAM=off', async () => {
+        global.fetch = jest.fn();
+        await call({ method: 'POST', headers: OWNER, body: sig() });
+        withTelegram(); process.env.MT5_TELEGRAM = 'off';
+        await call({ method: 'POST', headers: OWNER, body: sig({ id: 'other' }) });
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+});
