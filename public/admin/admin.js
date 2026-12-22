@@ -405,7 +405,7 @@
             if (!t.length) { recent.appendChild(h('p', 'muted', 'No signals recorded yet.')); return; }
             var last = Number(t[0].entry_time), age = Date.now() / 1000 - last, wd = new Date().getDay();
             if (age > 36 * 3600 && wd !== 0 && wd !== 1 && wd !== 6) addAttn('warn', 'No new signal for ' + Math.round(age / 3600) + ' hours. Check that the signal machine is running.', 'signals', 'Open');
-            t.slice(0, 8).forEach(function (x) {
+            t.slice(0, 6).forEach(function (x) {
                 recent.appendChild(h('div', 'adm-item adm-item--row', null, [h('div', 'adm-main', null, [
                     h('div', 'adm-name', null, [h('span', null, x.symbol_name), h('span', 'pill plan', String(x.side || '').toUpperCase()), resPill(x.status)]),
                     h('div', 'adm-meta', ago(Number(x.entry_time)) + ' · ' + when(Number(x.entry_time)))])]));
@@ -420,16 +420,19 @@
             }).catch(function () {});
         } else addAttn('info', 'Signals secret not entered in this tab, so client codes and markets are hidden from checks.', 'signals', 'Unlock');
 
-        var grid = function (a, b) { return h('div', 'adm-grid2', null, [a, b]); };
         var wid = function (title, sub, body) { return h('div', 'card adm-widget', null, [h('h2', null, title), sub ? h('p', 'sub', sub) : null, body]); };
-        box.appendChild(grid(wid('Needs your attention', 'Things worth a look today.', attn), wid('Results so far', 'Running total of every finished signal, in stakes.', curve)));
-        box.appendChild(grid(wid('Signals per day', 'Last 14 days. Green won, red stopped, grey still open or expired.', bars), wid('Best markets', 'Win rate of markets with at least 3 finished signals.', mk)));
         var act = h('div', 'adm-list adm-list--one', null, [h('p', 'muted', 'Loading…')]);
         api('/api/admin?resource=audit').then(function (r) {
             empty(act); var a = r.audit || []; if (!a.length) { act.appendChild(h('p', 'muted', 'Nothing has been changed yet.')); return; }
-            a.slice(0, 8).forEach(function (x) { act.appendChild(h('div', 'adm-item adm-item--row', null, [h('div', 'adm-main', null, [h('div', 'adm-name', null, [h('span', null, niceAction(x.action)), h('span', 'pill plan', String(x.target))]), h('div', 'adm-meta', when(Math.floor(new Date(x.created_at).getTime() / 1000)))])])); });
+            a.slice(0, 6).forEach(function (x) { act.appendChild(h('div', 'adm-item adm-item--row', null, [h('div', 'adm-main', null, [h('div', 'adm-name', null, [h('span', null, niceAction(x.action)), h('span', 'pill plan', String(x.target))]), h('div', 'adm-meta', when(Math.floor(new Date(x.created_at).getTime() / 1000)))])])); });
         }).catch(function () { empty(act); });
-        box.appendChild(grid(wid('Latest signals', 'The last 8 signals and how they ended.', recent), wid('Recent changes', 'The latest things done in this admin panel.', act)));
+        box.appendChild(h('div', 'adm-grid2', null, [
+            wid('Needs your attention', 'Things worth a look today.', attn),
+            wid('Results so far', 'Running total of every finished signal, in stakes.', curve),
+            wid('Signals per day', 'Last 14 days. Green won, red stopped, grey open or expired.', bars),
+            wid('Best markets', 'Win rate, markets with 3+ finished signals.', mk),
+            wid('Latest signals', 'The last 6 signals and how they ended.', recent),
+            wid('Recent changes', 'The latest things done in this panel.', act)]));
     }
     function niceAction(a) { var s = String(a || '').replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); }
 
