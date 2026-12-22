@@ -189,6 +189,7 @@
     }
     var RES = { hit_tp: ['active', 'won'], stopped: ['disabled', 'stopped'], open: ['pending', 'open'], expired: ['plan', 'expired'] };
     function resPill(s) { var l = RES[s] || ['plan', s || '?']; return h('span', 'pill ' + l[0], l[1]); }
+    function n4(v) { var x = Number(v); return v == null || v === '' || !isFinite(x) ? (v == null ? '' : v) : String(Math.round(x * 10000) / 10000); }
     function money(v) { return (v > 0 ? '+' : '') + (Math.round(v * 100) / 100); }
 
     // ---------- Signals: the watchlist ----------
@@ -384,7 +385,7 @@
                     var age = now - x.createdAt;
                     sigBox.appendChild(h('div', 'adm-item adm-item--row', null, [h('div', 'adm-main', null, [
                         h('div', 'adm-name', null, [h('span', null, x.name), h('span', 'pill plan', String(x.side || '').toUpperCase()), h('span', 'pill ' + (age <= 900 ? 'active' : 'plan'), age <= 900 ? 'clients can get it' : 'old')]),
-                        h('div', 'adm-meta', when(x.createdAt) + ' · entry ' + x.entry)])]));
+                        h('div', 'adm-meta', when(x.createdAt) + ' · entry ' + n4(x.entry))])]));
                 });
             }).catch(function (e) { sigHead.textContent = e.message; });
         }
@@ -530,8 +531,8 @@
             { h: 'Time', get: function (r) { return when(Number(r.entry_time)); }, sort: function (r) { return Number(r.entry_time); } },
             { h: 'Market', get: function (r) { return r.symbol_name; }, sort: function (r) { return r.symbol_name; } },
             { h: 'Side', get: function (r) { return String(r.side || '').toUpperCase(); }, sort: function (r) { return r.side; } },
-            { h: 'Entry', num: 1, get: function (r) { return r.entry; }, sort: function (r) { return Number(r.entry); } },
-            { h: 'Take profit', num: 1, get: function (r) { return r.take_profit; }, sort: function (r) { return Number(r.take_profit); } },
+            { h: 'Entry', num: 1, get: function (r) { return n4(r.entry); }, sort: function (r) { return Number(r.entry); } },
+            { h: 'Take profit', num: 1, get: function (r) { return n4(r.take_profit); }, sort: function (r) { return Number(r.take_profit); } },
             { h: 'Result', get: function (r) { return resPill(r.status); }, sort: function (r) { return r.status; } },
             { h: 'Stakes', num: 1, get: function (r) { var v = resX(r); return v == null ? '' : h('span', v >= 0 ? 'ok' : 'bad', money(v)); }, sort: function (r) { return resX(r); } },
             { h: 'Best reached', num: 1, get: function (r) { return r.best_x != null ? r.best_x + 'x' : ''; }, sort: function (r) { return r.best_x == null ? null : Number(r.best_x); } }], 20);
