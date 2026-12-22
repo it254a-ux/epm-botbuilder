@@ -45,10 +45,19 @@
         ['signals', '📡', 'Signals', 'Choose which markets the signal machine watches.', 'Signals'],
         ['results', '📊', 'Signal results', 'See and download how every signal ended.', null],
         ['clients', '🔑', 'Client codes', 'Access codes for the client trading bot.', null],
-        ['sites', '🌐', 'Sites', 'Approve, pause or remove a site, and set your share.', 'Platform'],
+        ['requests', '📥', 'Requests', 'New sites and address requests waiting for you.', 'Platform'],
+        ['sites', '🌐', 'Sites', 'Approve, pause or remove a site, and set your share.', null],
+        ['look', '🎨', 'Site look', 'Logo, colour, font and contacts of every site.', null],
         ['accounts', '👥', 'Accounts', 'Everyone who can sign in.', null],
-        ['activity', '🕘', 'Activity log', 'Who changed what, and when.', 'Admin'],
-        ['settings', '⚙️', 'Settings', 'Account labels, downloads and this browser.', null],
+        ['frozen', '🧊', 'Frozen', 'Paused sites and switched-off accounts.', null],
+        ['rates', '💰', 'Rates', 'What you keep from each site, and how it changed.', null],
+        ['siteact', '📈', 'Site activity', 'Everything that happened on the sites.', null],
+        ['bots', '🤖', 'Free bots', 'The free bots visitors can load.', 'Services'],
+        ['usage', '🧠', 'AI usage', 'How much visitors use the Forex Trader AI.', null],
+        ['realdemo', '🔁', 'Real ↔ Demo', 'Which accounts are shown as Real Account.', 'Admin'],
+        ['activity', '🕘', 'Activity log', 'Who changed what, and when.', null],
+        ['dustbin', '🗑️', 'Dustbin', 'A record of what was deleted for good.', null],
+        ['settings', '⚙️', 'Settings', 'Look, status, downloads and installing the app.', null],
         ['security', '🔒', 'Security', 'Protect this admin page.', null]
     ];
     var showSection = null;
@@ -657,6 +666,7 @@
     }
 
     // ---------- Security ----------
+    var installEvt = null; window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
     var idleTimer = null;
     function armIdle() {
         if (idleTimer) clearTimeout(idleTimer); idleTimer = null;
@@ -724,6 +734,10 @@
         }
         box.appendChild(h('div', 'card', null, [h('div', 'adm-head', null, [h('h2', null, 'System status'), btn('Run checks again', 'b-ghost', run)]), h('p', 'sub', 'Checks that everything this panel depends on is answering.'), out]));
         box.appendChild(h('div', 'card', null, [h('h2', null, 'About this panel'), h('p', 'sub', 'For when you need to tell someone what you are looking at.'), statRow([stat(sites.length, 'Sites', '#f5c451'), stat(owners.length, 'Accounts', '#8b7bff'), stat(Intl.DateTimeFormat().resolvedOptions().timeZone || '-', 'Time zone', '#38bdf8'), stat(location.host, 'Address', '#22d39a')])]));
+        var inst = h('p', 'muted', '');
+        function drawInst() { empty(inst); if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) inst.textContent = 'This panel is already installed on this device.'; else if (installEvt) inst.appendChild(btn('Install this app', 'b-ok', function () { installEvt.prompt(); installEvt = null; drawInst(); })); else inst.textContent = 'Open your browser menu and choose "Add to Home screen" (phone) or "Install" (computer).'; }
+        drawInst();
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Install the app'), h('p', 'sub', 'Put the panel on your phone or computer like an app.'), inst]));
         run();
     }
 
@@ -734,6 +748,194 @@
             var n = x.won + x.lost, r = n ? Math.round(x.won * 100 / n) : null;
             return el('div', { class: 'adm-bar', title: x.label + ': ' + n + ' finished, ' + (r == null ? 'no data' : r + '% won') }, [h('div', 'adm-bar-col', null, [x.lost ? el('i', { class: 'l', style: 'height:' + (x.lost * 100 / mx) + '%' }) : null, x.won ? el('i', { class: 'w', style: 'height:' + (x.won * 100 / mx) + '%' }) : null]), h('span', null, items.length > 12 && i % 3 ? '' : x.label)]);
         }));
+    }
+
+    // ================= more pages =================
+    var resCache = {};
+    function getRes(name) {
+        var c = resCache[name]; if (c && Date.now() - c.t < 30000) return c.p;
+        var p = api('/api/admin?resource=' + name).then(function (r) { return r; }); resCache[name] = { t: Date.now(), p: p }; return p;
+    }
+    function widget(t, sub, b) { return h('div', 'card adm-widget', null, [h('h2', null, t), sub ? h('p', 'sub', sub) : null, b]); }
+    function tsOf(v) { return v ? Math.floor(new Date(v).getTime() / 1000) : 0; }
+    function emptyCard(title, text) { return h('div', 'card', null, [h('h2', null, title), h('p', 'muted', text)]); }
+
+    // ---------- Requests ----------
+    function buildRequests(box, sites) {
+        var pend = sites.filter(function (s) { return s.status === 'pending'; }), dom = sites.filter(function (s) { return s.custom_domain_requested; });
+        box.appendChild(statRow([stat(pend.length, 'Sites waiting for approval', '#ffb020'), stat(dom.length, 'Own-address requests', '#8b7bff'), stat(sites.filter(function (s) { return s.status === 'active'; }).length, 'Active sites', '#22d39a')]));
+        if (!pend.length && !dom.length) { box.appendChild(h('div', 'card', null, [h('h2', null, 'All clear'), h('p', 'muted', 'Nothing is waiting for you. New sites and address requests will show here.')])); return; }
+        function line(s, i, kind) {
+            var acts = h('div', 'adm-actions');
+            if (kind === 'site') { acts.appendChild(btn('✓ Approve', 'b-ok', function () { act({ action: 'set_status', site_id: s.id, status: 'active' }); })); acts.appendChild(btn('⏸ Keep paused', 'b-warn', function () { act({ action: 'set_status', site_id: s.id, status: 'suspended' }); })); }
+            else acts.appendChild(btn('🌐 Approve ' + s.custom_domain_requested, 'b-gold', function () { if (confirm('Add ' + s.custom_domain_requested + ' to Vercel and your Deriv redirect list first. Switch the site now?')) act({ action: 'approve_custom', site_id: s.id }); }));
+            return h('div', 'adm-item', null, [avatar(s.name, i), h('div', 'adm-main', null, [h('div', 'adm-name', null, [h('span', null, s.name), h('span', 'pill plan', s.plan)]),
+                h('div', 'adm-meta', (kind === 'site' ? s.domain : s.domain + ' → ' + s.custom_domain_requested) + (s.owner_email ? ' · ' + s.owner_email : '') + ' · asked ' + ago(tsOf(s.created_at)))]), acts]);
+        }
+        if (pend.length) box.appendChild(h('div', 'card', null, [h('h2', null, 'New sites'), h('p', 'sub', 'Approve a site to let it go live.'), h('div', 'adm-list', null, pend.map(function (s, i) { return line(s, i, 'site'); }))]));
+        if (dom.length) box.appendChild(h('div', 'card', null, [h('h2', null, 'Own web address'), h('p', 'sub', 'Sites asking to move to their own domain.'), h('div', 'adm-list', null, dom.map(function (s, i) { return line(s, i, 'domain'); }))]));
+    }
+
+    // ---------- Frozen ----------
+    function buildFrozen(box, sites, owners) {
+        var fs = sites.filter(function (s) { return s.status === 'suspended'; }), fo = owners.filter(function (o) { return o.disabled; });
+        box.appendChild(statRow([stat(fs.length, 'Paused sites', '#38bdf8'), stat(fo.length, 'Switched-off accounts', '#ff7a90')]));
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Paused sites'), h('p', 'sub', 'These sites are not live. Unfreeze to bring one back.'),
+            fs.length ? h('div', 'adm-list', null, fs.map(function (s, i) { return h('div', 'adm-item', null, [avatar(s.name, i), h('div', 'adm-main', null, [h('div', 'adm-name', null, [h('span', null, s.name), h('span', 'pill suspended', 'paused')]), h('div', 'adm-meta', s.domain + (s.owner_email ? ' · ' + s.owner_email : ''))]),
+                h('div', 'adm-actions', null, [btn('Unfreeze', 'b-ok', function () { act({ action: 'set_status', site_id: s.id, status: 'active' }); }), btn('🗑 Delete', 'b-bad', function () { if (confirm('Permanently delete "' + s.name + '"?')) act({ action: 'delete_site', site_id: s.id }); })])]); })) : h('p', 'muted', 'No paused sites.')]));
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Switched-off accounts'), h('p', 'sub', 'These people cannot sign in.'),
+            fo.length ? h('div', 'adm-list', null, fo.map(function (o, i) { return h('div', 'adm-item', null, [avatar(o.name || o.email, i), h('div', 'adm-main', null, [h('div', 'adm-name', null, [h('span', null, o.name || o.email), h('span', 'pill disabled', 'off')]), h('div', 'adm-meta', o.email)]),
+                h('div', 'adm-actions', null, [btn('▶ Switch on', 'b-ok', function () { act({ action: 'disable_owner', owner_id: o.id, disabled: false }); }), btn('🗑 Delete', 'b-bad', function () { if (confirm('Permanently delete ' + o.email + ' and their site?')) act({ action: 'delete_owner', owner_id: o.id }); })])]); })) : h('p', 'muted', 'No switched-off accounts.')]));
+    }
+
+    // ---------- Site look (branding + contacts) ----------
+    var LOOK_FIELDS = [['name', 'Site name'], ['primary_color', 'Main colour, e.g. #1e90ff'], ['font', 'Font'], ['logo_url', 'Logo address (https://…)'], ['whatsapp', 'WhatsApp number, digits only'], ['phone', 'Phone'], ['support_email', 'Support email'], ['telegram', 'Telegram username']];
+    function buildLook(box, sites) {
+        var q = '', only = false;
+        var done = function (s) { return ['primary_color', 'font', 'logo_url', 'whatsapp', 'phone', 'support_email', 'telegram', 'about'].filter(function (k) { return s[k]; }).length; };
+        box.appendChild(statRow([stat(sites.length, 'Sites', '#f5c451'), stat(sites.filter(function (s) { return done(s) === 8; }).length, 'Fully filled in', '#22d39a'), stat(sites.filter(function (s) { return !s.logo_url; }).length, 'Without a logo', '#ffb020'),
+            stat(sites.filter(function (s) { return !(s.whatsapp || s.phone || s.support_email || s.telegram); }).length, 'Without any contact', '#ff7a90')]));
+        var list = h('div', 'adm-list');
+        function draw() {
+            empty(list);
+            var rows = sites.filter(function (s) { return (!only || done(s) < 8) && (!q || ((s.name || '') + ' ' + (s.domain || '')).toLowerCase().indexOf(q) !== -1); });
+            if (!rows.length) { list.appendChild(h('p', 'muted', 'No sites match.')); return; }
+            rows.forEach(function (s, i) {
+                var pc = /^#[0-9a-f]{3,8}$/i.test(s.primary_color || '') ? s.primary_color : null, n = done(s);
+                var logo = /^https:\/\//i.test(s.logo_url || '') ? el('img', { class: 'adm-logo', src: s.logo_url, alt: '', referrerpolicy: 'no-referrer' }) : avatar(s.name, i);
+                var contacts = [s.whatsapp ? 'WhatsApp ' + s.whatsapp : '', s.phone ? 'Phone ' + s.phone : '', s.support_email || '', s.telegram ? 'Telegram @' + s.telegram : ''].filter(Boolean);
+                var form = h('div', 'adm-editgrid'); form.style.display = 'none';
+                var inputs = {}; var fmsg = h('p', 'adm-msg');
+                LOOK_FIELDS.forEach(function (f) { var inp = el('input', { type: 'text', placeholder: f[1] }); inp.value = s[f[0]] || ''; inputs[f[0]] = inp; form.appendChild(h('label', 'adm-fld', null, [h('span', 'muted', f[1]), inp])); });
+                var about = el('input', { type: 'text', placeholder: 'About the site' }); about.value = s.about || ''; inputs.about = about; form.appendChild(h('label', 'adm-fld adm-fld-wide', null, [h('span', 'muted', 'About the site'), about]));
+                form.appendChild(h('div', 'adm-row adm-fld-wide', null, [btn('Save details', 'b-ok', function () {
+                    var body = { action: 'update_site', site_id: s.id }; Object.keys(inputs).forEach(function (k) { var v = inputs[k].value.trim(); if (v && v !== (s[k] || '')) body[k] = v; });
+                    if (Object.keys(body).length === 2) { fmsg.textContent = 'Nothing changed.'; return; }
+                    api('/api/admin', 'POST', body).then(function (r) { if (r.error) { fmsg.textContent = r.error + (r.fields ? ' ' + Object.keys(r.fields).map(function (k) { return k + ': ' + r.fields[k]; }).join(' · ') : ''); fmsg.className = 'adm-msg bad'; } else { resCache = {}; load(); } }); }), btn('Close', 'b-ghost', function () { form.style.display = 'none'; }), fmsg]));
+                list.appendChild(h('div', 'adm-item adm-look', null, [logo, h('div', 'adm-main', null, [
+                    h('div', 'adm-name', null, [h('span', null, s.name), pc ? el('span', { class: 'adm-swatch', style: 'background:' + pc, title: pc }) : h('span', 'pill pending', 'no colour'), s.font ? h('span', 'pill plan', s.font) : null, h('span', 'pill ' + (n === 8 ? 'active' : 'pending'), n + ' of 8 filled')]),
+                    h('div', 'adm-meta', s.domain), h('div', 'adm-meta', contacts.length ? contacts.join(' · ') : 'No contact details yet'), h('div', 'adm-meter', null, [el('i', { style: 'width:' + (n * 12.5) + '%' })])]),
+                    h('div', 'adm-actions', null, [btn('✎ Edit details', 'b-info', function () { form.style.display = form.style.display === 'none' ? '' : 'none'; })]), form]));
+            });
+        }
+        var search = el('input', { type: 'search', placeholder: 'Search sites' });
+        search.addEventListener('input', function () { q = search.value.trim().toLowerCase(); draw(); });
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'How each site looks to its visitors'), h('p', 'sub', 'Logo, colour, font and contact details. Press Edit details to change a site.'), h('div', 'adm-row', null, [search, chips([['all', 'All sites'], ['gaps', 'Only with gaps']], 'all', function (v) { only = v === 'gaps'; draw(); })]), list]));
+        draw();
+    }
+
+    // ---------- Rates ----------
+    function buildRates(box, sites) {
+        var cur = dataTable([
+            { h: 'Site', get: function (s) { return s.name; }, sort: function (s) { return s.name; } },
+            { h: 'Plan', get: function (s) { return h('span', 'pill plan', s.plan); }, sort: function (s) { return s.plan; } },
+            { h: 'You keep', num: 1, get: function (s) { return s.platform_share + '%'; }, sort: function (s) { return Number(s.platform_share); } },
+            { h: 'Deal', get: function (s) { return s.commission_rate_override != null ? h('span', 'pill pending', 'special rate') : 'plan default'; }, sort: function (s) { return s.commission_rate_override != null ? 1 : 0; } },
+            { h: 'Change', get: function (s) { return btn('％ Set rate', 'b-info', function () { var v = prompt('Platform share % for ' + s.name + ' (blank = plan default)', String(s.platform_share)); if (v === null) return; act({ action: 'set_rate', site_id: s.id, platform_share: v.trim() === '' ? null : Number(v) }); }); } }], 12);
+        cur.set(sites);
+        var shares = sites.map(function (s) { return Number(s.platform_share) || 0; });
+        box.appendChild(statRow([stat(shares.length ? Math.round(shares.reduce(function (a, b) { return a + b; }, 0) / shares.length) + '%' : '-', 'Average you keep', '#f5c451'), stat(shares.length ? Math.max.apply(null, shares) + '%' : '-', 'Highest', '#22d39a'), stat(shares.length ? Math.min.apply(null, shares) + '%' : '-', 'Lowest', '#ff9f43'), stat(sites.filter(function (s) { return s.commission_rate_override != null; }).length, 'Special deals', '#8b7bff')]));
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'What you keep from each site'), h('p', 'sub', 'The percent you keep. A special rate beats the plan default.'), cur]));
+        var hist = dataTable([
+            { h: 'From', get: function (r) { return when(tsOf(r.effective_from)); }, sort: function (r) { return tsOf(r.effective_from); } },
+            { h: 'Site', get: function (r) { return r.site_name || '#' + r.site_id; }, sort: function (r) { return r.site_name || ''; } },
+            { h: 'Plan', get: function (r) { return r.plan; }, sort: function (r) { return r.plan; } },
+            { h: 'You keep', num: 1, get: function (r) { return Number(r.platform_share) + '%'; }, sort: function (r) { return Number(r.platform_share); } }], 12);
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Rate history'), h('p', 'sub', 'Every time a rate changed, newest first.'), hist]));
+        getRes('rates').then(function (r) { hist.set((r.rates || []).slice().sort(function (a, b) { return tsOf(b.effective_from) - tsOf(a.effective_from); })); });
+    }
+
+    // ---------- Site activity ----------
+    function buildSiteActivity(box) {
+        var holder = h('div'), kindBox = h('span'), q = '', kind = '', all = [];
+        var tiles = h('div'), grid = h('div');
+        var tbl = dataTable([
+            { h: 'When', get: function (r) { return when(r.t); }, sort: function (r) { return r.t; } },
+            { h: 'Site', get: function (r) { return r.site; }, sort: function (r) { return r.site; } },
+            { h: 'What happened', get: function (r) { return niceAction(r.event); }, sort: function (r) { return r.event; } },
+            { h: 'Details', get: function (r) { return r.detail; } }], 15);
+        function apply() { tbl.set(all.filter(function (r) { return (!kind || r.event === kind) && (!q || (r.site + ' ' + r.event + ' ' + r.detail).toLowerCase().indexOf(q) !== -1); })); }
+        var search = el('input', { type: 'search', placeholder: 'Search the site activity' });
+        search.addEventListener('input', function () { q = search.value.trim().toLowerCase(); apply(); });
+        box.appendChild(tiles); box.appendChild(grid);
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Everything that happened on the sites'), h('p', 'sub', 'Sites created, details changed, status changes, address approvals.'), h('div', 'adm-row', null, [search, kindBox]), holder, tbl]));
+        getRes('site_events').then(function (r) {
+            all = (r.events || []).map(function (x) { var d = x.detail; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) {} } return { t: tsOf(x.created_at), site: x.site_name || ('#' + x.site_id), event: x.event, detail: d && typeof d === 'object' ? Object.keys(d).map(function (k) { return k + ': ' + d[k]; }).join(', ') : String(d || '') }; });
+            var wk = all.filter(function (x) { return x.t > Date.now() / 1000 - 7 * 86400; }), sitesN = {}; all.forEach(function (x) { sitesN[x.site] = 1; });
+            var kinds = {}; all.forEach(function (x) { kinds[x.event] = (kinds[x.event] || 0) + 1; });
+            empty(tiles); tiles.className = 'adm-stats'; [[all.length, 'Events recorded', '#f5c451'], [wk.length, 'In the last 7 days', '#22d39a'], [Object.keys(sitesN).length, 'Sites involved', '#38bdf8'], [Object.keys(kinds).length, 'Kinds of event', '#8b7bff']].forEach(function (t) { tiles.appendChild(stat(t[0], t[1], t[2])); }); fit(tiles);
+            var days = []; var d0 = new Date(); d0.setHours(0, 0, 0, 0); for (var i = 13; i >= 0; i--) { var d = new Date(d0); d.setDate(d.getDate() - i); days.push({ label: String(d.getDate()), t0: d.getTime() / 1000, won: 0, lost: 0 }); }
+            all.forEach(function (x) { for (var i = days.length - 1; i >= 0; i--) if (x.t >= days[i].t0) { days[i].won++; break; } });
+            grid.className = 'adm-grid2'; grid.style.gridTemplateColumns = 'repeat(2,minmax(0,1fr))';
+            grid.appendChild(widget('By kind of event', 'How often each thing happened.', barRows(Object.keys(kinds).sort(function (a, b) { return kinds[b] - kinds[a]; }).slice(0, 8).map(function (k) { return { n: niceAction(k), v: kinds[k], c: 'g' }; }))));
+            grid.appendChild(widget('Events per day', 'Last 14 days.', colChart(days)));
+            kindBox.appendChild(select([['', 'Every kind of event']].concat(Object.keys(kinds).sort().map(function (k) { return [k, niceAction(k)]; })), '', function (v) { kind = v; apply(); }));
+            if (!all.length) holder.appendChild(h('p', 'muted', 'Nothing has happened on the sites yet.'));
+            apply();
+        }).catch(function () { holder.appendChild(h('p', 'err', 'Could not load site activity.')); });
+    }
+
+    // ---------- Free bots ----------
+    function buildBots(box) {
+        var all = [], q = '', market = '';
+        var tiles = h('div'), grid = h('div'), mSel = h('span');
+        var tbl = dataTable([
+            { h: 'Bot', get: function (b) { return b.name; }, sort: function (b) { return b.name; } },
+            { h: 'Market', get: function (b) { return b.market; }, sort: function (b) { return b.market; } },
+            { h: 'Risk', get: function (b) { return h('span', 'pill ' + (/low/i.test(b.risk_level) ? 'active' : /high/i.test(b.risk_level) ? 'disabled' : 'pending'), b.risk_level); }, sort: function (b) { return b.risk_level; } },
+            { h: 'Trade type', get: function (b) { return b.contract_type || ''; }, sort: function (b) { return b.contract_type || ''; } },
+            { h: 'Added', get: function (b) { return dateOnly(tsOf(b.created_at)); }, sort: function (b) { return tsOf(b.created_at); } },
+            { h: '', get: function (b) { return btn('🗑 Delete', 'b-bad', function () { if (confirm('Delete the bot "' + b.name + '"?')) api('/api/admin', 'POST', { action: 'delete_bot', bot_id: b.id }).then(function (r) { if (r.error) alert(r.error); resCache = {}; load(); }); }); } }], 12);
+        function apply() { tbl.set(all.filter(function (b) { return (!market || b.market === market) && (!q || (b.name + ' ' + b.description + ' ' + b.market).toLowerCase().indexOf(q) !== -1); })); }
+        var search = el('input', { type: 'search', placeholder: 'Search bots' });
+        search.addEventListener('input', function () { q = search.value.trim().toLowerCase(); apply(); });
+        box.appendChild(tiles); box.appendChild(grid);
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Free bots on the site'), h('p', 'sub', 'The bots visitors can load from the Freebots tab.'), h('div', 'adm-row', null, [search, mSel]), tbl]));
+        getRes('free_bots').then(function (r) {
+            all = r.bots || []; var m = {}, k = {}; all.forEach(function (b) { m[b.market] = (m[b.market] || 0) + 1; k[b.risk_level] = (k[b.risk_level] || 0) + 1; });
+            tiles.className = 'adm-stats'; [[all.length, 'Bots', '#f5c451'], [Object.keys(m).length, 'Markets covered', '#38bdf8'], [all.filter(function (b) { return /low/i.test(b.risk_level); }).length, 'Low risk', '#22d39a'], [all.filter(function (b) { return /high/i.test(b.risk_level); }).length, 'High risk', '#ff5d73']].forEach(function (t) { tiles.appendChild(stat(t[0], t[1], t[2])); }); fit(tiles);
+            grid.className = 'adm-grid2'; grid.style.gridTemplateColumns = 'repeat(2,minmax(0,1fr))';
+            grid.appendChild(widget('By market', 'Bots per market.', barRows(Object.keys(m).sort(function (a, b) { return m[b] - m[a]; }).slice(0, 8).map(function (x) { return { n: x, v: m[x], c: 'g' }; }))));
+            grid.appendChild(widget('By risk', 'Bots per risk level.', barRows(Object.keys(k).map(function (x) { return { n: x, v: k[x], c: /high/i.test(x) ? 'r' : /low/i.test(x) ? 'g' : 'a' }; }))));
+            mSel.appendChild(select([['', 'All markets']].concat(Object.keys(m).sort().map(function (x) { return [x, x]; })), '', function (v) { market = v; apply(); }));
+            apply();
+        }).catch(function () {});
+    }
+
+    // ---------- AI usage ----------
+    function buildUsage(box) {
+        var tiles = h('div'), chart = h('div', null, null, [h('p', 'muted', 'Loading…')]);
+        box.appendChild(tiles); box.appendChild(h('div', 'card', null, [h('h2', null, 'Forex Trader AI use per day'), h('p', 'sub', 'How many questions visitors asked each day (last 30 days).'), chart]));
+        getRes('usage').then(function (r) {
+            var u = (r.usage || []).map(function (x) { return { v: x.v, t: tsOf(x.t) }; }), now = Date.now() / 1000, d0 = new Date(); d0.setHours(0, 0, 0, 0);
+            var days = []; for (var i = 29; i >= 0; i--) { var d = new Date(d0); d.setDate(d.getDate() - i); days.push({ label: String(d.getDate()), t0: d.getTime() / 1000, won: 0, lost: 0 }); }
+            u.forEach(function (x) { for (var i = days.length - 1; i >= 0; i--) if (x.t >= days[i].t0) { days[i].won++; break; } });
+            var uniq = function (days_) { var s = {}; u.filter(function (x) { return x.t > now - days_ * 86400; }).forEach(function (x) { s[x.v] = 1; }); return Object.keys(s).length; };
+            var cnt = function (days_) { return u.filter(function (x) { return x.t > now - days_ * 86400; }).length; };
+            tiles.className = 'adm-stats'; [[days[days.length - 1].won, 'Today', '#f5c451'], [cnt(7), 'Last 7 days', '#22d39a'], [cnt(30), 'Last 30 days', '#38bdf8'], [uniq(7), 'Different visitors (7 days)', '#8b7bff'], [uniq(30), 'Different visitors (30 days)', '#ff9f43']].forEach(function (t) { tiles.appendChild(stat(t[0], t[1], t[2])); }); fit(tiles);
+            empty(chart); chart.appendChild(u.length ? colChart(days) : h('p', 'muted', 'No use recorded yet.'));
+        }).catch(function () { empty(chart); chart.appendChild(h('p', 'err', 'Could not load usage.')); });
+    }
+
+    // ---------- Dustbin: what has been deleted for good ----------
+    function buildDustbin(box) {
+        var tbl = dataTable([
+            { h: 'Deleted', get: function (r) { return when(r.t); }, sort: function (r) { return r.t; } },
+            { h: 'Kind', get: function (r) { return h('span', 'pill plan', r.kind); }, sort: function (r) { return r.kind; } },
+            { h: 'Name', get: function (r) { return r.name; }, sort: function (r) { return r.name; } },
+            { h: 'Details', get: function (r) { return r.detail; } }], 15), tiles = h('div');
+        box.appendChild(tiles);
+        box.appendChild(h('div', 'card', null, [h('h2', null, 'Deleted for good'), h('p', 'sub', 'A record of what was deleted. Deleted items cannot be brought back from here.'), tbl]));
+        getRes('audit').then(function (r) {
+            var rows = (r.audit || []).filter(function (x) { return /^delete_/.test(x.action); }).map(function (x) {
+                var d = x.detail; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) {} } d = d || {};
+                var kind = x.action === 'delete_site' ? 'Site' : x.action === 'delete_owner' ? 'Account' : x.action === 'delete_bot' ? 'Bot' : niceAction(x.action.replace('delete_', ''));
+                var sitesGone = d.sites_removed && d.sites_removed.length ? 'sites removed: ' + d.sites_removed.join(', ') : '';
+                return { t: tsOf(x.created_at), kind: kind, name: d.name || d.email || d.domain || String(x.target), detail: [d.domain, d.plan ? 'plan ' + d.plan : '', sitesGone].filter(Boolean).join(' · ') };
+            }).sort(function (a, b) { return b.t - a.t; });
+            tiles.className = 'adm-stats'; [[rows.length, 'Deleted items', '#ff5d73'], [rows.filter(function (x) { return x.kind === 'Site'; }).length, 'Sites', '#f5c451'], [rows.filter(function (x) { return x.kind === 'Account'; }).length, 'Accounts', '#8b7bff'], [rows.filter(function (x) { return x.kind === 'Bot'; }).length, 'Bots', '#38bdf8']].forEach(function (t) { tiles.appendChild(stat(t[0], t[1], t[2])); }); fit(tiles);
+            tbl.set(rows);
+        });
     }
 
     // ---------- Activity log ----------
@@ -777,7 +979,8 @@
         SECTIONS.forEach(function (x) {
             if (x[4]) side.appendChild(h('div', 'adm-navgrp', x[4]));
             var b = el('button', { class: 'adm-navbtn', onclick: function () { go(x[0]); } }, [el('span', { class: 'adm-ico', text: x[1] }), el('span', { text: x[2] })]);
-            if (x[0] === 'sites' && pending) b.appendChild(el('span', { class: 'adm-badge', text: String(pending) }));
+            var bn = x[0] === 'requests' ? pending + sites.filter(function (z) { return z.custom_domain_requested; }).length : x[0] === 'frozen' ? sites.filter(function (z) { return z.status === 'suspended'; }).length + owners.filter(function (z) { return z.disabled; }).length : 0;
+            if (bn) b.appendChild(el('span', { class: 'adm-badge', text: String(bn) }));
             navBtns[x[0]] = b; side.appendChild(b);
         });
         side.appendChild(el('div', { class: 'adm-grow' }));
@@ -813,6 +1016,14 @@
             else if (name === 'settings') { (pages.settings || []).forEach(function (n) { box.appendChild(n); }); buildStatus(box, sites, owners); }
             else if (name === 'accounts') buildAccounts(box, owners, sites);
             else if (name === 'activity') buildActivity(box, owners);
+            else if (name === 'requests') buildRequests(box, sites);
+            else if (name === 'look') buildLook(box, sites);
+            else if (name === 'frozen') buildFrozen(box, sites, owners);
+            else if (name === 'rates') buildRates(box, sites);
+            else if (name === 'siteact') buildSiteActivity(box);
+            else if (name === 'bots') buildBots(box);
+            else if (name === 'usage') buildUsage(box);
+            else if (name === 'dustbin') buildDustbin(box);
             else (pages[name] || []).forEach(function (n) { box.appendChild(n); });
             content.appendChild(body);
             if (silent) body.scrollTop = keep; else body.scrollTop = 0;
@@ -868,7 +1079,7 @@
                     btn('Remove', 'b-bad', function () {
                         if (confirm('Stop showing ' + id + ' as "Real Account"?')) act({ action: 'set_accounts', accounts: accts.filter(function (x) { return x !== id; }) }); })])]);
         });
-        place('settings', el('div', { class: 'card' }, [el('div', { class: 'adm-head' }, [el('h2', { text: 'Accounts shown as Real Account' }), swState, sw]),
+        place('realdemo', el('div', { class: 'card' }, [el('div', { class: 'adm-head' }, [el('h2', { text: 'Accounts shown as Real Account' }), swState, sw]),
             
             el('div', { class: 'adm-acct-line' }, [
                 acctRows.length ? el('div', { class: 'adm-list adm-list--one' }, acctRows) : el('p', { class: 'muted', text: 'No accounts. Every account shows its true type.' }),

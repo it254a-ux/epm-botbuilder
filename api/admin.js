@@ -21,7 +21,7 @@ const audit = (sql, adminId, action, target, detail) =>
 //   2. needs a valid session whose account has role 'admin' (created only by scripts/create-admin.js)
 //   3. state-changing calls must come from the same site (no cross-site posts)
 //
-//   GET  /api/admin?resource=sites | owners | audit | flags
+//   GET  /api/admin?resource=sites | owners | audit | flags | site_events | rates | free_bots | usage
 //   POST /api/admin  { action: set_accounts | set_status | set_flag | update_site | approve_custom | set_rate | disable_owner | delete_site | delete_owner, ... }
 module.exports = async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
@@ -38,6 +38,7 @@ module.exports = async function handler(req, res) {
             if (resource === 'sites') {
                 const rows = await sql`
                     SELECT s.id, s.domain, s.name, s.plan, s.status, s.custom_domain_requested, s.commission_rate_override,
+                           s.primary_color, s.font, s.logo_url, s.about, s.whatsapp, s.phone, s.support_email, s.telegram,
                            s.created_at, o.email AS owner_email, o.name AS owner_name
                     FROM sites s LEFT JOIN owners o ON o.id = s.owner_id
                     ORDER BY s.created_at DESC LIMIT 500
@@ -68,6 +69,27 @@ module.exports = async function handler(req, res) {
                     try { rows = await sql`SELECT symbol_name, side, tf, entry, take_profit, multiplier, tp_multiple, entry_time, status, hit_time FROM smc_trades ORDER BY entry_time DESC LIMIT 5000`; } catch (e2) { rows = []; }
                 }
                 return send(res, 200, { trades: rows });
+            }
+            // Read-only lists for the admin pages. Each one answers with an empty list if its table does not exist yet.
+            if (resource === 'site_events') {
+                let rows = [];
+                try { rows = await sql`SELECT e.id, e.site_id, s.name AS site_name, s.domain, e.event, e.detail, e.created_at FROM site_events e LEFT JOIN sites s ON s.id = e.site_id ORDER BY e.id DESC LIMIT 500`; } catch (e) { rows = []; }
+                return send(res, 200, { events: rows });
+            }
+            if (resource === 'rates') {
+                let rows = [];
+                try { rows = await sql`SELECT h.id, h.site_id, s.name AS site_name, s.domain, h.plan, h.platform_share, h.effective_from FROM site_rate_history h LEFT JOIN sites s ON s.id = h.site_id ORDER BY h.id DESC LIMIT 500`; } catch (e) { rows = []; }
+                return send(res, 200, { rates: rows });
+            }
+            if (resource === 'free_bots') {
+                let rows = [];
+                try { rows = await sql`SELECT id, name, description, market, risk_level, contract_type, created_at FROM free_bots ORDER BY id DESC LIMIT 300`; } catch (e) { rows = []; }
+                return send(res, 200, { bots: rows });
+            }
+            if (resource === 'usage') {
+                let rows = [];
+                try { rows = await sql`SELECT visitor, created_at FROM forex_ai_usage ORDER BY id DESC LIMIT 20000`; } catch (e) { rows = []; }
+                return send(res, 200, { usage: rows.map(r => ({ v: String(r.visitor).slice(0, 8), t: r.created_at })) });
             }
             return send(res, 400, { error: 'Unknown resource' });
         }
@@ -252,6 +274,15 @@ module.exports = async function handler(req, res) {
                 await sql`DELETE FROM owners WHERE id = ${ownerId}`; // sessions go with it (ON DELETE CASCADE)
                 await audit(sql, me.id, 'delete_owner', ownerId, { email: owner.email, sites_removed: gone.map(g => g.domain) });
                 return send(res, 200, { ok: true, sites_removed: gone.length });
+            }
+
+            case 'delete_bot': {
+                const botId = Number(body.bot_id);
+                const bot = (await sql`SELECT id, name FROM free_bots WHERE id = ${botId} LIMIT 1`)[0];
+                if (!bot) return send(res, 404, { error: 'Bot not found.' });
+                await sql`DELETE FROM free_bots WHERE id = ${botId}`;
+                await audit(sql, me.id, 'delete_bot', botId, { name: bot.name });
+                return send(res, 200, { ok: true });
             }
 
             case 'disable_owner': {
