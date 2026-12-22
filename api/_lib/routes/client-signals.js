@@ -5,7 +5,7 @@
 //   POST  with your SIGNALS_SECRET and a signal  { id, name, side, entry, stop, target, tf, ideaFails }
 //         -> saves it. Used by your signal robot (EpmSmartMoneySignals2).
 //   POST  with your SIGNALS_SECRET and  { action: "add" | "off" | "on" | "remove" | "list", ... }
-//         -> manages the access codes (used by /clients.html).
+//         -> manages the access codes (used by the "Client access codes" section of /signals-admin.html).
 const { getDb } = require('../db');
 const mailbox = require('../client-signals');
 const { authorised } = require('../signals-auth');

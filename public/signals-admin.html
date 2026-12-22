@@ -32,6 +32,12 @@
   .bar { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line); padding:10px 16px; }
   .bar .in { max-width:760px; margin:0 auto; display:flex; gap:10px; align-items:center; justify-content:space-between; }
   #msg { font-size:13px; color:var(--muted); } #msg.ok { color:var(--ok); } #msg.bad { color:var(--bad); }
+  .cl-item { border-top:1px solid var(--line); padding:10px 14px; }
+  .cl-item .code { font:600 16px ui-monospace,Consolas,monospace; letter-spacing:.5px; }
+  .cl-item .meta { color:var(--muted); font-size:12.5px; margin:2px 0 6px; }
+  .tag.on { background:rgba(31,191,117,.18); color:var(--ok); } .tag.off { background:rgba(239,83,80,.18); color:var(--bad); }
+  #cmsg { font-size:13px; color:var(--muted); padding:0 14px 10px; min-height:18px; } #cmsg.ok { color:var(--ok); } #cmsg.bad { color:var(--bad); }
+  input.small { padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); font-size:15px; width:100%; }
 </style>
 </head>
 <body>
@@ -48,6 +54,21 @@
       <button id="load">Load markets</button>
     </div>
   </div>
+
+  <details id="clients">
+    <summary><span>Client access codes</span><small>for the client trading bot</small></summary>
+    <div style="padding:0 14px 12px">
+      <p class="sub" style="margin:0 0 10px">Each client bot needs its own code. The days start counting the first time the client's bot uses the code. Switch a code off to stop that client at once. Uses the secret above.</p>
+      <div class="row">
+        <div class="grow"><label for="cname">Client name</label><input id="cname" class="small" type="text" maxlength="60" placeholder="e.g. Canada tester"></div>
+        <div style="width:130px"><label for="cdays">Days (0 = no end)</label><input id="cdays" class="small" type="text" inputmode="numeric" value="7"></div>
+        <div style="align-self:flex-end"><button id="cadd" type="button">Make a code</button></div>
+        <div style="align-self:flex-end"><button class="ghost" id="cload" type="button">Show codes</button></div>
+      </div>
+    </div>
+    <div id="cmsg"></div>
+    <div id="clist"></div>
+  </details>
 
   <div id="tools" class="box" hidden>
     <div class="row">
@@ -166,6 +187,58 @@
   };
   document.getElementById('all').onclick = function () { Object.keys(checks).forEach(function (s) { if (checks[s].parentNode.style.display !== 'none') checks[s].checked = true; }); updateCount(); };
   document.getElementById('none').onclick = function () { Object.keys(checks).forEach(function (s) { checks[s].checked = false; }); updateCount(); };
+  // ---- client access codes (for the client trading bot) ----
+  var cmsg = document.getElementById('cmsg');
+  var clistEl = document.getElementById('clist');
+  function csay(text, kind) { cmsg.textContent = text || ''; cmsg.className = kind || ''; }
+  function capi(body) {
+    return fetch('/api/client-signals', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + keyEl.value.trim() },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json().then(function (j) { if (r.status === 401) throw new Error('Wrong secret'); if (!j.ok) throw new Error(j.error || 'Request failed'); return j; }); });
+  }
+  function when(t) { return t ? new Date(t * 1000).toLocaleString() : '-'; }
+  function renderCodes(codes, now) {
+    clistEl.textContent = '';
+    if (!codes.length) { var e = el('div', 'cl-item', 'No codes yet.'); clistEl.appendChild(e); return; }
+    codes.forEach(function (c) {
+      var ended = c.expiresAt && now >= c.expiresAt;
+      var d = el('div', 'cl-item');
+      var top = el('div');
+      top.appendChild(el('span', 'code', c.code));
+      var st = !c.active ? ['off', 'off'] : ended ? ['ended', 'off'] : ['on', 'on'];
+      var tag = el('span', 'tag ' + st[1], st[0]); tag.style.marginLeft = '8px'; top.appendChild(tag);
+      d.appendChild(top);
+      d.appendChild(el('div', 'meta', c.name + ' · ' + (c.days ? c.days + ' days' : 'no end') +
+        (c.startedAt ? ' · started ' + when(c.startedAt) + (c.expiresAt ? ' · ends ' + when(c.expiresAt) : '') : ' · not used yet') +
+        (c.lastSeen ? ' · last seen ' + when(c.lastSeen) : '')));
+      var row = el('div', 'row');
+      var b1 = el('button', 'ghost', 'Copy code');
+      b1.onclick = function () { if (navigator.clipboard) navigator.clipboard.writeText(c.code).then(function () { csay('Copied ' + c.code, 'ok'); }); };
+      var b2 = el('button', 'ghost', c.active ? 'Switch off' : 'Switch on');
+      b2.onclick = function () { cact(c.active ? 'off' : 'on', c.code); };
+      var b3 = el('button', 'ghost', 'Delete');
+      b3.onclick = function () { if (confirm('Delete ' + c.code + ' (' + c.name + ')?')) cact('remove', c.code); };
+      row.appendChild(b1); row.appendChild(b2); row.appendChild(b3);
+      d.appendChild(row);
+      clistEl.appendChild(d);
+    });
+  }
+  function cload(keepMsg) {
+    if (!keepMsg) csay('Loading…');
+    return capi({ action: 'list' }).then(function (r) { if (!keepMsg) csay(''); renderCodes(r.codes, r.now); }).catch(function (e) { csay(e.message, 'bad'); });
+  }
+  function cact(action, code) { capi({ action: action, code: code }).then(function () { return cload(); }).catch(function (e) { csay(e.message, 'bad'); }); }
+  document.getElementById('cload').onclick = function () { sessionStorage.setItem('signalsKey', keyEl.value.trim()); cload(); };
+  document.getElementById('cadd').onclick = function () {
+    sessionStorage.setItem('signalsKey', keyEl.value.trim());
+    capi({ action: 'add', name: document.getElementById('cname').value, days: document.getElementById('cdays').value }).then(function (r) {
+      document.getElementById('cname').value = '';
+      return cload(true).then(function () { csay('New code for ' + r.name + ': ' + r.code, 'ok'); });
+    }).catch(function (e) { csay(e.message, 'bad'); });
+  };
+
   document.getElementById('search').oninput = function (e) {
     var t = e.target.value.trim().toLowerCase();
     Array.prototype.forEach.call(listEl.querySelectorAll('label.item'), function (row) { row.style.display = !t || row.dataset.text.indexOf(t) !== -1 ? '' : 'none'; });
