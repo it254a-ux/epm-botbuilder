@@ -42,6 +42,9 @@ const RouteWithSubRoutes = ({
             return static_pathname === path.substring(0, path.indexOf(':'));
         }
 
+        // EPM site: a '/*' route (the trader's default) is valid for any address, e.g. /dtrader/accumulators
+        if (path === '/*') return true;
+
         return path === pathname || !!(routes && routes.find(route => pathname === route.path));
     };
 
