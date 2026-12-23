@@ -20,6 +20,7 @@ input int    MaxOpen        = 35;                                   // most trad
 input int    PollSeconds    = 5;                                    // how often to ask the site
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // used if the site does not send them
 input double FixedTargetPercent = 0;                                // the site's method: take profit at this % move and stop at StopPercent, nothing else. 0 = use the profit ladder instead
+input bool   OnePerMarket   = true;                                // true = only one trade per market at a time. false = trade EVERY signal, even when that market already has a trade open
 input long   MagicNumber    = 2540001;
 input bool   CloseWhenIdeaFails = false;                             // close the trade when a candle CLOSES beyond the signal's "idea fails" level (a wick does not count). false = only the stops
 
@@ -175,7 +176,7 @@ void OpenSymbol(string id, string sym, double lots, string side)
    double ideaLevel = g_pendLevel; int ideaTf = g_pendTf;
    g_pendLevel = 0;
    if(!SymbolSelect(sym, true)) { Print("Symbol not found on this account: ", sym); GlobalVariableSet(SeenKey(id), 1); return; }
-   if(OurPositionOn(sym)) { Print(sym, ": already in a trade, the new signal is skipped (one trade per market)."); GlobalVariableSet(SeenKey(id), 1); return; }
+   if(OnePerMarket && OurPositionOn(sym)) { Print(sym, ": already in a trade, the new signal is skipped (one trade per market)."); GlobalVariableSet(SeenKey(id), 1); return; }
    if(OurPositions() >= MaxOpen) return;
    // netting account: only one position per market, a second signal would merge into it or close it, so skip it
    if(AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING && PositionSelect(sym))
@@ -680,7 +681,7 @@ int OnInit()
    // every time the bot is attached (or its inputs are changed) it asks you to confirm the number of open trades
    {
       string acct = (AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_REAL ? "REAL" : "DEMO") + " account " + (string)AccountInfoInteger(ACCOUNT_LOGIN);
-      int ans = MessageBox("This bot will have up to " + IntegerToString(MaxOpen) + " trades open at the same time (one trade per market).\n\n" + acct + "\nLots: " + DoubleToString(Lots, 2) + " per trade (a market in MarketMap can have its own lots)\n\nAre you OK with " + IntegerToString(MaxOpen) + " open trades?", "EPM Trading Bot", MB_YESNO | MB_ICONQUESTION);
+      int ans = MessageBox("This bot will have up to " + IntegerToString(MaxOpen) + " trades open at the same time" + (OnePerMarket ? " (one trade per market)." : " (EVERY signal is traded, several trades on one market are allowed).") + "\n\n" + acct + "\nLots: " + DoubleToString(Lots, 2) + " per trade (a market in MarketMap can have its own lots)\n\nAre you OK with " + IntegerToString(MaxOpen) + " open trades?", "EPM Trading Bot", MB_YESNO | MB_ICONQUESTION);
       if(ans != IDYES) { Print("EPM robot: not started, you did not confirm ", MaxOpen, " open trades."); return INIT_FAILED; }
    }
    LoadMap();
