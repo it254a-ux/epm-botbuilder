@@ -16,7 +16,7 @@ input string MarketMap      = "US 500=US SP 500;US Tech 100;Wall Street 30;Europ
 input double Lots           = 0.2;                                  // trade size
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
 input int    MaxAgeSeconds  = 180;                                  // ignore signals older than this
-input int    MaxOpen        = 500;                                  // most trades open at once
+input int    MaxOpen        = 35;                                   // most trades open at once
 input int    PollSeconds    = 5;                                    // how often to ask the site
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // used if the site does not send them
 input double FixedTargetPercent = 0;                                // the site's method: take profit at this % move and stop at StopPercent, nothing else. 0 = use the profit ladder instead
