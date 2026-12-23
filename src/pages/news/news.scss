@@ -137,7 +137,10 @@
 
     // ---- header: a card with the title and the live clock
     &__head {
-        position: relative;
+        // stays at the top while the page scrolls under it
+        position: sticky;
+        top: 0;
+        z-index: 6;
         isolation: isolate;
         display: flex;
         flex-wrap: wrap;
@@ -150,7 +153,8 @@
         border: 1px solid var(--nw-line);
         border-radius: 14px;
         background: var(--nw-surface), var(--nw-card);
-        box-shadow: var(--nw-hi), var(--nw-deep);
+        // the second shadow fills the page's padding around the pinned card, so nothing shows through above or beside it
+        box-shadow: var(--nw-hi), var(--nw-deep), 0 -14px 0 16px var(--nw-page);
 
         &::before {
             content: '';
