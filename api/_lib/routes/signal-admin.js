@@ -31,6 +31,20 @@ module.exports = async function handler(req, res) {
             if (typeof body === 'string') {
                 try { body = JSON.parse(body); } catch (e) { body = null; }
             }
+            // The admin page can hand over the market list it fetched itself (when the server's own request is refused by Deriv).
+            if (body && Array.isArray(body.markets)) {
+                const slim = body.markets.filter(x => x && typeof x.underlying_symbol === 'string' && SYMBOL_OK.test(x.underlying_symbol)).slice(0, 1500).map(x => ({
+                    underlying_symbol: x.underlying_symbol, underlying_symbol_name: String(x.underlying_symbol_name || '').slice(0, 80), market: String(x.market || '').slice(0, 40),
+                    market_display_name: String(x.market_display_name || '').slice(0, 60), submarket_display_name: String(x.submarket_display_name || '').slice(0, 60),
+                    exchange_is_open: x.exchange_is_open === 0 ? 0 : 1, is_trading_suspended: x.is_trading_suspended === 1 ? 1 : 0,
+                }));
+                if (!slim.length) { res.status(400).json({ error: 'No markets in the list' }); return; }
+                await sql`CREATE TABLE IF NOT EXISTS app_cache (key TEXT PRIMARY KEY, value TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`;
+                const v = JSON.stringify(slim);
+                await sql`INSERT INTO app_cache (key, value) VALUES ('active_symbols', ${v}) ON CONFLICT (key) DO UPDATE SET value = ${v}, updated_at = now()`;
+                res.status(200).json({ ok: true, saved: slim.length });
+                return;
+            }
             const map = body && body.symbols;
             if (!map || typeof map !== 'object' || Array.isArray(map)) {
                 res.status(400).json({ error: 'Send {"symbols": {"frxEURUSD": true, ...}}' });

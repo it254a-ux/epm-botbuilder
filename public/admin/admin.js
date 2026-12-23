@@ -289,7 +289,23 @@
         keyApi('/api/signal-admin', 'GET').then(function (d) {
             markets = d.markets || []; mainList = d.main || [];
             markets.forEach(function (m) { saved[m.symbol] = !!m.enabled; });
-            if (!markets.length) { empty(list); list.appendChild(h('p', 'muted', d.derivError ? 'Could not reach Deriv: ' + d.derivError : 'No markets returned.')); return; }
+            if (!markets.length) {
+                empty(list); list.appendChild(h('p', 'muted', d.derivError ? 'The server could not reach Deriv (' + d.derivError + '). Trying from this browser instead…' : 'No markets returned.'));
+                if (d.derivError) {
+                    var ws; try { ws = new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public'); } catch (e) { ws = null; }
+                    if (!ws) return;
+                    var tm = setTimeout(function () { try { ws.close(); } catch (e) {} }, 15000);
+                    ws.onopen = function () { ws.send(JSON.stringify({ active_symbols: 'full', req_id: 1 })); };
+                    ws.onmessage = function (ev) {
+                        var m; try { m = JSON.parse(ev.data); } catch (e) { return; } clearTimeout(tm); try { ws.close(); } catch (e) {}
+                        var l = (m.active_symbols || []).filter(function (x) { return x.underlying_symbol; });
+                        if (!l.length) { empty(list); list.appendChild(h('p', 'err', 'Deriv did not send the markets: ' + ((m.error && m.error.message) || 'no list') + '. Try again in a minute.')); return; }
+                        keyApi('/api/signal-admin', 'POST', { markets: l }).then(function () { showSection('signals'); }).catch(function (e) { say(e.message, 'bad'); });
+                    };
+                    ws.onerror = function () { empty(list); list.appendChild(h('p', 'err', 'Could not reach Deriv from this browser either. Try again in a minute.')); };
+                }
+                return;
+            }
             var seen = {}; markets.forEach(function (m) { seen[m.marketName] = 1; });
             Object.keys(seen).sort().forEach(function (g) { quick.appendChild(el('option', { value: 'g:' + g, text: 'Only ' + g })); });
             draw(); drawPerf();
