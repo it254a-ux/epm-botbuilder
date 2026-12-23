@@ -52,16 +52,39 @@ module.exports = async function handler(req, res) {
         const fromEnv = rows.length === 0;
         const on = new Set(fromEnv ? core.readConfig().symbols : rows.filter(r => r.enabled).map(r => r.symbol));
 
+        // The market list is kept in the database for 6 hours (Deriv answers 429 "too many requests" when it is asked too often,
+        // and a fresh server copy has no memory). Deriv is only asked when that copy is old, and an old copy is used if Deriv refuses.
         let active = [];
         let derivError = null;
-        let client = null;
+        let cached = null;
         try {
-            client = await deriv.connect();
-            active = await deriv.getActiveSymbols(client);
-        } catch (err) {
-            derivError = err.message;
-        } finally {
-            if (client) client.close();
+            await sql`CREATE TABLE IF NOT EXISTS app_cache (key TEXT PRIMARY KEY, value TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`;
+            const r = (await sql`SELECT value, updated_at FROM app_cache WHERE key = 'active_symbols' LIMIT 1`)[0];
+            if (r) cached = { list: JSON.parse(r.value), at: new Date(r.updated_at).getTime() };
+        } catch (e) { cached = null; }
+        if (cached && cached.list.length && Date.now() - cached.at < 6 * 3600 * 1000) {
+            active = cached.list;
+        } else {
+            for (let attempt = 0; attempt < 3 && !active.length; attempt++) {
+                if (attempt) await new Promise(r => setTimeout(r, attempt * 1200));
+                let client = null;
+                try {
+                    client = await deriv.connect();
+                    active = await deriv.getActiveSymbols(client);
+                    derivError = null;
+                } catch (err) {
+                    derivError = err.message;
+                    if (!/429|Too Many|rate/i.test(String(err.message))) break;
+                } finally {
+                    if (client) client.close();
+                }
+            }
+            if (active.length) {
+                const slim = active.map(x => ({ underlying_symbol: x.underlying_symbol, underlying_symbol_name: x.underlying_symbol_name, market: x.market, market_display_name: x.market_display_name, submarket_display_name: x.submarket_display_name, exchange_is_open: x.exchange_is_open, is_trading_suspended: x.is_trading_suspended }));
+                try { await sql`INSERT INTO app_cache (key, value) VALUES ('active_symbols', ${JSON.stringify(slim)}) ON CONFLICT (key) DO UPDATE SET value = ${JSON.stringify(slim)}, updated_at = now()`; } catch (e) { /* ignore */ }
+            } else if (cached && cached.list.length) {
+                active = cached.list; derivError = null;
+            }
         }
 
         const markets = active.map(s => ({
