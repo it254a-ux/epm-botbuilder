@@ -76,9 +76,10 @@ module.exports = async function handler(req, res) {
         if (req.method === 'GET') {
             const resource = String(req.query.resource || 'sites');
             if (resource === 'sites') {
+                await S.ensureDesignColumn(sql);
                 const rows = await sql`
                     SELECT s.id, s.domain, s.name, s.plan, s.status, s.custom_domain_requested, s.commission_rate_override,
-                           s.primary_color, s.font, s.logo_url, s.about, s.whatsapp, s.phone, s.support_email, s.telegram,
+                           s.primary_color, s.font, s.design, s.logo_url, s.about, s.whatsapp, s.phone, s.support_email, s.telegram,
                            s.created_at, o.email AS owner_email, o.name AS owner_name
                     FROM sites s LEFT JOIN owners o ON o.id = s.owner_id
                     ORDER BY s.created_at DESC LIMIT 500
@@ -247,6 +248,7 @@ module.exports = async function handler(req, res) {
             }
 
             case 'update_site': {
+                await S.ensureDesignColumn(sql);
                 const site = await getSite();
                 if (!site) return send(res, 404, { error: 'Site not found.' });
                 const checked = S.validateSiteInput(body, { allowDomain: true });
@@ -256,7 +258,7 @@ module.exports = async function handler(req, res) {
                     await sql`
                         UPDATE sites SET
                             name = COALESCE(${n(v.name)}, name), domain = COALESCE(${n(v.domain)}, domain),
-                            primary_color = COALESCE(${n(v.primary_color)}, primary_color), font = COALESCE(${n(v.font)}, font),
+                            primary_color = COALESCE(${n(v.primary_color)}, primary_color), font = COALESCE(${n(v.font)}, font), design = COALESCE(${n(v.design)}, design),
                             logo_url = COALESCE(${n(v.logo_url)}, logo_url), about = COALESCE(${n(v.about)}, about),
                             vision = COALESCE(${n(v.vision)}, vision), mission = COALESCE(${n(v.mission)}, mission),
                             whatsapp = COALESCE(${n(v.whatsapp)}, whatsapp), phone = COALESCE(${n(v.phone)}, phone),

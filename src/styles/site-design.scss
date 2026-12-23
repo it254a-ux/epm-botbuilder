@@ -1,0 +1,75 @@
+// Turns the choices written by src/utils/site-design.ts into a look. Every rule starts with
+// html[data-design], so nothing changes on the platform's own site (it has no data-design).
+html[data-design] {
+    --d-pad: 1.4rem;
+    --d-line: color-mix(in srgb, currentColor 22%, transparent);
+
+    &[data-d-density='compact'] { --d-pad: 0.9rem; }
+    &[data-d-density='airy'] { --d-pad: 2rem; }
+
+    // Headings use the site's own heading font.
+    h1, h2, h3,
+    .page-cards__title,
+    .page-card__title,
+    .dc-tabs__item--main__tabs .dc-text {
+        font-family: var(--d-head-font);
+        font-weight: var(--d-head-weight);
+        letter-spacing: var(--d-head-track);
+        text-transform: var(--d-head-case);
+    }
+
+    // Cards ----------------------------------------------------------------
+    .page-card,
+    .dc-dialog__dialog,
+    .dc-modal {
+        border-radius: var(--d-radius);
+        padding: var(--d-pad);
+        transition: transform 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
+    }
+    .dc-dialog__dialog, .dc-modal { padding: 0; }
+    .page-card:nth-child(even) { --card-accent: var(--d-accent2); }
+    .page-card:nth-child(3n) { --card-accent: color-mix(in srgb, var(--brand-primary) 55%, var(--d-accent2)); }
+    .dc-btn, .dc-input, .dc-dropdown__display { border-radius: var(--d-radius-sm); }
+
+    &[data-d-card='flat'] .page-card { border: 0; box-shadow: none; background: color-mix(in srgb, currentColor 7%, transparent); }
+    &[data-d-card='outline'] .page-card { border: 1px solid var(--d-line); box-shadow: none; background: transparent; }
+    &[data-d-card='glass'] .page-card { border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.07); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18); }
+    &[data-d-card='raised'] .page-card { border: 0; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.26); }
+    &[data-d-card='hard'] .page-card { border: 2px solid currentColor; box-shadow: 5px 5px 0 var(--d-accent2); background: transparent; }
+    &[data-d-card='ghost'] .page-card { border: 0; border-bottom: 1px solid var(--d-line); border-radius: 0; box-shadow: none; background: transparent; }
+
+    &[data-d-motion='calm'] .page-card:hover { transform: translateY(-3px); }
+    &[data-d-motion='snappy'] .page-card { transition-duration: 0.1s; }
+    &[data-d-motion='snappy'] .page-card:hover { transform: translate(-2px, -2px); }
+
+    // Tabs -----------------------------------------------------------------
+    .dc-tabs__item--main__tabs { transition: background 0.2s ease, color 0.2s ease; }
+    &[data-d-tabs='pill'] .dc-tabs__item--main__tabs { border-radius: 999px; }
+    &[data-d-tabs='pill'] .dc-tabs__item--main__tabs.dc-tabs__item--active { background: var(--brand-primary); color: #fff; }
+    &[data-d-tabs='block'] .dc-tabs__item--main__tabs { border-radius: var(--d-radius-sm); }
+    &[data-d-tabs='block'] .dc-tabs__item--main__tabs.dc-tabs__item--active { background: color-mix(in srgb, var(--brand-primary) 22%, transparent); box-shadow: inset 0 -3px 0 var(--brand-primary); }
+    &[data-d-tabs='dot'] .dc-tabs__item--main__tabs.dc-tabs__item--active::after { content: ''; display: block; width: 6px; height: 6px; margin: 2px auto 0; border-radius: 50%; background: var(--d-accent2); }
+    &[data-d-tabs='pill'] .dc-tabs__active-line,
+    &[data-d-tabs='block'] .dc-tabs__active-line,
+    &[data-d-tabs='dot'] .dc-tabs__active-line { display: none; }
+
+    // Header ---------------------------------------------------------------
+    &[data-d-header='line'] .app-header { border-bottom: 1px solid var(--d-line); box-shadow: none; }
+    &[data-d-header='solid'] .app-header { border-bottom: 3px solid var(--brand-primary); }
+    &[data-d-header='glass'] .app-header { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); background: color-mix(in srgb, var(--general-main-1, #0e1420) 72%, transparent); border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+    &[data-d-header='float'] .app-header { border-radius: 0 0 var(--d-radius) var(--d-radius); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); }
+
+    // Background pattern ----------------------------------------------------
+    body::before {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+    }
+    &[data-d-bg='grid'] body::before { background-image: linear-gradient(color-mix(in srgb, var(--brand-primary) 10%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--brand-primary) 10%, transparent) 1px, transparent 1px); background-size: 34px 34px; }
+    &[data-d-bg='glow'] body::before { background: radial-gradient(60rem 30rem at 15% -5%, color-mix(in srgb, var(--brand-primary) 24%, transparent), transparent 60%); }
+    &[data-d-bg='dots'] body::before { background-image: radial-gradient(color-mix(in srgb, var(--brand-primary) 22%, transparent) 1.2px, transparent 1.4px); background-size: 22px 22px; }
+    &[data-d-bg='stripes'] body::before { background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--d-accent2) 14%, transparent) 0 1px, transparent 1px 16px); }
+    &[data-d-bg='mesh'] body::before { background: radial-gradient(40rem 26rem at 10% 0%, color-mix(in srgb, var(--brand-primary) 26%, transparent), transparent 60%), radial-gradient(40rem 26rem at 95% 15%, color-mix(in srgb, var(--d-accent2) 26%, transparent), transparent 60%); }
+}

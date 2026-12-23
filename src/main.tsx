@@ -1,3 +1,4 @@
+import { applySiteDesign } from './utils/site-design';
 import { configure } from 'mobx';
 import ReactDOM from 'react-dom/client';
 import { AuthWrapper } from './app/AuthWrapper';
@@ -74,6 +75,7 @@ loadSiteSettings().then(async settings => {
     applyFaviconFromLogo();
     applyBrandFontFromConfig();
     applyPrimaryColorFromConfig();
+    applySiteDesign();
 
     root.render(<AuthWrapper />);
     startAccountAlias();

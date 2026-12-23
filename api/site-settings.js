@@ -1,6 +1,6 @@
 const { getDb } = require('./_lib/db');
 const { getFlag, getAccounts, getDisplay, DEFAULT_ACCOUNTS, DEFAULT_DISPLAY } = require('./_lib/app-flags');
-const { normalizeHost, parsePlatformHosts, decide, isLocalHost } = require('./_lib/site-settings');
+const { normalizeHost, parsePlatformHosts, decide, isLocalHost, ensureDesignColumn } = require('./_lib/site-settings');
 
 // GET /api/site-settings
 // Public. Returns the branding + support contacts for the domain being visited.
@@ -109,10 +109,11 @@ module.exports = async function handler(req, res) {
     let row = null;
     try {
         const sql = getDb();
+        await ensureDesignColumn(sql);
         const candidates = host.startsWith('www.') ? [host, host.slice(4)] : [host, `www.${host}`];
         const rows = await sql`
             SELECT domain, name, primary_color, font, logo_url, whatsapp, phone,
-                   support_email, telegram, status, plan, about, vision, mission
+                   support_email, telegram, status, plan, about, vision, mission, design
             FROM sites
             WHERE domain = ANY(${candidates})
             LIMIT 1

@@ -26,6 +26,8 @@ export type TSite = {
     name: string;
     primary_color: string;
     font: string;
+    /** Chosen design: a preset name, "preset:seed" or "auto:seed". Blank = made automatically from the domain. */
+    design?: string;
     logo_url: string;
     contacts: TSiteContacts;
 };

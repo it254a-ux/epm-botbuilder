@@ -811,13 +811,21 @@
                 var form = h('div', 'adm-editgrid'); form.style.display = 'none';
                 var inputs = {}; var fmsg = h('p', 'adm-msg');
                 LOOK_FIELDS.forEach(function (f) { var inp = el('input', { type: 'text', placeholder: f[1] }); inp.value = s[f[0]] || ''; inputs[f[0]] = inp; form.appendChild(h('label', 'adm-fld', null, [h('span', 'muted', f[1]), inp])); });
+                var DES = [['auto', 'Automatic (made from the site)'], ['atelier', 'Atelier: serif, calm, outlined'], ['terminal', 'Terminal: mono, sharp, grid'], ['aurora', 'Aurora: glass, glowing, rounded'], ['bold', 'Bold: heavy, hard shadows'], ['soft', 'Soft: pastel, airy, raised'], ['midnight', 'Midnight: dark, minimal, glow'], ['editorial', 'Editorial: magazine, hairlines'], ['sport', 'Sport: condensed, energetic']];
+                var cur = s.design || 'auto', dsel = el('select', {}, DES.map(function (o) { var op = el('option', { value: o[0], text: o[1] }); return op; }));
+                if (!DES.some(function (o) { return o[0] === cur; })) dsel.appendChild(el('option', { value: cur, text: 'Shuffled (' + cur + ')' }));
+                dsel.value = cur; inputs.design = dsel;
+                var shuffle = btn('🎲 Shuffle design', 'b-info', function () {
+                    var seed = Math.random().toString(36).slice(2, 8), v = 'auto:' + seed;
+                    dsel.appendChild(el('option', { value: v, text: 'Shuffled (' + seed + ')' })); dsel.value = v; });
+                form.appendChild(h('label', 'adm-fld adm-fld-wide', null, [h('span', 'muted', 'Design of this site: layout feel, cards, tabs, header, background and heading font'), h('div', 'adm-row', null, [dsel, shuffle])]));
                 var about = el('input', { type: 'text', placeholder: 'About the site' }); about.value = s.about || ''; inputs.about = about; form.appendChild(h('label', 'adm-fld adm-fld-wide', null, [h('span', 'muted', 'About the site'), about]));
                 form.appendChild(h('div', 'adm-row adm-fld-wide', null, [btn('Save details', 'b-ok', function () {
-                    var body = { action: 'update_site', site_id: s.id }; Object.keys(inputs).forEach(function (k) { var v = inputs[k].value.trim(); if (v && v !== (s[k] || '')) body[k] = v; });
+                    var body = { action: 'update_site', site_id: s.id }; Object.keys(inputs).forEach(function (k) { var v = inputs[k].value.trim(); if (v && v !== (s[k] || (k === 'design' ? 'auto' : ''))) body[k] = v; });
                     if (Object.keys(body).length === 2) { fmsg.textContent = 'Nothing changed.'; return; }
                     api('/api/admin', 'POST', body).then(function (r) { if (r.error) { fmsg.textContent = r.error + (r.fields ? ' ' + Object.keys(r.fields).map(function (k) { return k + ': ' + r.fields[k]; }).join(' · ') : ''); fmsg.className = 'adm-msg bad'; } else { resCache = {}; load(); } }); }), btn('Close', 'b-ghost', function () { form.style.display = 'none'; }), fmsg]));
                 list.appendChild(h('div', 'adm-item adm-look', null, [logo, h('div', 'adm-main', null, [
-                    h('div', 'adm-name', null, [h('span', null, s.name), pc ? el('span', { class: 'adm-swatch', style: 'background:' + pc, title: pc }) : h('span', 'pill pending', 'no colour'), s.font ? h('span', 'pill plan', s.font) : null, h('span', 'pill ' + (n === 8 ? 'active' : 'pending'), n + ' of 8 filled')]),
+                    h('div', 'adm-name', null, [h('span', null, s.name), pc ? el('span', { class: 'adm-swatch', style: 'background:' + pc, title: pc }) : h('span', 'pill pending', 'no colour'), s.font ? h('span', 'pill plan', s.font) : null, h('span', 'pill share', 'design: ' + (s.design || 'auto')), h('span', 'pill ' + (n === 8 ? 'active' : 'pending'), n + ' of 8 filled')]),
                     h('div', 'adm-meta', s.domain), h('div', 'adm-meta', contacts.length ? contacts.join(' · ') : 'No contact details yet'), h('div', 'adm-meter', null, [el('i', { style: 'width:' + (n * 12.5) + '%' })])]),
                     h('div', 'adm-actions', null, [btn('✎ Edit details', 'b-info', function () { form.style.display = form.style.display === 'none' ? '' : 'none'; })]), form]));
             });

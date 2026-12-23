@@ -29,6 +29,23 @@ function sanitizeColor(v) {
     return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : '';
 }
 
+// A site's design: a preset name, optionally with a shuffle seed ("aurora" or "aurora:k3x9"), or "auto:seed".
+const DESIGN_PRESETS = ['atelier', 'terminal', 'aurora', 'bold', 'soft', 'midnight', 'editorial', 'sport'];
+function sanitizeDesign(v) {
+    const t = String(v == null ? '' : v).trim().toLowerCase();
+    const m = /^(auto|[a-z]{3,12})(?::([a-z0-9]{1,12}))?$/.exec(t);
+    if (!m) return '';
+    if (m[1] !== 'auto' && !DESIGN_PRESETS.includes(m[1])) return '';
+    return m[2] ? m[1] + ':' + m[2] : m[1];
+}
+// Adds the column the first time it is needed (safe to run again).
+let designColumnReady = false;
+async function ensureDesignColumn(sql) {
+    if (designColumnReady) return;
+    try { await sql`ALTER TABLE sites ADD COLUMN IF NOT EXISTS design TEXT`; } catch (e) { /* already there */ }
+    designColumnReady = true;
+}
+
 function sanitizeFont(v) {
     const s = clean(v);
     return SUPPORTED_FONTS.includes(s) ? s : '';
@@ -113,6 +130,7 @@ function validateSiteInput(input, { requireName = false, requireDomain = false, 
     }
     optional('primary_color', sanitizeColor, 'Colour (use #rrggbb)');
     optional('font', sanitizeFont, 'Font');
+    if (has('design')) value.design = sanitizeDesign(input.design);
     optional('logo_url', sanitizeLogoUrl, 'Logo URL (must start with https://)');
     optional('about', sanitizeText, 'About text (max 1500 characters)');
     optional('vision', sanitizeText, 'Vision text (max 1500 characters)');
@@ -146,6 +164,7 @@ function toPublicSite(row) {
         name: sanitizeName(row.name),
         primary_color: sanitizeColor(row.primary_color),
         font: sanitizeFont(row.font),
+        design: sanitizeDesign(row.design),
         logo_url: sanitizeLogoUrl(row.logo_url),
         about: sanitizeText(row.about),
         vision: sanitizeText(row.vision),
@@ -191,7 +210,7 @@ function decide({ host, row, platformHosts }) {
 }
 
 module.exports = {
-    SUPPORTED_FONTS,
+    SUPPORTED_FONTS, DESIGN_PRESETS, sanitizeDesign, ensureDesignColumn,
     sanitizeName, sanitizeColor, sanitizeFont, sanitizeLogoUrl,
     sanitizeWhatsapp, sanitizePhone, sanitizeEmail, sanitizeTelegram,
     sanitizeDomain, sanitizeSubdomain, sanitizeText, validateSiteInput, toPublicSite,
