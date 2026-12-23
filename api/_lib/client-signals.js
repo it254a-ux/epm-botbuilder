@@ -44,10 +44,25 @@ async function ensureTables(sql) {
     await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS liq DOUBLE PRECISION`;
     await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS sweep DOUBLE PRECISION`;
     await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS sweep_time BIGINT`;
+    // the Telegram message of the signal (results are sent as replies under it) and the results already announced
+    await sql`ALTER TABLE client_signals ADD COLUMN IF NOT EXISTS tg_message_id BIGINT`;
+    await sql`CREATE TABLE IF NOT EXISTS client_signal_events (ekey TEXT PRIMARY KEY, created_at BIGINT NOT NULL)`;
     prepared.add(sql);
 }
 
 const num = v => (typeof v === 'number' ? v : Number(v));
+
+/** The candles the robot sends for the chart picture: [[time, open, high, low, close], ...] (at most 120). Bad rows are dropped. */
+function cleanCandles(v) {
+    if (!Array.isArray(v)) return [];
+    const out = [];
+    for (const c of v.slice(-120)) {
+        if (!Array.isArray(c) || c.length < 5) continue;
+        const r = c.slice(0, 5).map(Number);
+        if (r.every(Number.isFinite) && r[2] >= r[3]) out.push(r);
+    }
+    return out;
+}
 
 /** Checks and saves one signal posted by the robot. Returns { ok, error }. */
 async function saveSignal(sql, body, now) {
@@ -81,7 +96,7 @@ async function saveSignal(sql, body, now) {
     `;
     await sql`DELETE FROM client_signals WHERE created_at < ${now - KEEP_SECONDS}`;
     // inserted = false when the robot posts the same signal again (its retry), so Telegram is told only once
-    return { ok: true, inserted: !had.length, signal: { id, name, side, entry, stop, target, tf, createdAt: now } };
+    return { ok: true, inserted: !had.length, signal: { id, name, side, entry, stop, target, tf, createdAt: now }, plan, candles: cleanCandles(b.candles) };
 }
 
 /** The signals a client may take (the last 15 minutes), oldest first. */
@@ -200,6 +215,79 @@ async function admin(sql, body, now) {
     return { ok: false, error: 'action must be add, off, on, remove, list or signals' };
 }
 
+const EVENT_KINDS = ['STOP', 'LOCKED', 'LADDER', 'TARGET'];
+
+/**
+ * Checks one result posted by the robot (a stop, a locked profit, a ladder step, a take profit) and remembers it,
+ * so the same result is announced only once. Returns { ok, error, announce, signal, event, candles, replyTo }.
+ */
+async function saveEvent(sql, body, now) {
+    const b = body && typeof body === 'object' ? body : {};
+    const id = String(b.id || '');
+    const kind = String(b.kind || '').toUpperCase();
+    const pct = b.pct == null || b.pct === '' ? 0 : num(b.pct);
+    if (!id || id.length > 120) return { ok: false, error: 'id is missing or too long' };
+    if (!EVENT_KINDS.includes(kind)) return { ok: false, error: 'kind must be STOP, LOCKED, LADDER or TARGET' };
+    if (!Number.isFinite(pct) || Math.abs(pct) > 100) return { ok: false, error: 'pct must be a number' };
+    await ensureTables(sql);
+    const rows = await sql`SELECT id, name, side, entry, stop_loss, target, tf, created_at, tg_message_id, zone_top, zone_bottom, zone_start FROM client_signals WHERE id = ${id}`;
+    if (!rows.length) return { ok: true, announce: false, why: 'unknown signal' };
+    const r = rows[0];
+    const ekey = `${id}|${kind}|${pct.toFixed(2)}`;
+    const had = await sql`SELECT ekey FROM client_signal_events WHERE ekey = ${ekey}`;
+    if (had.length) return { ok: true, announce: false, why: 'already announced' };
+    await sql`INSERT INTO client_signal_events (ekey, created_at) VALUES (${ekey}, ${now}) ON CONFLICT (ekey) DO NOTHING`;
+    await sql`DELETE FROM client_signal_events WHERE created_at < ${now - KEEP_SECONDS}`;
+    const sig = { id, name: r.name, side: r.side, entry: Number(r.entry), stop: Number(r.stop_loss), target: Number(r.target), tf: Number(r.tf), createdAt: Number(r.created_at) };
+    const buy = sig.side === 'BUY';
+    // the price of the locked level / the stop: the entry moved by pct % in the trade's direction
+    const price = sig.entry * (1 + ((buy ? 1 : -1) * pct) / 100);
+    return {
+        ok: true,
+        announce: true,
+        signal: sig,
+        event: { kind, pct, price: kind === 'TARGET' ? sig.target : price },
+        candles: cleanCandles(b.candles),
+        replyTo: r.tg_message_id == null ? null : Number(r.tg_message_id),
+        signalTime: Math.round(num(b.signalTime) || 0),
+        eventTime: Math.round(num(b.time) || 0),
+    };
+}
+
+async function setTelegramId(sql, id, messageId) {
+    if (!messageId) return;
+    await ensureTables(sql);
+    await sql`UPDATE client_signals SET tg_message_id = ${Number(messageId)} WHERE id = ${id}`;
+}
+
+/** The Telegram / WhatsApp text for a result of one signal (Telegram HTML). */
+function formatEvent(sig, ev) {
+    const { escapeHtml, gmtStamp } = require('./signals-core');
+    const { px } = require('./engine');
+    const buy = sig.side === 'BUY';
+    const sgn = n => `${n > 0 ? '+' : ''}${n.toFixed(2)}%`;
+    const head = {
+        TARGET: `✅ <b>TAKE PROFIT HIT</b>: ${escapeHtml(sig.name)} ${sig.side}`,
+        STOP: `🛑 <b>STOPPED</b>: ${escapeHtml(sig.name)} ${sig.side}`,
+        LOCKED: `🔒 <b>CLOSED IN PROFIT</b>: ${escapeHtml(sig.name)} ${sig.side}`,
+        LADDER: `📈 <b>LADDER STEP</b>: ${escapeHtml(sig.name)} ${sig.side}`,
+    }[ev.kind];
+    const lines = [head, '', `🎯 Entry: <code>${px(sig.entry)}</code>`];
+    if (ev.kind === 'TARGET') lines.push(`✅ Take profit reached: <code>${px(sig.target)}</code>`);
+    else if (ev.kind === 'STOP') lines.push(`🛑 Stopped at: <code>${px(ev.price)}</code> (${sgn(ev.pct)})`);
+    else if (ev.kind === 'LOCKED') lines.push(`🔒 Closed at: <code>${px(ev.price)}</code> (${sgn(ev.pct)} locked)`);
+    else lines.push(`🔒 Profit locked: ${sgn(ev.pct)}, stop moved up to <code>${px(ev.price)}</code>`);
+    lines.push(`🕒 ${gmtStamp(Math.floor(Date.now() / 1000))}`, '', '⚠️ Signals only, not financial advice.');
+    return lines.join('\n');
+}
+
+const EVENT_LOOK = {
+    TARGET: { title: 'TAKE PROFIT HIT', color: '#22c55e', lockLabel: '' },
+    STOP: { title: 'STOPPED', color: '#ef4444', lockLabel: 'STOPPED AT' },
+    LOCKED: { title: 'CLOSED IN PROFIT', color: '#fbbf24', lockLabel: 'CLOSED AT' },
+    LADDER: { title: 'LADDER STEP: PROFIT LOCKED', color: '#fbbf24', lockLabel: 'LOCKED' },
+};
+
 /** The Telegram / WhatsApp text for one signal of the MT5 robot (Telegram HTML). */
 function formatTelegram(sig) {
     const { escapeHtml, timeframeLabel, gmtStamp } = require('./signals-core');
@@ -220,4 +308,4 @@ function formatTelegram(sig) {
     ].join('\n');
 }
 
-module.exports = { formatTelegram, ensureTables, saveSignal, listSignals, checkCode, admin, newCode };
+module.exports = { cleanCandles, saveEvent, setTelegramId, formatEvent, EVENT_LOOK, formatTelegram, ensureTables, saveSignal, listSignals, checkCode, admin, newCode };

@@ -9,6 +9,9 @@
 const { getDb } = require('../db');
 const mailbox = require('../client-signals');
 const { authorised } = require('../signals-auth');
+const deliver = require('../mt5-deliver');
+
+const telegramOn = () => String(process.env.MT5_TELEGRAM || '').toLowerCase() !== 'off' && !!process.env.TELEGRAM_BOT_TOKEN && !!process.env.TELEGRAM_CHAT_ID;
 
 function codeFrom(req) {
     const headers = req.headers || {};
@@ -47,24 +50,22 @@ module.exports = async function handler(req, res) {
         if (typeof body === 'string') {
             try { body = JSON.parse(body); } catch { body = {}; }
         }
+        if (body && body.action === 'result') {
+            // a stop / take profit / ladder step of a signal: announced once, as a reply under the signal's message
+            const ev = await mailbox.saveEvent(sql, body, now);
+            if (ev.ok && ev.announce && telegramOn()) await deliver.sendResult(sql, ev);
+            res.status(ev.ok ? 200 : 400).json({ ok: ev.ok, error: ev.error, announced: !!(ev.ok && ev.announce) });
+            return;
+        }
         if (body && body.action) {
             const out = await mailbox.admin(sql, body, now);
             res.status(out.ok ? 200 : 400).json(out);
             return;
         }
         const out = await mailbox.saveSignal(sql, body, now);
-        // a new signal also goes to your Telegram channel (and the WhatsApp relay, if it is on). Never lets a failure here stop the mailbox.
-        // Set MT5_TELEGRAM=off to switch this off.
-        if (out.ok && out.inserted && String(process.env.MT5_TELEGRAM || '').toLowerCase() !== 'off' && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
-            try {
-                const { sendTelegram } = require('../telegram');
-                // wait for Telegram, but never so long that your robot's 3 second wait runs out
-                await Promise.race([
-                    sendTelegram(mailbox.formatTelegram(out.signal)).catch(e => console.error('client-signals telegram:', e && e.message)),
-                    new Promise(r => setTimeout(r, 2200)),
-                ]);
-            } catch (e) { console.error('client-signals telegram:', e && e.message); }
-        }
+        // a new signal also goes to your Telegram channel and the WhatsApp relay, with a chart picture (text only if the picture fails).
+        // Never lets a failure here stop the mailbox. Set MT5_TELEGRAM=off to switch this off.
+        if (out.ok && out.inserted && telegramOn()) await deliver.sendSignal(sql, out);
         res.status(out.ok ? 200 : 400).json({ ok: out.ok, error: out.error });
     } catch (err) {
         console.error('client-signals error:', err);

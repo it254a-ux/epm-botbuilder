@@ -2217,6 +2217,9 @@ struct Trk
    bool   fixedDone;  string fixedRes;  long fixedAt;
    bool   ladDone;    double ladRes;    long ladAt;
    string shadow;       // "" = a sent signal; otherwise the reason it was skipped (followed quietly)
+   string id;           // the signal's id on your site (set only when it was posted to the client mailbox: then its results are announced too)
+   double sentLock;     // the ladder step already announced
+   bool   sentTp, sentEnd;   // take profit / stop already announced
 };
 Trk g_trk[];
 
@@ -2232,7 +2235,7 @@ void PendingSave()
       FileWriteString(h, g_trk[i].name + "|" + g_trk[i].sym + "|" + g_trk[i].tf + "|" + (g_trk[i].buy ? "1" : "0") + "|" + DoubleToString(g_trk[i].entry, 8) + "|" + DoubleToString(g_trk[i].stop, 8) + "|" +
                        DoubleToString(g_trk[i].target, 8) + "|" + IntegerToString(g_trk[i].digits) + "|" + IntegerToString(g_trk[i].start) + "|" + IntegerToString(g_trk[i].scanned) + "|" +
                        DoubleToString(g_trk[i].maxFav, 8) + "|" + DoubleToString(g_trk[i].lockPct, 8) + "|" + (g_trk[i].fixedDone ? "1" : "0") + "|" + g_trk[i].fixedRes + "|" + IntegerToString(g_trk[i].fixedAt) + "|" +
-                       (g_trk[i].ladDone ? "1" : "0") + "|" + DoubleToString(g_trk[i].ladRes, 8) + "|" + IntegerToString(g_trk[i].ladAt) + "|" + g_trk[i].shadow + "\r\n");
+                       (g_trk[i].ladDone ? "1" : "0") + "|" + DoubleToString(g_trk[i].ladRes, 8) + "|" + IntegerToString(g_trk[i].ladAt) + "|" + g_trk[i].shadow + "|" + g_trk[i].id + "\r\n");
    FileClose(h);
 }
 
@@ -2268,6 +2271,9 @@ void PendingLoad()
       string sh = (ArraySize(p) > 18) ? p[18] : "";
       StringTrimRight(sh);
       g_trk[k].shadow = sh;
+      g_trk[k].id = (ArraySize(p) > 19) ? p[19] : "";
+      StringTrimRight(g_trk[k].id);
+      g_trk[k].sentLock = 0; g_trk[k].sentTp = false; g_trk[k].sentEnd = false;     // after a restart the site is told again; it announces each result only once
       SymbolSelect(g_trk[k].sym, true);
       got++;
    }
@@ -2299,6 +2305,7 @@ void TrackAdd(string tfName, bool buy, double entry, double stop, double target,
    g_trk[k].fixedDone = false; g_trk[k].fixedRes = ""; g_trk[k].fixedAt = 0;
    g_trk[k].ladDone = false; g_trk[k].ladRes = 0; g_trk[k].ladAt = 0;
    g_trk[k].shadow = shadow;
+   g_trk[k].id = ""; g_trk[k].sentLock = 0; g_trk[k].sentTp = false; g_trk[k].sentEnd = false;
    PendingSave();
 }
 
@@ -2324,8 +2331,82 @@ void TrackWrite(int i, bool unsettled)
    FileClose(h);
 }
 
+//--- results of a signal go to your site (and from there to Telegram / WhatsApp with a chart picture) ---
+long GmtOffset() { return (long)MathRound(((double)TimeGMT() - (double)TimeCurrent()) / 900.0) * 900; }   // gmt = server + offset
+
+// the last candles as [[gmt time, open, high, low, close], ...] for the chart picture (oldest first)
+string CandlesJson(string sym, ENUM_TIMEFRAMES per, datetime from, int maxBars, int digits)
+{
+   MqlRates rt[];
+   int n = (from > 0) ? CopyRates(sym, per, from, TimeCurrent(), rt) : CopyRates(sym, per, 0, maxBars, rt);
+   if(n <= 0) return "[]";
+   long off = GmtOffset();
+   int first = MathMax(0, n - maxBars);
+   string o = "[";
+   for(int b = first; b < n; b++)
+      o += (b > first ? "," : "") + "[" + IntegerToString((long)rt[b].time + off) + "," + DoubleToString(rt[b].open, digits) + "," + DoubleToString(rt[b].high, digits) + "," + DoubleToString(rt[b].low, digits) + "," + DoubleToString(rt[b].close, digits) + "]";
+   return o + "]";
+}
+
+ENUM_TIMEFRAMES PeriodOfSecs(int secs)
+{
+   switch(secs) { case 60: return PERIOD_M1; case 300: return PERIOD_M5; case 900: return PERIOD_M15; case 1800: return PERIOD_M30; case 3600: return PERIOD_H1; case 14400: return PERIOD_H4; }
+   return PERIOD_M15;
+}
+
+// kind: STOP, LOCKED (closed in profit by the ladder), LADDER (a new step reached), TARGET. true = the site answered
+uint g_noteBlock = 0;                                                       // after a failed post the site is left alone for a minute (the robot is not held up)
+
+bool PostResult(int i, string kind, double pct, long at)
+{
+   long off = GmtOffset();
+   string body = "{\"action\":\"result\",\"id\":\"" + JsonText(g_trk[i].id) + "\",\"kind\":\"" + kind + "\",\"pct\":" + DoubleToString(pct, 2) +
+                 ",\"time\":" + IntegerToString(at + off) + ",\"signalTime\":" + IntegerToString(g_trk[i].start + off) +
+                 ",\"candles\":" + CandlesJson(g_trk[i].sym, PERIOD_M5, (datetime)(g_trk[i].start - 45 * 300), 100, g_trk[i].digits) + "}";
+   char post[], res[];
+   string rh;
+   int n = StringToCharArray(body, post, 0, WHOLE_ARRAY, CP_UTF8);
+   ArrayResize(post, n - 1);
+   ResetLastError();
+   int http = WebRequest("POST", SiteUrl + "/api/client-signals", "Content-Type: application/json\r\nAuthorization: Bearer " + SignalsKey + "\r\n", 8000, post, res, rh);
+   if(http == 200) { Print("Result sent: ", g_trk[i].name, " ", kind, " ", DoubleToString(pct, 2), "%"); return true; }
+   Print("Result NOT sent (", g_trk[i].name, " ", kind, "): the site answered ", http, " (MT5 error ", GetLastError(), "). Will try again.");
+   if(http != 400) g_noteBlock = GetTickCount() + 60000;
+   return http == 400;                                                      // a refused result will not get better by trying again
+}
+
+// tells the site what happened to one signal; at most `budget` posts per call so the robot is never held up for long. true = nothing left to tell
+bool NotifyResults(int i, int &budget)
+{
+   if(!ClientFeed || SignalsKey == "" || g_trk[i].shadow != "" || g_trk[i].id == "") return true;
+   if(g_noteBlock != 0 && GetTickCount() < g_noteBlock) return false;
+   if(g_trk[i].fixedDone && g_trk[i].fixedRes == "TARGET hit" && !g_trk[i].sentTp && budget > 0)
+   {
+      budget--;
+      if(PostResult(i, "TARGET", 0, g_trk[i].fixedAt)) g_trk[i].sentTp = true;
+   }
+   if(g_trk[i].ladDone)
+   {
+      if(!g_trk[i].sentEnd && budget > 0)
+      {
+         budget--;
+         if(PostResult(i, g_trk[i].ladRes > 0 ? "LOCKED" : "STOP", g_trk[i].ladRes, g_trk[i].ladAt)) g_trk[i].sentEnd = true;
+      }
+   }
+   else if(g_trk[i].lockPct > g_trk[i].sentLock + 1e-9 && budget > 0)
+   {
+      budget--;
+      double lv = g_trk[i].lockPct;
+      if(PostResult(i, "LADDER", lv, (long)TimeCurrent())) g_trk[i].sentLock = lv;
+   }
+   bool tpDone = !(g_trk[i].fixedDone && g_trk[i].fixedRes == "TARGET hit") || g_trk[i].sentTp;
+   bool endDone = !g_trk[i].ladDone || g_trk[i].sentEnd;
+   return tpDone && endDone;
+}
+
 void TrackUpdate()
 {
+   int budget = 3;
    bool dirty = false;                                      // something changed: save the list
    for(int i = ArraySize(g_trk) - 1; i >= 0; i--)
    {
@@ -2362,9 +2443,10 @@ void TrackUpdate()
          if(g_trk[i].fixedDone && g_trk[i].ladDone) break;
       }
       if(wasF != g_trk[i].fixedDone || wasL != g_trk[i].ladDone || wasLock != g_trk[i].lockPct) dirty = true;
+      bool toldAll = NotifyResults(i, budget);
       bool both = g_trk[i].fixedDone && g_trk[i].ladDone;
       bool old  = ((long)TimeCurrent() - g_trk[i].start) > 2 * 86400;
-      if(both || old)
+      if((both && toldAll) || old)
       {
          TrackWrite(i, old && !both);
          for(int k = i; k < ArraySize(g_trk) - 1; k++) g_trk[k] = g_trk[k + 1];
@@ -2484,9 +2566,9 @@ string JsonText(string s)
    return s;
 }
 
-void PostClientSignal(string id, SmcResult &r, int tfSecs)
+bool PostClientSignal(string id, SmcResult &r, int tfSecs)
 {
-   if(SignalsKey == "") { static bool warned = false; if(!warned) { warned = true; Print("Client mailbox: enter SignalsKey in the robot's inputs, or set ClientFeed to false."); } return; }
+   if(SignalsKey == "") { static bool warned = false; if(!warned) { warned = true; Print("Client mailbox: enter SignalsKey in the robot's inputs, or set ClientFeed to false."); } return false; }
    long off = (long)MathRound(((double)TimeGMT() - (double)TimeCurrent()) / 900.0) * 900;   // server time to GMT: gmt = server + off
    string body = "{\"id\":\"" + JsonText(id) + "\",\"name\":\"" + JsonText(g_name) + "\",\"side\":\"" + (r.isBuy ? "BUY" : "SELL") + "\",\"entry\":" + DoubleToString(r.entry, g_digits) +
                  ",\"stop\":" + DoubleToString(r.stopLoss, g_digits) + ",\"target\":" + DoubleToString(r.takeProfit, g_digits) + ",\"tf\":" + IntegerToString(tfSecs) +
@@ -2495,7 +2577,9 @@ void PostClientSignal(string id, SmcResult &r, int tfSecs)
                  ",\"zoneTop\":" + DoubleToString(r.zoneTop, g_digits) + ",\"zoneBottom\":" + DoubleToString(r.zoneBottom, g_digits) + ",\"zoneStart\":" + IntegerToString(r.zoneStartTime + off) +
                  ",\"bosLevel\":" + DoubleToString(r.bosLevel, g_digits) + ",\"bosFrom\":" + IntegerToString(r.bosFrom + off) + ",\"bosTo\":" + IntegerToString(r.bosTo + off) +
                  ",\"liq\":" + DoubleToString(r.targetPrice, g_digits) +
-                 ",\"sweep\":" + DoubleToString((r.hasMajor && r.majorTo > 0) ? r.majorPrice : 0, g_digits) + ",\"sweepTime\":" + IntegerToString((r.hasMajor && r.majorTo > 0) ? r.majorTo + off : 0) + "}";
+                 ",\"sweep\":" + DoubleToString((r.hasMajor && r.majorTo > 0) ? r.majorPrice : 0, g_digits) + ",\"sweepTime\":" + IntegerToString((r.hasMajor && r.majorTo > 0) ? r.majorTo + off : 0) +
+                 // the candles of the chart picture sent to Telegram / WhatsApp
+                 ",\"candles\":" + CandlesJson(g_sym, PeriodOfSecs(tfSecs), 0, 70, g_digits) + "}";
    char post[], res[];
    string rh;
    int n = StringToCharArray(body, post, 0, WHOLE_ARRAY, CP_UTF8);
@@ -2504,11 +2588,12 @@ void PostClientSignal(string id, SmcResult &r, int tfSecs)
    for(int tryNo = 0; tryNo < 2 && http != 200; tryNo++)                  // one more try if the first one fails
    {
       ResetLastError();
-      http = WebRequest("POST", SiteUrl + "/api/client-signals", "Content-Type: application/json\r\nAuthorization: Bearer " + SignalsKey + "\r\n", 3000, post, res, rh);
+      http = WebRequest("POST", SiteUrl + "/api/client-signals", "Content-Type: application/json\r\nAuthorization: Bearer " + SignalsKey + "\r\n", tryNo == 0 ? 8000 : 4000, post, res, rh);   // the site also draws the picture and sends it to Telegram: allow time
       if(http == 401 || http == 400) break;                               // a wrong key or a bad signal will not get better by trying again
    }
-   if(http == 200) Print("Client mailbox: ", g_name, " ", (r.isBuy ? "BUY" : "SELL"), " posted.");
+   if(http == 200) { Print("Client mailbox: ", g_name, " ", (r.isBuy ? "BUY" : "SELL"), " posted."); return true; }
    else Print("Client mailbox: NOT posted (", g_name, "): the site answered ", http, " (MT5 error ", GetLastError(), "). Check SiteUrl, SignalsKey and Allow WebRequest.");
+   return false;
 }
 
 //--- one look at one timeframe ----------------------------------------
@@ -2649,16 +2734,22 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    if(now - touchTime > FreshSeconds) { Print(msg, "  - too late (", (int)(now - touchTime), " s after the touch), not traded"); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "too late (" + IntegerToString((int)(now - touchTime)) + " s after the touch), not traded"); return; }
    Print(msg);
    if(PopupAlert) Alert(msg);
-   if(ClientFeed && SessionOk(touchTime)) PostClientSignal(id, r, secs);
+   // your own trading comes first; the post to the site (picture, Telegram, clients) can take a few seconds and never delays a trade
+   bool toSite = ClientFeed && SessionOk(touchTime);
+   int trkIdx = ArraySize(g_trk) - 1;                    // the tracker line made for this signal a moment ago
    if(!TradeEnabled)
    {
       if(SendToTradingBot && SessionOk(touchTime)) { PublishSignal(id, r.isBuy, r.stopLoss, secs); Print("Signal handed to EpmTradingBot."); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "handed to EpmTradingBot"); }
       else { Print("Stage 1: TradeEnabled is false, no trade opened."); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "alert only, not traded"); }
-      return;
    }
-   if(!SessionOk(touchTime)) { Print("Not traded: outside the trading hours (", Sessions, " GMT)"); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "outside trading hours, not traded"); return; }
-   LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "traded by this robot");
-   OpenTrade(id, r.isBuy);
+   else if(!SessionOk(touchTime)) { Print("Not traded: outside the trading hours (", Sessions, " GMT)"); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "outside trading hours, not traded"); }
+   else
+   {
+      LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "traded by this robot");
+      OpenTrade(id, r.isBuy);
+   }
+   if(toSite && PostClientSignal(id, r, secs) && trkIdx >= 0 && trkIdx < ArraySize(g_trk) && g_trk[trkIdx].shadow == "") g_trk[trkIdx].id = id;   // from now on its results are announced too
+   PendingSave();
 }
 
 //--- events ----------------------------------------------------------

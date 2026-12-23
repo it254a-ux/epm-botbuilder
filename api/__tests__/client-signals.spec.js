@@ -210,3 +210,45 @@ describe('Telegram copy of each new signal', () => {
         expect(global.fetch).not.toHaveBeenCalled();
     });
 });
+
+describe('Chart pictures and results', () => {
+    const realFetch = global.fetch;
+    afterEach(() => { global.fetch = realFetch; });
+    const withTelegram = () => { process.env.TELEGRAM_BOT_TOKEN = 'tok'; process.env.TELEGRAM_CHAT_ID = '-100'; };
+    const candles = Array.from({ length: 60 }, (_, i) => [1700000000 + i * 300, 7000 + i * 0.2, 7002 + i * 0.2, 6998 + i * 0.2, 7001 + i * 0.2]);
+    const hits = [];
+    const fakeFetch = () => jest.fn(async (url, opt) => {
+        hits.push({ url, body: opt.body });
+        return { ok: true, json: async () => ({ ok: true, result: { message_id: 50 + hits.length } }) };
+    });
+
+    test('a signal with candles goes to Telegram as a picture; its result is a reply with a picture, once', async () => {
+        withTelegram(); hits.length = 0; global.fetch = fakeFetch();
+        const plan = { zoneTop: 7002, zoneBottom: 6998, zoneStart: 1700000300, bosLevel: 7005, bosFrom: 1700000600, bosTo: 1700001200 };
+        expect((await call({ method: 'POST', headers: OWNER, body: sig({ candles, ...plan }) })).status).toBe(200);
+        expect(hits).toHaveLength(1);
+        expect(hits[0].url).toContain('/sendPhoto');
+        expect(String(hits[0].body.get('caption'))).toContain('BUY SIGNAL');
+        const ev = { action: 'result', id: 'US 500|M5|1', kind: 'LADDER', pct: 0.35, candles, time: 1700005000, signalTime: 1700002000 };
+        const r1 = await call({ method: 'POST', headers: OWNER, body: ev });
+        expect(r1.body.announced).toBe(true);
+        expect(hits).toHaveLength(2);
+        expect(hits[1].url).toContain('/sendPhoto');
+        expect(String(hits[1].body.get('caption'))).toContain('LADDER STEP');
+        expect(JSON.parse(hits[1].body.get('reply_parameters')).message_id).toBe(51);
+        expect((await call({ method: 'POST', headers: OWNER, body: ev })).body.announced).toBe(false);
+        expect(hits).toHaveLength(2);
+        const stop = await call({ method: 'POST', headers: OWNER, body: { ...ev, kind: 'STOP', pct: -1 } });
+        expect(stop.body.announced).toBe(true);
+        expect(String(hits[2].body.get('caption'))).toContain('STOPPED');
+    });
+    test('without candles the text goes out; a result for an unknown signal says nothing; a bad kind is refused', async () => {
+        withTelegram(); hits.length = 0; global.fetch = fakeFetch();
+        await call({ method: 'POST', headers: OWNER, body: sig() });
+        expect(hits[0].url).toContain('/sendMessage');
+        const unknown = await call({ method: 'POST', headers: OWNER, body: { action: 'result', id: 'nope', kind: 'TARGET', pct: 0 } });
+        expect(unknown.body.announced).toBe(false);
+        expect((await call({ method: 'POST', headers: OWNER, body: { action: 'result', id: 'US 500|M5|1', kind: 'WIN', pct: 0 } })).status).toBe(400);
+        expect((await call({ method: 'POST', headers: {}, body: { action: 'result', id: 'x', kind: 'TARGET' } })).status).toBe(401);
+    });
+});
