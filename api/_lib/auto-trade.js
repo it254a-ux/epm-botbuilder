@@ -29,6 +29,18 @@ const MARKET_GROUPS = {
     gold: ['Gold/USD'],
     cad: ['USD/CAD'],
 };
+/** The Deriv symbol of a signal market name (the MT5 robot sends the name only). '' when the market is not one auto-trade knows. */
+const NAME_SYMBOLS = {
+    'Wall Street 30': 'OTC_DJI', 'US Tech 100': 'OTC_NDX', 'US 500': 'OTC_SPC', 'Gold/USD': 'frxXAUUSD',
+    'Germany 40': 'OTC_GDAXI', 'UK 100': 'OTC_FTSE', 'France 40': 'OTC_FCHI', 'Japan 225': 'OTC_N225', 'Australia 200': 'OTC_AS51',
+    'Netherlands 25': 'OTC_AEX', 'Hong Kong 50': 'OTC_HSI', 'Spain 35': 'OTC_IBEX35', 'Swiss 20': 'OTC_SSMI', 'Euro 50': 'OTC_SX5E',
+    'BTC/USD': 'cryBTCUSD', 'ETH/USD': 'cryETHUSD',
+};
+const symbolOfName = name => {
+    const n = String(name || '').trim();
+    if (NAME_SYMBOLS[n]) return NAME_SYMBOLS[n];
+    return /^[A-Z]{3}\/[A-Z]{3}$/.test(n) ? `frx${n.replace('/', '')}` : '';
+};
 const DEFAULT_GROUPS = ['indices'];
 const cleanGroups = v => {
     const list = Array.isArray(v) ? v.map(x => String(x)).filter(x => Object.prototype.hasOwnProperty.call(MARKET_GROUPS, x)) : [];
@@ -482,7 +494,7 @@ async function monitor(sql, opts = {}) {
     return report;
 }
 
-module.exports = { autoMarkets, marketsOf, MARKET_GROUPS, cleanGroups, cleanMarkets, ownProfit,
+module.exports = { symbolOfName, autoMarkets, marketsOf, MARKET_GROUPS, cleanGroups, cleanMarkets, ownProfit,
     DEFAULTS, LEVELS, FREE_FOR_NOW, cleanSettings, levelReached, decide, encrypt, decrypt, loadRecord, saveRecord, listAccountIds,
     publicView, listAccountIds, loadRecord, openSession, sessionOf, allowedSessions, verifyAccount, buyRequest, blockReason, openForSignal, enqueueSignal, processQueue, monitor, settle, rollDay, openTrades, apiBase, freshLogin,
 };
