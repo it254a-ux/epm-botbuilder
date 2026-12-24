@@ -82,7 +82,20 @@ module.exports = async function handler(req, res) {
                             try {
                                 const pr = await client.send({ proposal: 1, ...p });
                                 row.priceCheck = pr && pr.proposal ? 'Deriv accepts it' : 'no answer';
-                            } catch (e) { row.priceCheck = `REFUSED: ${e.message}`; }
+                            } catch (e) {
+                                row.priceCheck = `REFUSED: ${e.message}`;
+                                // why: is the market open right now, and which multipliers does Deriv offer for it? (buys nothing)
+                                try {
+                                    const sy = await client.send({ active_symbols: 'brief' });
+                                    const m = (sy.active_symbols || []).find(x => (x.underlying_symbol || x.symbol) === symbol);
+                                    row.marketOpen = m ? (Number(m.exchange_is_open) === 1 ? 'yes' : 'NO, closed right now') : 'not in the list';
+                                } catch (e2) { row.marketOpen = `unknown (${e2.message})`; }
+                                try {
+                                    const cf = await client.send({ contracts_for: symbol, currency: rec.currency });
+                                    const mult = ((cf.contracts_for && cf.contracts_for.available) || []).filter(c => c.contract_category === 'multiplier');
+                                    row.multipliersOffered = mult.length ? mult.map(c => `${c.contract_type}: ${JSON.stringify(c.multiplier_range)}`).slice(0, 2).join(' | ') : 'none (Deriv offers no multipliers on this market now)';
+                                } catch (e3) { row.multipliersOffered = `unknown (${e3.message})`; }
+                            }
                         } else row.priceCheck = 'market not offered by Deriv';
                     } finally { try { client.close(); } catch (e) { /* ignore */ } }
                 } catch (e) { row.deriv = `FAILED: ${e.message}`; }
