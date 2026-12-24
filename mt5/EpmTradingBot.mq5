@@ -12,7 +12,7 @@
 input string Source        = "smartmoney";                         // where signals come from: smartmoney (the EpmSmartMoneySignals robot), site, or both
 input string SiteUrl        = "https://executiveprimemarkets.site"; // your site (no slash at the end)
 input string SignalsKey     = "";                                   // the same key your cron jobs use
-input string MarketMap      = "US 500=US SP 500;US Tech 100;Wall Street 30;Europe 50;Germany 40;Netherlands 25;France 40;US Small Cap 2000;US Mid Cap 400;Australia 200;China H Shares;BTCUSD=BTCUSD=0.01;ETHUSD=ETHUSD=0.01";                 // Name, Name=Symbol or Name=Symbol=Lots, separate with ; (MT5 allows only 255 characters here)
+input string MarketMap      = "US 500=US SP 500;US Tech 100;Wall Street 30;Europe 50;Germany 40;Netherlands 25;France 40;US Small Cap 2000;Australia 200;BTCUSD=BTCUSD=0.01;ETHUSD=ETHUSD=0.01";                 // Name, Name=Symbol or Name=Symbol=Lots, separate with ; (MT5 allows only 255 characters here)
 input string MoreMarkets    = "Japan 225;Hong Kong 50;XAUUSD=XAUUSD=0.01;GBPUSD=GBPUSD=0.01;USDCHF=USDCHF=0.01;NZDUSD=NZDUSD=0.01";   // more markets, same format as MarketMap (MT5 allows only 255 characters in one box). Gold and forex use 0.01 lots
 input double Lots           = 0.1;                                  // trade size
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
