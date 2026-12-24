@@ -398,6 +398,7 @@ async function processQueue(sql, deps = {}) {
             const settledNow = res.filter(r => r.account && (r.opened || r.skipped)).map(r => r.account);
             const failed = res.filter(r => r.error || (r.account && !r.opened && !r.skipped));
             item.settled = [...new Set([...(item.settled || []), ...settledNow])];
+            if (failed.length) item.lastError = String(failed[0].error || 'it did not open').slice(0, 200);
             const give_up = age > QUEUE_MAX_AGE_MS;
             if (!failed.length || give_up) {
                 if (give_up) {
@@ -407,7 +408,7 @@ async function processQueue(sql, deps = {}) {
                             if (item.settled.includes(id)) continue;
                             const rec = await loadRecord(sql, id);
                             if (!rec) continue;
-                            rec.note = `Could not open ${item.sig.name || item.sig.symbol} ${item.sig.side}: Deriv would not connect in 5 minutes.`;
+                            rec.note = `Could not open ${item.sig.name || item.sig.symbol} ${item.sig.side} after trying for 5 minutes. Reason: ${item.lastError || 'Deriv would not connect'}`.slice(0, 300);
                             rec.lastSkip = null;
                             await saveRecord(sql, rec);
                         }

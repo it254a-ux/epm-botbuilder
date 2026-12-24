@@ -73,8 +73,18 @@ module.exports = async function handler(req, res) {
                 if (!rec.enabled) { row.deriv = 'not tested (the account is off)'; accounts.push(row); continue; }
                 try {
                     const client = await AT.openSession(rec, now);
-                    try { client.close(); } catch (e) { /* ignore */ }
-                    row.deriv = 'sign-in works';
+                    try {
+                        row.deriv = 'sign-in works';
+                        // a price check for the same trade (buys nothing): shows whether Deriv accepts the market, the stake and the multiplier
+                        const symbol = AT.symbolOfName(name);
+                        if (symbol) {
+                            const p = AT.buyRequest(rec, { symbol, side }).parameters;
+                            try {
+                                const pr = await client.send({ proposal: 1, ...p });
+                                row.priceCheck = pr && pr.proposal ? 'Deriv accepts it' : 'no answer';
+                            } catch (e) { row.priceCheck = `REFUSED: ${e.message}`; }
+                        } else row.priceCheck = 'market not offered by Deriv';
+                    } finally { try { client.close(); } catch (e) { /* ignore */ } }
                 } catch (e) { row.deriv = `FAILED: ${e.message}`; }
                 accounts.push(row);
             }
