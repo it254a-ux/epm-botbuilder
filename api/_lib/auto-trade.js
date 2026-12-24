@@ -356,6 +356,19 @@ async function openForSignal(sql, sig, deps = {}) {
     return out;
 }
 
+
+/** A signal for a market Deriv does not offer: tell every account that has auto-trade on, so the card shows why nothing opened. Never throws. */
+async function noteUnavailable(sql, sig, now = Date.now()) {
+    try {
+        for (const id of await listAccountIds(sql)) {
+            const rec = await loadRecord(sql, id);
+            if (!rec || !rec.enabled) continue;
+            rec.lastSkip = { at: Math.floor(now / 1000), name: sig.name, side: sig.side, why: 'Deriv does not offer this market, so it cannot be traded' };
+            await saveRecord(sql, rec);
+        }
+    } catch { /* ignore */ }
+}
+
 // ---------- the waiting line for signals ----------
 // A signal is first written down (so it is never lost if the request is cut short), then opened. If Deriv refuses the connection, the
 // every-minute check tries again for up to 5 minutes. Each account is settled once (opened, or skipped for a reason), so a trade is never doubled.
@@ -511,7 +524,7 @@ async function monitor(sql, opts = {}) {
     return report;
 }
 
-module.exports = { canonName, symbolOfName, autoMarkets, marketsOf, MARKET_GROUPS, cleanGroups, cleanMarkets, ownProfit,
+module.exports = { noteUnavailable, canonName, symbolOfName, autoMarkets, marketsOf, MARKET_GROUPS, cleanGroups, cleanMarkets, ownProfit,
     DEFAULTS, LEVELS, FREE_FOR_NOW, cleanSettings, levelReached, decide, encrypt, decrypt, loadRecord, saveRecord, listAccountIds,
     publicView, listAccountIds, loadRecord, openSession, sessionOf, allowedSessions, verifyAccount, buyRequest, blockReason, openForSignal, enqueueSignal, processQueue, monitor, settle, rollDay, openTrades, apiBase, freshLogin,
 };

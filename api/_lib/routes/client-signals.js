@@ -63,11 +63,8 @@ module.exports = async function handler(req, res) {
             return;
         }
         const out = await mailbox.saveSignal(sql, body, now);
-        // a new signal also goes to your Telegram channel and the WhatsApp relay, with a chart picture (text only if the picture fails).
-        // Never lets a failure here stop the mailbox. Set MT5_TELEGRAM=off to switch this off.
-        if (out.ok && out.inserted && telegramOn()) await deliver.sendSignal(sql, out);
-        // ... and it is opened on every account that has Auto-trade on and ticked this market (written down first, retried by the every-minute check;
-        // never lets a failure here stop the mailbox)
+        // The signal is opened on every account that has Auto-trade on and ticked this market (written down first, retried by the every-minute check;
+        // never lets a failure here stop the mailbox). It goes BEFORE the Telegram picture, which can take several seconds)
         if (out.ok && out.inserted) {
             try {
                 const AT = require('../auto-trade');
@@ -75,10 +72,15 @@ module.exports = async function handler(req, res) {
                 const symbol = AT.symbolOfName(sig.name);
                 if (symbol) {
                     await AT.enqueueSignal(sql, { symbol, side: sig.side, name: AT.canonName(sig.name) });
-                    await Promise.race([AT.processQueue(sql), new Promise(resolve => setTimeout(resolve, 12000))]);
+                    await Promise.race([AT.processQueue(sql), new Promise(resolve => setTimeout(resolve, 5000))]);
+                } else {
+                    await AT.noteUnavailable(sql, { name: AT.canonName(sig.name), side: sig.side });
                 }
             } catch (atErr) { console.error('client-signals: auto-trade failed:', atErr.message); }
         }
+        // a new signal also goes to your Telegram channel and the WhatsApp relay, with a chart picture (text only if the picture fails).
+        // Never lets a failure here stop the mailbox. Set MT5_TELEGRAM=off to switch this off.
+        if (out.ok && out.inserted && telegramOn()) await deliver.sendSignal(sql, out);
         res.status(out.ok ? 200 : 400).json({ ok: out.ok, error: out.error });
     } catch (err) {
         console.error('client-signals error:', err);
