@@ -74,7 +74,7 @@ module.exports = async function handler(req, res) {
                 const sig = out.signal || {};
                 const symbol = AT.symbolOfName(sig.name);
                 if (symbol) {
-                    await AT.enqueueSignal(sql, { symbol, side: sig.side, name: sig.name });
+                    await AT.enqueueSignal(sql, { symbol, side: sig.side, name: AT.canonName(sig.name) });
                     await Promise.race([AT.processQueue(sql), new Promise(resolve => setTimeout(resolve, 12000))]);
                 }
             } catch (atErr) { console.error('client-signals: auto-trade failed:', atErr.message); }

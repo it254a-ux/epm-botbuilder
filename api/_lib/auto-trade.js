@@ -36,8 +36,23 @@ const NAME_SYMBOLS = {
     'Netherlands 25': 'OTC_AEX', 'Hong Kong 50': 'OTC_HSI', 'Spain 35': 'OTC_IBEX35', 'Swiss 20': 'OTC_SSMI', 'Euro 50': 'OTC_SX5E',
     'BTC/USD': 'cryBTCUSD', 'ETH/USD': 'cryETHUSD',
 };
-const symbolOfName = name => {
+// other names the MT5 robot uses for the same markets (the broker's own symbol names)
+const NAME_ALIASES = {
+    'us100.cash': 'US Tech 100', 'us tech 100': 'US Tech 100', 'nas100': 'US Tech 100', 'ustec': 'US Tech 100',
+    'us500.cash': 'US 500', 'us sp 500': 'US 500', 'us500': 'US 500', 'spx500': 'US 500',
+    'us30.cash': 'Wall Street 30', 'us30': 'Wall Street 30', 'wall street 30': 'Wall Street 30', 'dj30': 'Wall Street 30',
+    'uk100.cash': 'UK 100', 'uk100': 'UK 100', 'ger40.cash': 'Germany 40', 'de40.cash': 'Germany 40',
+    'fra40.cash': 'France 40', 'jp225.cash': 'Japan 225', 'aus200.cash': 'Australia 200',
+    'xauusd': 'Gold/USD', 'btcusd': 'BTC/USD', 'ethusd': 'ETH/USD',
+};
+/** The site's market name for a name the robot sent. */
+const canonName = name => {
     const n = String(name || '').trim();
+    if (NAME_ALIASES[n.toLowerCase()]) return NAME_ALIASES[n.toLowerCase()];
+    return /^[A-Z]{6}$/.test(n) ? `${n.slice(0, 3)}/${n.slice(3)}` : n; // EURUSD -> EUR/USD
+};
+const symbolOfName = name => {
+    const n = canonName(name);
     if (NAME_SYMBOLS[n]) return NAME_SYMBOLS[n];
     return /^[A-Z]{3}\/[A-Z]{3}$/.test(n) ? `frx${n.replace('/', '')}` : '';
 };
@@ -494,7 +509,7 @@ async function monitor(sql, opts = {}) {
     return report;
 }
 
-module.exports = { symbolOfName, autoMarkets, marketsOf, MARKET_GROUPS, cleanGroups, cleanMarkets, ownProfit,
+module.exports = { canonName, symbolOfName, autoMarkets, marketsOf, MARKET_GROUPS, cleanGroups, cleanMarkets, ownProfit,
     DEFAULTS, LEVELS, FREE_FOR_NOW, cleanSettings, levelReached, decide, encrypt, decrypt, loadRecord, saveRecord, listAccountIds,
     publicView, listAccountIds, loadRecord, openSession, sessionOf, allowedSessions, verifyAccount, buyRequest, blockReason, openForSignal, enqueueSignal, processQueue, monitor, settle, rollDay, openTrades, apiBase, freshLogin,
 };
