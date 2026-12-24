@@ -55,6 +55,18 @@ const GROUPS: { id: string; label: string; markets: string[] }[] = [
         label: 'Respecting',
         markets: ['Wall Street 30', 'US Tech 100', 'US 500', 'USD/CHF', 'NZD/USD', 'USD/JPY'],
     },
+    {
+        id: 'europe',
+        label: 'Europe indices',
+        markets: ['Germany 40', 'France 40', 'UK 100', 'Euro 50', 'Netherlands 25', 'Spain 35', 'Swiss 20'],
+    },
+    { id: 'asia', label: 'Asia / Australia', markets: ['Australia 200', 'Japan 225', 'Hong Kong 50'] },
+    {
+        id: 'forex',
+        label: 'Forex',
+        markets: ['USD/CHF', 'NZD/USD', 'USD/JPY', 'AUD/USD', 'GBP/USD', 'EUR/USD', 'USD/CAD'],
+    },
+    { id: 'gold', label: 'Gold', markets: ['Gold/USD'] },
     { id: 'crypto', label: 'Crypto', markets: ['BTC/USD', 'ETH/USD'] },
 ];
 const groupMarkets = (groups: string[]) => [

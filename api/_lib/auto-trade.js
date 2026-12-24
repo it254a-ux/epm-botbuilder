@@ -22,6 +22,8 @@ const DEFAULTS = { stake: 1, maxPerDay: 10, maxLosses: 3, maxOpen: 2, room: 0, s
 /** The market groups a person can tick on the Auto-trade card. The names are the signal market names. */
 const MARKET_GROUPS = {
     indices: ['Wall Street 30', 'US Tech 100', 'US 500'],
+    europe: ['Germany 40', 'France 40', 'UK 100', 'Euro 50', 'Netherlands 25', 'Spain 35', 'Swiss 20'],
+    asia: ['Australia 200', 'Japan 225', 'Hong Kong 50'],
     respecting: ['Wall Street 30', 'US Tech 100', 'US 500', 'USD/CHF', 'NZD/USD', 'USD/JPY'],
     slow: ['USD/CHF', 'NZD/USD', 'USD/JPY'],
     partly: ['AUD/USD', 'GBP/USD', 'EUR/USD'],
@@ -41,7 +43,7 @@ const NAME_ALIASES = {
     'us100.cash': 'US Tech 100', 'us tech 100': 'US Tech 100', 'nas100': 'US Tech 100', 'ustec': 'US Tech 100',
     'us500.cash': 'US 500', 'us sp 500': 'US 500', 'us500': 'US 500', 'spx500': 'US 500',
     'us30.cash': 'Wall Street 30', 'us30': 'Wall Street 30', 'wall street 30': 'Wall Street 30', 'dj30': 'Wall Street 30',
-    'uk100.cash': 'UK 100', 'uk100': 'UK 100', 'ger40.cash': 'Germany 40', 'de40.cash': 'Germany 40',
+    'uk100.cash': 'UK 100', 'europe 50': 'Euro 50', 'euro stoxx 50': 'Euro 50', 'uk100': 'UK 100', 'ger40.cash': 'Germany 40', 'de40.cash': 'Germany 40',
     'fra40.cash': 'France 40', 'jp225.cash': 'Japan 225', 'aus200.cash': 'Australia 200',
     'xauusd': 'Gold/USD', 'btcusd': 'BTC/USD', 'ethusd': 'ETH/USD',
 };
