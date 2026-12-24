@@ -210,6 +210,8 @@
                         h('span', 'pill ' + (a.wouldTrade === 'yes' ? 'ok' : 'pending'), 'Would trade ' + name.value + ' ' + side.value + ': ' + a.wouldTrade),
                         h('span', 'pill ' + (bad ? 'bad' : 'ok'), 'Deriv: ' + (a.deriv || '-')),
                         a.priceCheck ? h('span', 'pill ' + (/REFUSED|not offered/.test(a.priceCheck) ? 'bad' : 'ok'), 'Trade check: ' + a.priceCheck) : null,
+                        a.marketOpen ? h('span', 'pill ' + (/^yes/.test(a.marketOpen) ? 'ok' : 'bad'), 'Market open: ' + a.marketOpen) : null,
+                        a.multipliersOffered ? h('span', 'pill ok', 'Multipliers Deriv offers: ' + a.multipliersOffered) : null,
                         h('span', 'muted', 'Markets: ' + (a.tradesMarkets || []).join(', ') + ' · stake ' + a.stake + ' · today ' + a.tradesToday + ' · open ' + a.openTrades + (a.note ? ' · note: ' + a.note : '') + (a.lastSkip ? ' · last skip: ' + a.lastSkip.name + ' ' + a.lastSkip.side + ' - ' + a.lastSkip.why : ''))
                     ]));
                 });
