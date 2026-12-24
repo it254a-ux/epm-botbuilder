@@ -14,8 +14,8 @@
 
 input bool   SendToTradingBot = true;                           // when TradeEnabled is false: hand each signal to the EpmTradingBot, which opens the trade
 input bool   TradeEnabled   = false;                                // false = only draw and log signals (Stage 1). true = open trades
-input string MarketMap      = "US 500=US SP 500;US Tech 100;Wall Street 30;Europe 50;Germany 40;Netherlands 25;France 40;US Small Cap 2000;US Mid Cap 400;Australia 200;China H Shares;BTCUSD=BTCUSD=0.01;ETHUSD=ETHUSD=0.01"; // signal name=MT5 symbol[=lots]
-input string WatchOnlyMap   = "Hong Kong 50;Japan 225;Spain 35;Swiss 20;UK 100;XAUUSD;XAGUSD;LTCUSD;XRPUSD;SOLUSD;DOGEUSD"; // (MT5 allows only 255 characters here) markets that are only STUDIED: never sent, never traded. Their signals are followed quietly and written to EpmShadowResults.csv
+input string MarketMap      = "US 500=US SP 500;US Tech 100;Wall Street 30;Europe 50;Germany 40;Netherlands 25;France 40;US Small Cap 2000;US Mid Cap 400;Australia 200;China H Shares;XAUUSD=XAUUSD=0.01;GBPUSD=GBPUSD=0.01;USDCHF=USDCHF=0.01;NZDUSD=NZDUSD=0.01;BTCUSD=BTCUSD=0.01;ETHUSD=ETHUSD=0.01"; // signal name=MT5 symbol[=lots]
+input string WatchOnlyMap   = "Hong Kong 50;Japan 225;Spain 35;Swiss 20;UK 100;XAGUSD;LTCUSD;XRPUSD;SOLUSD;DOGEUSD"; // (MT5 allows only 255 characters here) markets that are only STUDIED: never sent, never traded. Their signals are followed quietly and written to EpmShadowResults.csv
 input bool   StudyMarkets   = false;                                // true = this chart also watches every market in WatchOnlyMap (study only). Turn it on in ONE extra copy of the robot, placed on a UK 100 chart (not on a market you trade)
 input double Lots           = 0.1;                                  // trade size when the map has no size for this market
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
