@@ -251,6 +251,10 @@ async function openSession(rec, now = Date.now(), env = process.env) {
         } catch (e) {
             lastErr = e;
             if (!/429|Too Many|rate/i.test(String(e && e.message))) throw e;
+            // Deriv says how long to wait ("asks to wait 30s"): asking again sooner only makes the limit last longer, so stop here;
+            // the waiting line tries again after that time
+            const wait = /asks to wait (\d+)s/.exec(String(e.message));
+            if (wait && Number(wait[1]) > 8) break;
         }
     }
     throw lastErr;
@@ -374,6 +378,7 @@ async function noteUnavailable(sql, sig, now = Date.now()) {
 // every-minute check tries again for up to 5 minutes. Each account is settled once (opened, or skipped for a reason), so a trade is never doubled.
 const QUEUE_PREFIX = 'auto_queue:';
 const QUEUE_MAX_AGE_MS = 5 * 60 * 1000;
+const COOLDOWN_KEY = 'auto_cooldown';
 
 async function enqueueSignal(sql, sig, now = Date.now()) {
     await ensureTable(sql);
@@ -389,6 +394,9 @@ async function processQueue(sql, deps = {}) {
     const report = [];
     try {
         await ensureTable(sql);
+        // Deriv said "wait": every caller (the every-minute job, each signal post) leaves Deriv alone until then
+        const cd = await sql`SELECT value FROM app_values WHERE key = ${COOLDOWN_KEY} LIMIT 1`;
+        if (cd.length && now < Number(cd[0].value)) return [{ waiting: `Deriv asked to wait, next try in ${Math.ceil((Number(cd[0].value) - now) / 1000)}s` }];
         const rows = await sql`SELECT key, value FROM app_values WHERE key LIKE ${QUEUE_PREFIX + '%'} ORDER BY key`;
         for (const row of rows) {
             let item;
@@ -399,6 +407,11 @@ async function processQueue(sql, deps = {}) {
             const failed = res.filter(r => r.error || (r.account && !r.opened && !r.skipped));
             item.settled = [...new Set([...(item.settled || []), ...settledNow])];
             if (failed.length) item.lastError = String(failed[0].error || 'it did not open').slice(0, 200);
+            const asked = failed.map(f => /asks to wait (\d+)s/.exec(String(f.error || ''))).find(Boolean);
+            if (asked) {
+                const until = String(now + (Number(asked[1]) + 2) * 1000);
+                await sql`INSERT INTO app_values (key, value, updated_at) VALUES (${COOLDOWN_KEY}, ${until}, now()) ON CONFLICT (key) DO UPDATE SET value = ${until}, updated_at = now()`;
+            }
             const give_up = age > QUEUE_MAX_AGE_MS;
             if (!failed.length || give_up) {
                 if (give_up) {

@@ -239,6 +239,21 @@ describe('the waiting line for signals', () => {
         expect((await AT.loadRecord(sql, 'VRTC1')).note).toMatch(/would not connect/);
     });
 
+    it('when Deriv says how long to wait, nobody asks again before that time', async () => {
+        const sql = fakeSql();
+        await AT.saveRecord(sql, record());
+        await AT.enqueueSignal(sql, sig, NOW);
+        let asks = 0;
+        const session = async () => { asks++; throw new Error('Could not connect to Deriv (Deriv answered 429 instead of opening the connection (asks to wait 30s): rate limit'); };
+        await AT.processQueue(sql, { now: () => NOW + 1000, env: {}, session });
+        expect(asks).toBe(1);
+        const rep = await AT.processQueue(sql, { now: () => NOW + 10000, env: {}, session });
+        expect(asks).toBe(1);
+        expect(rep[0].waiting).toMatch(/Deriv asked to wait/);
+        await AT.processQueue(sql, { now: () => NOW + 40000, env: {}, session });
+        expect(asks).toBe(2);
+    });
+
     it('a skipped account is settled and not tried again', async () => {
         const sql = fakeSql();
         await AT.saveRecord(sql, record({ enabled: false }));
