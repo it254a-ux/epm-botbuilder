@@ -8,6 +8,8 @@ const { sendTelegram, sendTelegramPhoto } = require('./telegram');
 async function pictureOrText(text, chartInput, replyTo) {
     if (chartInput && chartInput.candles && chartInput.candles.length) {
         try {
+            // on the site the picture renderer must be started once first (the Node test setup has no such step)
+            try { const rs = require('@resvg/resvg-js'); if (typeof rs.ready === 'function') await rs.ready(); } catch (e) { /* the real renderer reports its own error below */ }
             const png = renderMt5Png(chartInput);
             return await sendTelegramPhoto(png, text, { replyTo });
         } catch (e) {
