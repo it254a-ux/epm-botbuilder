@@ -193,8 +193,32 @@
     function money(v) { return (v > 0 ? '+' : '') + (Math.round(v * 100) / 100); }
 
     // ---------- Signals: the watchlist ----------
+    // A safe test of auto-trade (it buys nothing): for each saved account, would this signal be traded now, and can the server sign in to Deriv?
+    function autoCheckCard() {
+        var out = h('div', 'adm-actlist');
+        var name = el('input', { type: 'text', value: 'Wall Street 30', placeholder: 'Market name, e.g. Wall Street 30' });
+        var side = select([['BUY', 'BUY'], ['SELL', 'SELL']], 'BUY', function () {});
+        var go2 = btn('Check auto-trade now', 'b-pri', function () {
+            empty(out); out.appendChild(h('p', 'muted', 'Checking…'));
+            keyApi('/api/auto-trade?action=check&name=' + encodeURIComponent(name.value.trim() || 'US 500') + '&side=' + side.value, 'GET').then(function (d) {
+                empty(out);
+                if (!(d.accounts || []).length) { out.appendChild(h('p', 'muted', 'No account has saved auto-trade settings yet.')); return; }
+                d.accounts.forEach(function (a) {
+                    var bad = (a.deriv || '').indexOf('FAILED') === 0;
+                    out.appendChild(h('div', 'adm-row', null, [
+                        h('b', null, a.account + ' (' + a.type + ') — ' + (a.on ? 'ON' : 'OFF')),
+                        h('span', 'pill ' + (a.wouldTrade === 'yes' ? 'ok' : 'pending'), 'Would trade ' + name.value + ' ' + side.value + ': ' + a.wouldTrade),
+                        h('span', 'pill ' + (bad ? 'bad' : 'ok'), 'Deriv: ' + (a.deriv || '-')),
+                        h('span', 'muted', 'Markets: ' + (a.tradesMarkets || []).join(', ') + ' · stake ' + a.stake + ' · today ' + a.tradesToday + ' · open ' + a.openTrades + (a.note ? ' · note: ' + a.note : '') + (a.lastSkip ? ' · last skip: ' + a.lastSkip.name + ' ' + a.lastSkip.side + ' - ' + a.lastSkip.why : ''))
+                    ]));
+                });
+            }).catch(function (e) { empty(out); out.appendChild(h('p', 'err', e.message)); });
+        });
+        return widget('Auto-trade check', 'Buys nothing. Shows, for every saved account, whether a signal would be traded right now and whether the server can sign in to Deriv.', h('div', null, null, [h('div', 'adm-row', null, [name, side, go2]), out]));
+    }
     function buildSignals(box) {
         if (!getKey()) { box.appendChild(secretCard(function () { showSection('signals'); })); return; }
+        box.appendChild(autoCheckCard());
         var markets = [], mainList = [], checks = {}, saved = {}, view = 'all', groupInfo = {};
         var msg = el('span', { class: 'adm-msg' });
         function say(t, k) { msg.textContent = t || ''; msg.className = 'adm-msg ' + (k || ''); }
