@@ -229,7 +229,7 @@ describe('the waiting line for signals', () => {
         expect((await AT.loadRecord(sql, 'VRTC1')).tradesToday).toBe(1);
     });
 
-    it('gives up after 5 minutes and says so', async () => {
+    it('gives up after 2 minutes and says so', async () => {
         const sql = fakeSql();
         await AT.saveRecord(sql, record());
         await AT.enqueueSignal(sql, sig, NOW);

@@ -375,9 +375,9 @@ async function noteUnavailable(sql, sig, now = Date.now()) {
 
 // ---------- the waiting line for signals ----------
 // A signal is first written down (so it is never lost if the request is cut short), then opened. If Deriv refuses the connection, the
-// every-minute check tries again for up to 5 minutes. Each account is settled once (opened, or skipped for a reason), so a trade is never doubled.
+// every-minute check tries again for up to 2 minutes. Each account is settled once (opened, or skipped for a reason), so a trade is never doubled.
 const QUEUE_PREFIX = 'auto_queue:';
-const QUEUE_MAX_AGE_MS = 5 * 60 * 1000;
+const QUEUE_MAX_AGE_MS = 2 * 60 * 1000;   // a late entry is not the strategy's entry any more: after 2 minutes the signal is dropped (same as the robot's FreshSeconds)
 const COOLDOWN_KEY = 'auto_cooldown';
 
 async function enqueueSignal(sql, sig, now = Date.now()) {
@@ -421,7 +421,7 @@ async function processQueue(sql, deps = {}) {
                             if (item.settled.includes(id)) continue;
                             const rec = await loadRecord(sql, id);
                             if (!rec) continue;
-                            rec.note = `Could not open ${item.sig.name || item.sig.symbol} ${item.sig.side} after trying for 5 minutes. Reason: ${item.lastError || 'Deriv would not connect'}`.slice(0, 300);
+                            rec.note = `Could not open ${item.sig.name || item.sig.symbol} ${item.sig.side} after trying for 2 minutes. Reason: ${item.lastError || 'Deriv would not connect'}`.slice(0, 300);
                             rec.lastSkip = null;
                             await saveRecord(sql, rec);
                         }
