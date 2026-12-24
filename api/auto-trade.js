@@ -90,8 +90,22 @@ module.exports = async function handler(req, res) {
                                     const m = (sy.active_symbols || []).find(x => (x.underlying_symbol || x.symbol) === symbol);
                                     row.marketOpen = m ? (Number(m.exchange_is_open) === 1 ? 'yes' : 'NO, closed right now') : 'not in the list';
                                 } catch (e2) { row.marketOpen = `unknown (${e2.message})`; }
+                                // try other multipliers, with and without the stop loss (each is only a price request, nothing is bought)
                                 try {
-                                    const cf = await client.send({ contracts_for: symbol, currency: rec.currency });
+                                    const base = AT.buyRequest(rec, { symbol, side }).parameters;
+                                    const ok = [];
+                                    for (const mx of [10, 20, 50, 100, 200, 300, 400, 500]) {
+                                        for (const withSl of [true, false]) {
+                                            const q = { ...base, multiplier: mx };
+                                            if (!withSl) delete q.limit_order;
+                                            else if (!base.limit_order) continue;
+                                            try { const r2 = await client.send({ proposal: 1, ...q }); if (r2 && r2.proposal) ok.push(`x${mx}${withSl ? '+stop' : ''}`); } catch (e4) { /* refused */ }
+                                        }
+                                    }
+                                    row.accepted = ok.length ? ok.join(', ') : 'none of x10..x500 (with or without stop loss)';
+                                } catch (e5) { row.accepted = `unknown (${e5.message})`; }
+                                try {
+                                    const cf = await client.send({ contracts_for: symbol });
                                     const mult = ((cf.contracts_for && cf.contracts_for.available) || []).filter(c => c.contract_category === 'multiplier');
                                     row.multipliersOffered = mult.length ? mult.map(c => `${c.contract_type}: ${JSON.stringify(c.multiplier_range)}`).slice(0, 2).join(' | ') : 'none (Deriv offers no multipliers on this market now)';
                                 } catch (e3) { row.multipliersOffered = `unknown (${e3.message})`; }
