@@ -77,7 +77,13 @@ function connect(url = process.env.DERIV_WS_URL || DEFAULT_URL, timeoutMs = 1000
         if (inWorkers) {
             fetch(url.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:'), { headers: { Upgrade: 'websocket', Origin: 'https://app.deriv.com' } }).then(r => {
                 const sock = r.webSocket;
-                if (!sock) throw new Error('Deriv answered ' + r.status + ' instead of opening the connection');
+                if (!sock) {
+                    // keep Deriv's own words (and how long it asks to wait) so the card shows the real reason
+                    return r.text().catch(() => '').then(body => {
+                        const wait = r.headers && r.headers.get && r.headers.get('retry-after');
+                        throw new Error('Deriv answered ' + r.status + ' instead of opening the connection' + (wait ? ` (asks to wait ${wait}s)` : '') + (body ? `: ${String(body).replace(/\s+/g, ' ').slice(0, 100)}` : ''));
+                    });
+                }
                 sock.accept();
                 attach(sock);
                 onOpen(sock);
