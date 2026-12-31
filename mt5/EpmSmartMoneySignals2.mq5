@@ -29,6 +29,10 @@ input bool   BoldText      = false;                               // true = bold
 input bool   ThinLines     = true;                                // true = every drawn line is 1 pixel thin
 input bool   DrawOnChart    = true;                                 // draw zone, entry, stop and target
 input bool   PopupAlert     = true;                                 // pop-up message when a signal appears
+input bool   SoundOnSignal  = true;                                 // ring when a signal appears (a different sound for BUY and SELL), so you can take the trade by hand
+input string SoundBuy      = "alert2.wav";                         // ringtone for a BUY. MT5 files: alert.wav, alert2.wav, news.wav, ok.wav, request.wav, wait.wav, timeout.wav. Your own .wav file goes in the MQL5\Sounds folder
+input string SoundSell     = "timeout.wav";                        // ringtone for a SELL
+input bool   PhonePush     = false;                                // also send the signal to your phone (MetaTrader app). Needs your MetaQuotes ID in Tools > Options > Notifications
 input int    MaxOpen        = 10;                                   // most trades open at once
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // profit steps in % of price
 input long   MagicNumber    = 2540002;                              // keep different from EpmTradingBot (2540001)
@@ -2734,6 +2738,8 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    if(now - touchTime > FreshSeconds) { Print(msg, "  - too late (", (int)(now - touchTime), " s after the touch), not traded"); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "too late (" + IntegerToString((int)(now - touchTime)) + " s after the touch), not traded"); return; }
    Print(msg);
    if(PopupAlert) Alert(msg);
+   if(SoundOnSignal) PlaySound(r.isBuy ? SoundBuy : SoundSell);
+   if(PhonePush) SendNotification(msg);
    // your own trading comes first; the post to the site (picture, Telegram, clients) can take a few seconds and never delays a trade
    bool toSite = ClientFeed && SessionOk(touchTime);
    int trkIdx = ArraySize(g_trk) - 1;                    // the tracker line made for this signal a moment ago
