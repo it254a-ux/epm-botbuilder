@@ -14,9 +14,9 @@
 
 input bool   SendToTradingBot = true;                           // when TradeEnabled is false: hand each signal to the EpmTradingBot, which opens the trade
 input bool   TradeEnabled   = false;                                // false = only draw and log signals (Stage 1). true = open trades
-input string MarketMap      = "Germany 40;France 40;Europe 50;UK 100;XAGUSD;XAUUSD;NZDUSD;GBPUSD;EURUSD;USDCHF;US Tech 100;XRPUSD;SOLUSD;BTCUSD=BTCUSD=0.01"; // signal name=MT5 symbol[=lots]
+input string MarketMap      = "Germany 40;France 40;Europe 50;UK 100;XAGUSD;XAUUSD;NZDUSD;GBPUSD;EURUSD;USDCHF;US Tech 100;BTCUSD=BTCUSD=0.01;ETHUSD=ETHUSD=0.01"; // signal name=MT5 symbol[=lots]
 input string WatchOnlyMap   = "Wall Street 30;US 500=US SP 500;Netherlands 25;US Small Cap 2000;Australia 200;Japan 225;Hong Kong 50;Swiss 20;Spain 35;China H Shares;US Mid Cap 400"; // (MT5 allows only 255 characters here) markets that are only STUDIED: never sent, never traded. Their signals are followed quietly and written to EpmShadowResults.csv
-input string WatchOnlyMap2  = "ETHUSD=ETHUSD=0.01;LTCUSD;DOGEUSD;USDJPY;AUDUSD;USDCAD;EURGBP;EURJPY;GBPJPY;AUDJPY;EURCHF;GBPCHF;CADJPY;NZDJPY;AUDNZD;EURAUD;GBPAUD;GBPCAD"; // more study-only markets (same as WatchOnlyMap: MT5 allows only 255 characters per input)
+input string WatchOnlyMap2  = "XRPUSD;SOLUSD;LTCUSD;DOGEUSD;USDJPY;AUDUSD;USDCAD;EURGBP;EURJPY;GBPJPY;AUDJPY;EURCHF;GBPCHF;CADJPY;NZDJPY;AUDNZD;EURAUD;GBPAUD;GBPCAD"; // more study-only markets (same as WatchOnlyMap: MT5 allows only 255 characters per input)
 input bool   StudyMarkets   = false;                                // true = this chart also watches every market in WatchOnlyMap (study only). Turn it on in ONE extra copy of the robot, placed on a UK 100 chart (not on a market you trade)
 input double Lots           = 0.1;                                  // trade size when the map has no size for this market
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
