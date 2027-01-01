@@ -41,6 +41,11 @@ input bool   ShowLot       = true;                                 // write the 
 input double LotForex      = 5;                                    // lot written on forex signals (FundedNext competition: max 5 per pair)
 input double LotOther      = 3;                                    // lot written on all other signals (indices, gold, silver: max 3)
 input string RulesLine     = "max 5 open at once - skip if 3 are already open - 2 stops today = stop for the day"; // reminder written on every signal
+input bool   BigDayAlert   = true;                                 // special alert when several markets signal the SAME direction close together (a possible big day)
+input int    BigDayMarkets = 4;                                    // how many different markets must agree
+input int    BigDayMinutes = 60;                                   // ...within this many minutes
+input bool   BigDayNeedMetalIndex = true;                          // and at least one metal (gold or silver) and one index must be among them
+input string SoundBigDay   = "news.wav";                           // sound of the BIG DAY alert
 input bool   PhonePush     = false;                                // also send the signal to your phone (MetaTrader app). Needs your MetaQuotes ID in Tools > Options > Notifications
 input int    MaxOpen        = 10;                                   // most trades open at once
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // profit steps in % of price
@@ -2699,6 +2704,67 @@ void RingTick()
    if((long)(now - g_ringLast) >= (long)RingEverySeconds * 1000) { g_ringLast = now; PlaySound(g_ringSnd); }
 }
 
+//==================== BIG DAY ALERT: several markets signal the same direction close together ====================
+struct BigSig { long t; string name; bool buy; long start; };
+BigSig g_big[];
+long   g_bigLast[2] = {0, 0};
+
+bool IsMetalName(string n) { return StringFind(n, "XAU") == 0 || StringFind(n, "XAG") == 0; }
+bool IsIndexName(string n)
+{
+   string idx[] = {"Germany 40","France 40","Europe 50","UK 100","US Tech 100","Wall Street 30","US 500","US Small Cap 2000","Netherlands 25","Australia 200","Hong Kong 50","Japan 225","Swiss 20","Spain 35"};
+   for(int i = 0; i < ArraySize(idx); i++) if(n == idx[i]) return true;
+   return false;
+}
+
+void BigDayCheck(string name, bool buy, long start)
+{
+   if(!BigDayAlert || IsCrypto(name)) return;          // crypto is not part of the FundedNext basket
+   long now = (long)TimeCurrent();
+   // remember this signal, forget the old ones
+   int keep = 0;
+   for(int i = 0; i < ArraySize(g_big); i++)
+      if(now - g_big[i].t <= (long)BigDayMinutes * 60) { if(keep != i) g_big[keep] = g_big[i]; keep++; }
+   ArrayResize(g_big, keep + 1);
+   g_big[keep].t = now; g_big[keep].name = name; g_big[keep].buy = buy; g_big[keep].start = start;
+   // different markets, same direction
+   string list = "";
+   int n = 0; bool metal = false, index = false;
+   string firstName = ""; long firstStart = 0; long firstT = 0;
+   for(int i = 0; i < ArraySize(g_big); i++)
+   {
+      if(g_big[i].buy != buy) continue;
+      if(StringFind("|" + list + "|", "|" + g_big[i].name + "|") >= 0) continue;
+      list += (list == "" ? "" : "|") + g_big[i].name;
+      n++;
+      if(IsMetalName(g_big[i].name)) metal = true;
+      if(IsIndexName(g_big[i].name)) index = true;
+      if(firstT == 0 || g_big[i].t < firstT) { firstT = g_big[i].t; firstName = g_big[i].name; firstStart = g_big[i].start; }
+   }
+   if(n < BigDayMarkets) return;
+   if(BigDayNeedMetalIndex && !(metal && index)) return;
+   int sd = buy ? 1 : 0;
+   if(now - g_bigLast[sd] < 7200) return;               // once per direction every 2 hours
+   g_bigLast[sd] = now;
+   // how is the FIRST trade of the group doing?
+   string st = "first trade (" + firstName + "): status unknown";
+   for(int i = 0; i < ArraySize(g_trk); i++)
+   {
+      if(g_trk[i].shadow != "" || g_trk[i].name != firstName) continue;
+      if(MathAbs(g_trk[i].start - firstStart) > 120) continue;
+      if(g_trk[i].fixedDone) st = "first trade (" + firstName + ") " + (g_trk[i].fixedRes == "TARGET hit" ? "REACHED ITS TP - confirmed, you can scale up" : "was STOPPED - possible false alarm, do NOT scale up");
+      else st = "first trade (" + firstName + ") is still running - scale up only if it is in profit";
+      break;
+   }
+   StringReplace(list, "|", ", ");
+   string msg = "BIG DAY? " + IntegerToString(n) + " markets " + (buy ? "BUY" : "SELL") + " within " + IntegerToString(BigDayMinutes) + " min: " + list + "  |  " + st
+              + "  |  if confirmed: up to 5 positions at max lots, each with its stop, let them run";
+   Print(msg);
+   if(PopupAlert) Alert(msg);
+   if(SoundOnSignal) PlaySound(SoundBigDay);
+   if(PhonePush) SendNotification("BIG DAY? " + IntegerToString(n) + " markets " + (buy ? "BUY" : "SELL"));
+}
+
 //--- one look at one timeframe ----------------------------------------
 void LookAt(ENUM_TIMEFRAMES tf, int slot)
 {
@@ -2843,6 +2909,7 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    if(RulesLine != "") extra += "  |  RULES: " + RulesLine;
    if(PopupAlert) Alert(msg + extra);
    if(SoundOnSignal) { PlaySound(r.isBuy ? SoundBuy : SoundSell); StartRing(g_name, g_sym, r.isBuy, r.entry, r.stopLoss, r.takeProfit); }
+   BigDayCheck(g_name, r.isBuy, rawTouch);
    if(PhonePush) SendNotification(msg + (IsCrypto(g_name) ? "  BLUE GUARDIAN ONLY" : (ShowLot ? "  LOT " + DoubleToString(CompLot(g_name), 0) : "")));
    // your own trading comes first; the post to the site (picture, Telegram, clients) can take a few seconds and never delays a trade
    bool toSite = ClientFeed && SessionOk(touchTime);
