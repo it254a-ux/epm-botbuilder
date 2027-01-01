@@ -14,8 +14,9 @@
 
 input bool   SendToTradingBot = true;                           // when TradeEnabled is false: hand each signal to the EpmTradingBot, which opens the trade
 input bool   TradeEnabled   = false;                                // false = only draw and log signals (Stage 1). true = open trades
-input string MarketMap      = "US 500=US SP 500;US Tech 100;Wall Street 30;Europe 50;Germany 40;Netherlands 25;France 40;US Small Cap 2000;Australia 200;Japan 225;Hong Kong 50;XAUUSD;GBPUSD;USDCHF;NZDUSD;BTCUSD=BTCUSD=0.01;ETHUSD=ETHUSD=0.01"; // signal name=MT5 symbol[=lots]
-input string WatchOnlyMap   = "China H Shares;US Mid Cap 400;Spain 35;Swiss 20;UK 100;XAGUSD;LTCUSD;XRPUSD;SOLUSD;DOGEUSD;EURUSD;USDJPY;AUDUSD;USDCAD;EURGBP;EURJPY;GBPJPY;AUDJPY;EURCHF;GBPCHF;CADJPY;NZDJPY;AUDNZD;EURAUD;GBPAUD;GBPCAD"; // (MT5 allows only 255 characters here) markets that are only STUDIED: never sent, never traded. Their signals are followed quietly and written to EpmShadowResults.csv
+input string MarketMap      = "Germany 40;France 40;Europe 50;UK 100;XAGUSD;XAUUSD;NZDUSD;GBPUSD;EURUSD;USDCHF;US Tech 100"; // signal name=MT5 symbol[=lots]
+input string WatchOnlyMap   = "Wall Street 30;US 500=US SP 500;Netherlands 25;US Small Cap 2000;Australia 200;Japan 225;Hong Kong 50;Swiss 20;Spain 35;China H Shares;US Mid Cap 400"; // (MT5 allows only 255 characters here) markets that are only STUDIED: never sent, never traded. Their signals are followed quietly and written to EpmShadowResults.csv
+input string WatchOnlyMap2  = "BTCUSD=BTCUSD=0.01;ETHUSD=ETHUSD=0.01;LTCUSD;XRPUSD;SOLUSD;DOGEUSD;USDJPY;AUDUSD;USDCAD;EURGBP;EURJPY;GBPJPY;AUDJPY;EURCHF;GBPCHF;CADJPY;NZDJPY;AUDNZD;EURAUD;GBPAUD;GBPCAD"; // more study-only markets (same as WatchOnlyMap: MT5 allows only 255 characters per input)
 input bool   StudyMarkets   = false;                                // true = this chart also watches every market in WatchOnlyMap (study only). Turn it on in ONE extra copy of the robot, placed on a UK 100 chart (not on a market you trade)
 input double Lots           = 0.1;                                  // trade size when the map has no size for this market
 input double StopPercent    = 1.0;                                  // first stop, % of price against you (site uses 1.0)
@@ -32,6 +33,14 @@ input bool   PopupAlert     = true;                                 // pop-up me
 input bool   SoundOnSignal  = true;                                 // ring when a signal appears (a different sound for BUY and SELL), so you can take the trade by hand
 input string SoundBuy      = "alert2.wav";                         // ringtone for a BUY. MT5 files: alert.wav, alert2.wav, news.wav, ok.wav, request.wav, wait.wav, timeout.wav. Your own .wav file goes in the MQL5\Sounds folder
 input string SoundSell     = "timeout.wav";                        // ringtone for a SELL
+input bool   RepeatRing    = true;                                 // keep ringing every few seconds until you press STOP, or the signal is no longer valid, or the time below is up
+input int    RingEverySeconds = 3;                                 // seconds between rings
+input int    RingMaxSeconds   = 120;                               // the ringing stops by itself after this many seconds
+input double RingMaxRunRisk   = 0.5;                               // the ringing also stops when price is this many "stop distances" away from the entry (the entry has run away)
+input bool   ShowLot       = true;                                 // write the lot to use on every signal (the most the competition allows)
+input double LotForex      = 5;                                    // lot written on forex signals (FundedNext competition: max 5 per pair)
+input double LotOther      = 3;                                    // lot written on all other signals (indices, gold, silver: max 3)
+input string RulesLine     = "max 5 open at once - skip if 3 are already open - 2 stops today = stop for the day"; // reminder written on every signal
 input bool   PhonePush     = false;                                // also send the signal to your phone (MetaTrader app). Needs your MetaQuotes ID in Tools > Options > Notifications
 input int    MaxOpen        = 10;                                   // most trades open at once
 input string LadderLevels   = "0.35,0.5,0.7,0.9,1.1";               // profit steps in % of price
@@ -1041,6 +1050,9 @@ void LoadMap()
    int nMain = n;
    string wpairs[];
    int nw = StringSplit(WatchOnlyMap, ';', wpairs);
+   string wpairs2[];
+   int nw2 = StringSplit(WatchOnlyMap2, ';', wpairs2);
+   if(nw2 > 0) { ArrayResize(wpairs, nw + nw2); for(int w2 = 0; w2 < nw2; w2++) wpairs[nw + w2] = wpairs2[w2]; nw += nw2; }
    ArrayResize(pairs, nMain + MathMax(0, nw));
    for(int w = 0; w < nw; w++) pairs[nMain + w] = wpairs[w];
    n = nMain + MathMax(0, nw);
@@ -2600,6 +2612,86 @@ bool PostClientSignal(string id, SmcResult &r, int tfSecs)
    return false;
 }
 
+//==================== RING, LOT AND RULES REMINDER (you place the trades by hand) ====================
+bool     g_ringOn = false;
+ulong    g_ringStart = 0, g_ringLast = 0;
+string   g_ringSym = "", g_ringSnd = "", g_ringName = "";
+bool     g_ringBuy = false;
+double   g_ringEntry = 0, g_ringStop = 0, g_ringTp = 0;
+
+// the lot to write on a signal: forex pairs 5, everything else 3 (the competition's maximum)
+double CompLot(string name)
+{
+   string pre[] = {"XAU","XAG","BTC","ETH","LTC","XRP","SOL","DOG","BCH"};
+   bool fx = (StringLen(name) == 6);
+   for(int i = 0; i < ArraySize(pre) && fx; i++) if(StringFind(name, pre[i]) == 0) fx = false;
+   return fx ? LotForex : LotOther;
+}
+
+// sent signals still being followed
+int RunningSignals()
+{
+   int n = 0;
+   for(int i = 0; i < ArraySize(g_trk); i++) if(g_trk[i].shadow == "" && !g_trk[i].ladDone) n++;
+   return n;
+}
+
+void StopRing(string why)
+{
+   if(!g_ringOn) return;
+   g_ringOn = false;
+   ObjectDelete(0, "EPM_STOPRING");
+   ChartRedraw(0);
+   Print("Ringtone stopped: ", why);
+}
+
+void StartRing(string name, string sym, bool buy, double entry, double stop, double tp)
+{
+   if(!RepeatRing || !SoundOnSignal) return;
+   g_ringOn = true; g_ringStart = GetTickCount64(); g_ringLast = g_ringStart;
+   g_ringSym = sym; g_ringName = name; g_ringBuy = buy; g_ringEntry = entry; g_ringStop = stop; g_ringTp = tp;
+   g_ringSnd = buy ? SoundBuy : SoundSell;
+   string b = "EPM_STOPRING";
+   if(ObjectFind(0, b) < 0)
+   {
+      if(!ObjectCreate(0, b, OBJ_BUTTON, 0, 0, 0)) return;
+      ObjectSetInteger(0, b, OBJPROP_XDISTANCE, 8);
+      ObjectSetInteger(0, b, OBJPROP_YDISTANCE, 62);
+      ObjectSetInteger(0, b, OBJPROP_XSIZE, 300);
+      ObjectSetInteger(0, b, OBJPROP_YSIZE, 34);
+      ObjectSetInteger(0, b, OBJPROP_FONTSIZE, 11);
+      ObjectSetInteger(0, b, OBJPROP_COLOR, clrWhite);
+      ObjectSetInteger(0, b, OBJPROP_BGCOLOR, clrCrimson);
+      ObjectSetInteger(0, b, OBJPROP_BORDER_COLOR, clrWhite);
+      ObjectSetInteger(0, b, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, b, OBJPROP_HIDDEN, true);
+      ObjectSetInteger(0, b, OBJPROP_ZORDER, 100);
+   }
+   ObjectSetString(0, b, OBJPROP_TEXT, "STOP RING  " + (buy ? "BUY " : "SELL ") + name);
+   ObjectSetInteger(0, b, OBJPROP_STATE, false);
+   ChartRedraw(0);
+}
+
+// called 4 times a second: rings again every RingEverySeconds and stops the ring when it should
+void RingTick()
+{
+   if(!g_ringOn) return;
+   ulong now = GetTickCount64();
+   if((long)(now - g_ringStart) >= (long)RingMaxSeconds * 1000) { StopRing("time is up"); return; }
+   double bid = SymbolInfoDouble(g_ringSym, SYMBOL_BID), ask = SymbolInfoDouble(g_ringSym, SYMBOL_ASK);
+   if(bid > 0 && ask > 0)
+   {
+      double risk = MathAbs(g_ringEntry - g_ringStop);
+      double px = g_ringBuy ? bid : ask;
+      bool hitStop = g_ringBuy ? (bid <= g_ringStop) : (ask >= g_ringStop);
+      bool hitTp   = g_ringBuy ? (bid >= g_ringTp)   : (ask <= g_ringTp);
+      if(hitStop) { StopRing("price reached the stop of " + g_ringName); return; }
+      if(hitTp)   { StopRing("price reached the target of " + g_ringName); return; }
+      if(risk > 0 && MathAbs(px - g_ringEntry) > RingMaxRunRisk * risk) { StopRing("price ran away from the entry of " + g_ringName + " (signal no longer valid)"); return; }
+   }
+   if((long)(now - g_ringLast) >= (long)RingEverySeconds * 1000) { g_ringLast = now; PlaySound(g_ringSnd); }
+}
+
 //--- one look at one timeframe ----------------------------------------
 void LookAt(ENUM_TIMEFRAMES tf, int slot)
 {
@@ -2737,9 +2829,13 @@ void LookAt(ENUM_TIMEFRAMES tf, int slot)
    string msg = "SIGNAL " + (r.isBuy ? "BUY " : "SELL ") + g_name + " " + TfName(tf) + "  entry " + DoubleToString(r.entry, g_digits) + "  stop " + DoubleToString(r.stopLoss, g_digits) + "  target " + DoubleToString(r.takeProfit, g_digits);
    if(now - touchTime > FreshSeconds) { Print(msg, "  - too late (", (int)(now - touchTime), " s after the touch), not traded"); LogSignal(TfName(tf), r.isBuy, r.entry, r.stopLoss, r.takeProfit, "too late (" + IntegerToString((int)(now - touchTime)) + " s after the touch), not traded"); return; }
    Print(msg);
-   if(PopupAlert) Alert(msg);
-   if(SoundOnSignal) PlaySound(r.isBuy ? SoundBuy : SoundSell);
-   if(PhonePush) SendNotification(msg);
+   string extra = "";
+   if(ShowLot) extra += "  |  LOT " + DoubleToString(CompLot(g_name), 0) + " (the most allowed)";
+   extra += "  |  running now: " + IntegerToString(RunningSignals());
+   if(RulesLine != "") extra += "  |  RULES: " + RulesLine;
+   if(PopupAlert) Alert(msg + extra);
+   if(SoundOnSignal) { PlaySound(r.isBuy ? SoundBuy : SoundSell); StartRing(g_name, g_sym, r.isBuy, r.entry, r.stopLoss, r.takeProfit); }
+   if(PhonePush) SendNotification(msg + (ShowLot ? "  LOT " + DoubleToString(CompLot(g_name), 0) : ""));
    // your own trading comes first; the post to the site (picture, Telegram, clients) can take a few seconds and never delays a trade
    bool toSite = ClientFeed && SessionOk(touchTime);
    int trkIdx = ArraySize(g_trk) - 1;                    // the tracker line made for this signal a moment ago
@@ -2950,6 +3046,7 @@ void OnTimer()
    // the timer should come about every 250 ms: a long gap means the robot was busy (or MT5 was) and could not answer clicks
    if(SlowLogMs > 0 && lastCall > 0 && nowT - lastCall > 1500) Print("EPM SLOW: the robot was busy for ", nowT - lastCall, " ms before this tick (chart ", _Symbol, ")");
    lastCall = nowT;
+   RingTick();                                            // repeating ringtone (light: 4 times a second)
    UpdateCandleTimer();                                   // the clock is light: it runs 4 times a second so it stays smooth
    if(GetTickCount() - lastHeavy < 2000) return;          // the heavy work runs every 2 seconds, so the clock is blocked less often
    lastHeavy = GetTickCount();
@@ -2981,6 +3078,7 @@ void OnTimer()
 
 void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
 {
+   if(id == CHARTEVENT_OBJECT_CLICK && sparam == "EPM_STOPRING") { StopRing("you pressed STOP"); return; }
    if(id == CHARTEVENT_OBJECT_CLICK && sparam == "EPM_ABRBTN")
    {
       g_abrOpen = !g_abrOpen;
