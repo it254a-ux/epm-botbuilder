@@ -31,12 +31,12 @@ input bool   ThinLines     = true;                                // true = ever
 input bool   DrawOnChart    = true;                                 // draw zone, entry, stop and target
 input bool   PopupAlert     = true;                                 // pop-up message when a signal appears
 input bool   SoundOnSignal  = true;                                 // ring when a signal appears (a different sound for BUY and SELL), so you can take the trade by hand
-input string SoundBuy      = "alert2.wav";                         // ringtone for a BUY. MT5 files: alert.wav, alert2.wav, news.wav, ok.wav, request.wav, wait.wav, timeout.wav. Your own .wav file goes in the MQL5\Sounds folder
-input string SoundSell     = "timeout.wav";                        // ringtone for a SELL
+input string SoundBuy      = "EpmRing.wav";                         // ringtone for a BUY. MT5 files: alert.wav, alert2.wav, news.wav, ok.wav, request.wav, wait.wav, timeout.wav. Your own .wav file goes in the MQL5\Sounds folder
+input string SoundSell     = "EpmRing.wav";                        // ringtone for a SELL
 input bool   RepeatRing    = true;                                 // keep ringing every few seconds until you press STOP, or the signal is no longer valid, or the time below is up
-input int    RingEverySeconds = 3;                                 // seconds between rings
+input int    RingEverySeconds = 20;                                 // seconds between rings
 input int    RingMaxSeconds   = 120;                               // the ringing stops by itself after this many seconds
-input double RingMaxRunRisk   = 0.5;                               // the ringing also stops when price is this many "stop distances" away from the entry (the entry has run away)
+input double RingMaxRunRisk   = 3.0;                               // the ringing also stops when price is this many "stop distances" away from the entry (the entry has run away)
 input bool   ShowLot       = true;                                 // write the lot to use on every signal (the most the competition allows)
 input double LotForex      = 5;                                    // lot written on forex signals (FundedNext competition: max 5 per pair)
 input double LotOther      = 3;                                    // lot written on all other signals (indices, gold, silver: max 3)
